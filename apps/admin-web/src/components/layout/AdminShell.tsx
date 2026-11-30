@@ -1,0 +1,460 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import {
+  Activity,
+  ChevronLeft,
+  ChevronRight,
+  CreditCard,
+  Droplets,
+  IndianRupee,
+  LayoutDashboard,
+  LogOut,
+  MapPin,
+  Menu,
+  Milk,
+  Package,
+  Search,
+  Settings,
+  ShoppingBag,
+  Truck,
+  Users,
+  X,
+} from 'lucide-react';
+import { customersApi, ordersApi, p2pApi } from '@/lib/admin-api';
+import { useAuth } from '@/lib/auth-context';
+
+interface NavItem {
+  href: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  badgeKey?: 'pendingCustomers' | 'pendingPayments' | 'placedOrders';
+}
+
+interface NavGroup {
+  title: string;
+  items: NavItem[];
+}
+
+const TOP_GROUPS: NavGroup[] = [
+  {
+    title: 'Core',
+    items: [
+      { href: '/', label: 'Overview', icon: LayoutDashboard },
+      { href: '/supply', label: 'Incoming Supply', icon: Droplets },
+      { href: '/orders', label: 'Extra Orders', icon: ShoppingBag, badgeKey: 'placedOrders' },
+      { href: '/payments', label: 'Payment Checks', icon: CreditCard, badgeKey: 'pendingPayments' },
+    ],
+  },
+  {
+    title: 'Management',
+    items: [
+      { href: '/customers', label: 'Customers', icon: Users, badgeKey: 'pendingCustomers' },
+      { href: '/delivery-boys', label: 'Delivery Partners', icon: Truck },
+      { href: '/zones', label: 'Delivery Areas', icon: MapPin },
+      { href: '/milk-pouches', label: 'Milk Pouches', icon: Milk },
+      { href: '/catalog', label: 'Products & Banners', icon: Package },
+    ],
+  },
+  {
+    title: 'Insights',
+    items: [{ href: '/finance', label: 'Billing & Finance', icon: IndianRupee }],
+  },
+];
+
+const SYSTEM_GROUP: NavGroup = {
+  title: 'System',
+  items: [
+    { href: '/activity', label: 'Activity Log', icon: Activity },
+    { href: '/settings', label: 'Account & Settings', icon: Settings },
+  ],
+};
+
+const ALL_NAV_ITEMS = [
+  ...TOP_GROUPS.flatMap((g) => g.items),
+  ...SYSTEM_GROUP.items,
+];
+
+function isRouteActive(pathname: string, href: string): boolean {
+  if (href === '/') return pathname === '/';
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+export function AdminShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { user, logout } = useAuth();
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [quickJumpOpen, setQuickJumpOpen] = useState(false);
+  const [quickQuery, setQuickQuery] = useState('');
+  const [badges, setBadges] = useState({
+    pendingCustomers: 0,
+    pendingPayments: 0,
+    placedOrders: 0,
+  });
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setQuickJumpOpen((prev) => !prev);
+      } else if (e.key === 'Escape') {
+        setQuickJumpOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const lastBadgeFetchRef = React.useRef<number>(0);
+
+  useEffect(() => {
+    const STORAGE_KEY = 'organic_hills_admin_badges_v1';
+    const COOLDOWN_MS = 15000;
+    const now = Date.now();
+    let lastTs = lastBadgeFetchRef.current;
+
+    try {
+      const raw = window.sessionStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          ts?: number;
+          badges?: {
+            pendingCustomers: number;
+            pendingPayments: number;
+            placedOrders: number;
+          };
+        };
+        if (typeof parsed.ts === 'number') {
+          lastTs = Math.max(lastTs, parsed.ts);
+          lastBadgeFetchRef.current = lastTs;
+        }
+        if (parsed.badges && now - lastTs < COOLDOWN_MS) {
+          setBadges(parsed.badges);
+        }
+      }
+    } catch {
+      // Ignore sessionStorage errors
+    }
+
+    if (now - lastTs < COOLDOWN_MS) {
+      return;
+    }
+
+    lastBadgeFetchRef.current = now;
+    const controller = new AbortController();
+    Promise.all([
+      customersApi.list(
+        { approvalStatus: 'PENDING_APPROVAL', limit: 1 },
+        controller.signal,
+      ),
+      p2pApi.list({ status: 'PENDING_REVIEW', limit: 1 }, controller.signal),
+      ordersApi.list({ status: 'PLACED', limit: 1 }, controller.signal),
+    ])
+      .then(([custRes, payRes, ordRes]) => {
+        const nextBadges = {
+          pendingCustomers: custRes.meta.total,
+          pendingPayments: payRes.meta.total,
+          placedOrders: ordRes.meta.total,
+        };
+        setBadges(nextBadges);
+        try {
+          window.sessionStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify({ ts: Date.now(), badges: nextBadges }),
+          );
+        } catch {
+          // Ignore sessionStorage errors
+        }
+      })
+      .catch(() => {
+        // Non-blocking attention count fetch
+      });
+    return () => controller.abort();
+  }, [pathname]);
+
+  const currentPageLabel = useMemo(() => {
+    const match = ALL_NAV_ITEMS.find((item) => isRouteActive(pathname, item.href));
+    return match?.label ?? 'Overview';
+  }, [pathname]);
+
+  const filteredQuickItems = useMemo(() => {
+    const q = quickQuery.trim().toLowerCase();
+    if (!q) return ALL_NAV_ITEMS;
+    return ALL_NAV_ITEMS.filter((item) =>
+      item.label.toLowerCase().includes(q),
+    );
+  }, [quickQuery]);
+
+  const renderNavGroup = (group: NavGroup, isCompact: boolean) => (
+    <div key={group.title} className="space-y-1">
+      {!isCompact ? (
+        <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-hills-muted">
+          {group.title}
+        </p>
+      ) : null}
+      {group.items.map((item) => {
+        const active = isRouteActive(pathname, item.href);
+        const Icon = item.icon;
+        const badgeCount = item.badgeKey ? badges[item.badgeKey] : 0;
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            title={isCompact ? item.label : undefined}
+            className={`group flex items-center justify-between rounded-xl px-3 py-2 text-sm font-medium transition ${
+              active
+                ? 'bg-hills-green-soft text-hills-green'
+                : 'text-hills-secondary hover:bg-hills-subtle hover:text-hills-text'
+            }`}
+          >
+            <span className="flex min-w-0 items-center gap-3">
+              <Icon
+                className={`h-4 w-4 shrink-0 ${
+                  active
+                    ? 'text-hills-green'
+                    : 'text-hills-muted group-hover:text-hills-text'
+                }`}
+              />
+              {!isCompact ? <span className="truncate">{item.label}</span> : null}
+            </span>
+            {!isCompact && badgeCount > 0 ? (
+              <span className="ml-2 inline-flex min-w-[20px] items-center justify-center rounded-full bg-hills-accent/20 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-hills-brown">
+                {badgeCount}
+              </span>
+            ) : null}
+          </Link>
+        );
+      })}
+    </div>
+  );
+
+  const sidebarContent = (isCompact: boolean) => (
+    <div className="flex h-full flex-col justify-between bg-hills-surface">
+      <div className="flex flex-col gap-4 overflow-y-auto px-3 py-4">
+        <div className="flex items-center justify-between gap-2 px-1">
+          <Link href="/" className="flex min-w-0 items-center gap-2.5">
+            <img
+              src="/brand/organic-hills-emblem-square-512.png"
+              alt="Organic HILLS Gaay Mata emblem"
+              className="h-9 w-9 shrink-0 rounded-lg border border-hills-border bg-white object-contain p-0.5"
+            />
+            {!isCompact ? (
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold text-hills-text">
+                  Organic HILLS™
+                </p>
+                <p className="truncate text-[10px] font-medium text-hills-green">
+                  || सर्वे संतु निरामया ||
+                </p>
+              </div>
+            ) : null}
+          </Link>
+          <button
+            type="button"
+            onClick={() => setCollapsed((c) => !c)}
+            aria-label={isCompact ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="hidden rounded-lg p-1.5 text-hills-muted hover:bg-hills-subtle hover:text-hills-text lg:inline-flex"
+          >
+            {isCompact ? (
+              <ChevronRight className="h-4 w-4" />
+            ) : (
+              <ChevronLeft className="h-4 w-4" />
+            )}
+          </button>
+        </div>
+
+        {!isCompact ? (
+          <div className="rounded-xl border border-hills-border bg-hills-canvas px-3 py-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-hills-brown">
+              Milk Mania · Super Admin
+            </p>
+            <p className="text-xs text-hills-muted">Daily operations & control</p>
+          </div>
+        ) : null}
+
+        <nav aria-label="Primary navigation" className="space-y-5">
+          {TOP_GROUPS.map((g) => renderNavGroup(g, isCompact))}
+        </nav>
+      </div>
+
+      <div className="border-t border-hills-border px-3 py-3 space-y-3">
+        <nav aria-label="System navigation">
+          {renderNavGroup(SYSTEM_GROUP, isCompact)}
+        </nav>
+
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-hills-border bg-hills-canvas/70 p-2.5">
+          {!isCompact ? (
+            <div className="min-w-0">
+              <p className="truncate text-xs font-semibold text-hills-text">
+                {user?.fullName ?? 'Super Admin'}
+              </p>
+              <p className="truncate text-[11px] text-hills-muted">Super Admin</p>
+            </div>
+          ) : null}
+          <button
+            type="button"
+            onClick={async () => {
+              await logout();
+              router.replace('/login');
+            }}
+            title="Sign out"
+            aria-label="Sign out"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-hills-secondary hover:bg-red-50 hover:text-hills-danger"
+          >
+            <LogOut className="h-4 w-4" />
+            {!isCompact ? <span>Sign out</span> : null}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex min-h-screen bg-hills-canvas text-hills-text">
+      {/* Desktop Sidebar */}
+      <aside
+        className={`hidden shrink-0 border-r border-hills-border bg-hills-surface transition-all duration-200 lg:block ${
+          collapsed ? 'w-[76px]' : 'w-64'
+        }`}
+      >
+        <div className="sticky top-0 h-screen">{sidebarContent(collapsed)}</div>
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileOpen ? (
+        <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
+          <div
+            className="fixed inset-0 bg-hills-text/40"
+            onClick={() => setMobileOpen(false)}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 h-full w-72 border-r border-hills-border bg-hills-surface shadow-2xl">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(false)}
+              aria-label="Close navigation menu"
+              className="absolute right-3 top-3 rounded-lg p-1.5 text-hills-muted hover:bg-hills-subtle"
+            >
+              <X className="h-5 w-5" />
+            </button>
+            {sidebarContent(false)}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Main Content Column */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-hills-border bg-hills-surface/95 px-4 backdrop-blur sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open navigation menu"
+              className="inline-flex rounded-lg border border-hills-border p-1.5 text-hills-text hover:bg-hills-subtle lg:hidden"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <div className="flex min-w-0 items-center gap-2 text-sm">
+              <span className="hidden text-hills-muted sm:inline">Super Admin</span>
+              <span className="hidden text-hills-muted sm:inline">/</span>
+              <span className="truncate font-semibold text-hills-text">
+                {currentPageLabel}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setQuickQuery('');
+                setQuickJumpOpen(true);
+              }}
+              className="inline-flex items-center gap-2 rounded-lg border border-hills-border bg-hills-canvas/70 px-3 py-1.5 text-xs text-hills-secondary transition hover:bg-hills-subtle"
+            >
+              <Search className="h-3.5 w-3.5 text-hills-muted" />
+              <span className="hidden sm:inline">Quick jump...</span>
+              <kbd className="hidden rounded border border-hills-border bg-white px-1.5 py-0.5 text-[10px] font-medium text-hills-muted md:inline">
+                Ctrl+K
+              </kbd>
+            </button>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6">
+          {children}
+        </main>
+      </div>
+
+      {/* Quick Jump Command Palette */}
+      {quickJumpOpen ? (
+        <div
+          className="fixed inset-0 z-[80] flex items-start justify-center p-4 pt-20"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Quick page jump"
+        >
+          <div
+            className="fixed inset-0 bg-hills-text/40 backdrop-blur-[1px]"
+            onClick={() => setQuickJumpOpen(false)}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 w-full max-w-md overflow-hidden rounded-2xl border border-hills-border bg-hills-surface shadow-2xl">
+            <div className="flex items-center gap-2 border-b border-hills-border px-3.5 py-2.5">
+              <Search className="h-4 w-4 text-hills-muted" />
+              <input
+                autoFocus
+                type="text"
+                value={quickQuery}
+                onChange={(e) => setQuickQuery(e.target.value)}
+                placeholder="Jump to page (Customers, Areas, Pouches...)"
+                className="w-full bg-transparent text-sm text-hills-text placeholder:text-hills-muted focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setQuickJumpOpen(false)}
+                aria-label="Close quick jump"
+                className="rounded p-1 text-hills-muted hover:bg-hills-subtle"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="max-h-72 overflow-y-auto p-2">
+              {filteredQuickItems.length === 0 ? (
+                <p className="px-3 py-6 text-center text-sm text-hills-muted">
+                  No matching pages found.
+                </p>
+              ) : (
+                filteredQuickItems.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.href}
+                      type="button"
+                      onClick={() => {
+                        setQuickJumpOpen(false);
+                        router.push(item.href);
+                      }}
+                      className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm text-hills-text hover:bg-hills-green-soft hover:text-hills-green"
+                    >
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

@@ -1,0 +1,116 @@
+# Project Memory Map — Milk Mania (Organic HILLS™)
+
+- **Project Type:** `SAAS_APP`
+- **Primary Stack:** pnpm (`12.11.2`) + Turborepo + TypeScript (`~5.8.3`) + NestJS 11 + Prisma `6.19.3` + PostgreSQL 16 + Redis 7 + Next.js + Expo
+- **Hosting Target:**
+  - **Production (LIVE):** Contabo VPS (`95.111.242.173`, `/home/ubuntu/milkmania`) via `infra/docker-compose.prod.yml` + `milkmania-nginx` (`127.0.0.1:8101->80`) behind host Nginx + Let's Encrypt HTTPS:
+    - Super Admin Web: `https://organic.emperorsmartsolutions.com/`
+    - Dedicated Finance Web (`NEXT_PUBLIC_BASE_PATH=/finance-panel`): `https://organic.emperorsmartsolutions.com/finance-panel`
+    - REST API: `https://organic.emperorsmartsolutions.com/api/v1` (health: `/api/v1/health/ready`)
+  - **Local Dev:** Docker Compose (`postgres:5433`, `redis:6379`, `api:4000`, `admin-web:3000`, `finance-web:3001`)
+  - **Mobile Apps:** Direct Android APKs (`OrganicHILLS-DeliveryBoy.apk`, `OrganicHILLS-Consumer.apk`) + EAS Cloud Builds (iOS App Store without MacBook & Google Play)
+- **Last Updated:** `2026-11-30`
+
+## 1. Authoritative Directory Ownership
+| Directory | Owns | Strictly Forbidden Here |
+| :--- | :--- | :--- |
+| `packages/shared/` | Enums, Zod schemas, Organic HILLS™ tokens/brand, plain-language copy, paise/IST/GeoJSON+PIP helpers | Prisma/DB clients, Express/Next/RN runtime code |
+| `apps/api/` | NestJS 11 REST API (`/api/v1/*`), Prisma 19-model `cuid()` schema/migrations/seed, Argon2id auth, RBAC, Redis rate limits, `AuditLog` | Frontend UI components |
+| `apps/admin-web/` | Super Admin Next.js web panel (`3000`) *(M4)* — App Router, Leaflet+Geoman OSM map, role-isolated `SUPER_ADMIN` auth | Direct DB queries, hardcoded secrets |
+| `apps/finance-web/` | Dedicated Finance Next.js web panel (`3001`) *(M4)* — App Router, receipt zoom/review, billing, ledger, role-isolated `FINANCE` auth | Direct DB queries, hardcoded secrets |
+| `apps/delivery-app/` | Delivery Boy React Native Expo app (EAS ready) *(M5)* | Direct DB queries, hardcoded secrets |
+| `apps/consumer-app/` | Consumer React Native Expo app (EAS ready) *(M5)* | Direct DB queries, hardcoded secrets |
+| `infra/` | `docker-compose.yml`, `docker-compose.prod.yml` (Postgres + Redis `--requirepass` + API + `admin-web` + `finance-web`), `Dockerfile.api`, `Dockerfile.web` (`HOSTNAME=0.0.0.0`, `NEXT_PUBLIC_*` build args) | Plaintext production secrets |
+| `tests/e2e/` | Independent Opaque-Box E2E Test Suite (201 specs across Tiers 1–5: `84 + 84 + 18 + 8 + 7`) | Edits by feature workers |
+
+## 2. Critical Source-of-Truth Files
+- **Shared Contracts & Math:** `packages/shared/src/index.ts` (`enums.ts`, `brand.ts`, `copy.ts`, `contracts.ts`, `money.ts`, `date-ist.ts`, `geo.ts`)
+- **Brand Assets Generator:** `scripts/prepare-brand-assets.mjs` -> `packages/shared/assets/organic-hills-logo.jpg` & `packages/shared/assets/brand/*`
+- **Database Schema & Seed:** `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/20261129073503_init_schema/migration.sql`, `apps/api/prisma/migrations/20261129140000_milk_pouch_price_history/migration.sql`, `apps/api/prisma/seed.ts` (19 models including `MilkPouchPriceHistory` for date-effective pouch pricing snapshots)
+- **API Pipeline & Guards:** `apps/api/src/bootstrap.ts`, `apps/api/src/app.module.ts`, `apps/api/src/common/prisma/prisma.service.ts` (`runInTransaction` with `{ maxWait: 10000, timeout: 15000 }`), `apps/api/src/common/pipes/parse-entity-id.pipe.ts`, `apps/api/src/common/decorators/is-ist-date.decorator.ts`, `apps/api/src/common/uploads/receipt-storage.service.ts` (`file-type` magic bytes + `sharp` EXIF-stripping re-encode + UUID non-webroot storage), `apps/api/src/common/guards/{ip-rate-limit,jwt-auth,csrf,roles,user-rate-limit}.guard.ts`, `apps/api/src/common/filters/all-exceptions.filter.ts` (including `P2028` -> `503 SERVICE_UNAVAILABLE` and `MulterError` -> `413 UPLOAD_TOO_LARGE` / `400 VALIDATION_ERROR`)
+- **Authoritative Effective Daily Milk Resolver:** `apps/api/src/modules/calendar/effective-milk.resolver.ts` (shared by `calendar`, `deliveries`, `supply` reconciliation, and `finance` billing via `resolveForCustomersInDateRange`, resolving active `MilkPouchPriceHistory` unit prices by IST `dateYmd`)
+- **Web Panels (`M4`):**
+  - `apps/admin-web/` (`:3000`): `src/lib/{api-client,admin-api,auth-context,copy,format,types}.ts`, `src/components/{layout/AdminShell,layout/AuthGuard,zones/ZoneMapEditor,zones/ZoneMapWrapper,ui/*}.tsx`, routes `/`, `/login`, `/zones`, `/customers`, `/delivery-boys`, `/milk-pouches`, `/supply`, `/catalog`, `/orders`, `/payments`, `/finance`, `/activity`, `/settings`, `public/brand/*`, `src/app/icon.png`
+  - `apps/finance-web/` (`:3001`): `src/lib/{api-client,finance-api,auth-context,copy,format,types}.ts`, `src/components/{layout/FinanceShell,layout/AuthGuard,finance/ReceiptZoomViewer,finance/PaymentReviewDrawer,ui/*}.tsx`, routes `/`, `/login`, `/payments`, `/accounts`, `/accounts/[customerId]`, `/billing`, `/ledger`, `/supply`, `/activity`, `public/brand/*`, `src/app/icon.png`
+- **Mobile Apps (`M5`):**
+  - `apps/delivery-app/` (`@milkmania/delivery-app`, Expo SDK 58, `in.organichills.delivery`, `DELIVERY_BOY` role guard): `App.tsx`, `index.ts`, `app.json`, `eas.json`, `metro.config.js`, `assets/{icon,adaptive-icon,splash-icon,brand-banner,brand-horizon}.png`, `src/theme.ts`, `src/components/ui.tsx`, `src/lib/{api-client,auth-context,copy,delivery-api,env,format,token-storage,types}.ts`, `src/screens/{LoginScreen,TodayRouteScreen,AddCustomerScreen,MySubmissionsScreen,AccountScreen}.tsx`
+  - `apps/consumer-app/` (`@milkmania/consumer-app`, Expo SDK 58, `in.organichills.consumer`, `CONSUMER` role guard): `App.tsx`, `index.ts`, `app.json`, `eas.json`, `metro.config.js`, `assets/{icon,adaptive-icon,splash-icon,brand-banner,brand-horizon}.png`, `src/theme.ts`, `src/components/ui.tsx`, `src/lib/{api-client,auth-context,consumer-api,copy,env,format,token-storage,types}.ts`, `src/screens/{LoginScreen,RegisterScreen,HomeScreen,CalendarScreen,ExtrasScreen,PaymentsScreen,AccountScreen}.tsx`
+
+## 3. Active Endpoints & Routes (M1 + M2 + M3 Scope)
+- **Health (`@Public()`, `@RateLimit('skip')`):**
+  - `GET /api/v1/health`
+  - `GET /api/v1/health/ready`
+- **Auth (`/api/v1/auth`):**
+  - `GET /api/v1/auth/csrf` (`@Public()`)
+  - `POST /api/v1/auth/login` (`@Public()`, `@SkipCsrf()`, `@RateLimit('login')`)
+  - `POST /api/v1/auth/register` (`@Public()`, `@SkipCsrf()`, `@RateLimit('register')`, delegates zone matching to `ZonesService.findZoneForCoordinates`)
+  - `POST /api/v1/auth/refresh` (`@Public()`, `@RateLimit('refresh')`)
+  - `POST /api/v1/auth/logout` (`@Authenticated()`)
+  - `GET /api/v1/auth/me` (`@Authenticated()`)
+- **Delivery Boys (`@Roles('SUPER_ADMIN')`, `:id` via `ParseEntityIdPipe`):**
+  - `GET /api/v1/delivery-boys`, `POST /api/v1/delivery-boys`, `GET /api/v1/delivery-boys/:id`, `PATCH /api/v1/delivery-boys/:id`, `DELETE /api/v1/delivery-boys/:id`
+- **Delivery Zones (`/api/v1/zones`):**
+  - `GET /api/v1/zones`, `GET /api/v1/zones/:id` (`@Roles('SUPER_ADMIN', 'FINANCE')`)
+  - `POST /api/v1/zones`, `POST /api/v1/zones/test-point`, `PATCH /api/v1/zones/:id`, `DELETE /api/v1/zones/:id` (`@Roles('SUPER_ADMIN')`)
+- **Customers (`/api/v1/customers`):**
+  - `GET /api/v1/customers`, `GET /api/v1/customers/:id`, `GET /api/v1/customers/:id/calendar` (`@Roles('SUPER_ADMIN', 'FINANCE')`)
+  - `POST /api/v1/customers`, `PATCH /api/v1/customers/:id`, `DELETE /api/v1/customers/:id`, `POST /api/v1/customers/:id/approve`, `POST /api/v1/customers/:id/reject` (`@Roles('SUPER_ADMIN')`)
+  - `POST /api/v1/customers/submit`, `GET /api/v1/customers/my-submissions` (`@Roles('DELIVERY_BOY')`)
+- **Milk Catalog (`/api/v1/milk-pouches`):**
+  - `GET /api/v1/milk-pouches`, `GET /api/v1/milk-pouches/:id` (`@Authenticated()`, `isActive: true` enforced for `CONSUMER` & `DELIVERY_BOY`; resolves today's IST active `MilkPouchPriceHistory` rate)
+  - `POST /api/v1/milk-pouches`, `PATCH /api/v1/milk-pouches/:id`, `DELETE /api/v1/milk-pouches/:id` (`@Roles('SUPER_ADMIN')`, soft-delete; supports optional `effectiveFromDate` IST date to record `MilkPouchPriceHistory` snapshots and syncs `milkPouch.priceMinor` strictly to today's IST active price)
+- **Consumer Calendar & Leaves (`/api/v1/calendar`, `@Roles('CONSUMER')`):**
+  - `GET /api/v1/calendar/my-plan`, `PUT /api/v1/calendar/my-plan`, `GET /api/v1/calendar/month`, `PUT /api/v1/calendar/override`, `GET /api/v1/calendar/leaves`, `POST /api/v1/calendar/leaves` (`FOR UPDATE` + active overlap check -> `409 OVERLAPPING_LEAVE`), `DELETE /api/v1/calendar/leaves/:id`
+- **Delivery Boy Daily Route (`/api/v1/deliveries`, `@Roles('DELIVERY_BOY')`):**
+  - `GET /api/v1/deliveries/today`, `GET /api/v1/deliveries/route?date=YYYY-MM-DD`
+- **Incoming Milk Supply (`/api/v1/supply`):**
+  - `GET /api/v1/supply`, `GET /api/v1/supply/reconciliation?date=YYYY-MM-DD`, `GET /api/v1/supply/:id` (`@Roles('SUPER_ADMIN', 'FINANCE')`)
+  - `POST /api/v1/supply`, `PATCH /api/v1/supply/:id`, `DELETE /api/v1/supply/:id` (`@Roles('SUPER_ADMIN')`, soft-delete)
+- **P2P Payments (`/api/v1/p2p-payments`):**
+  - `POST /api/v1/p2p-payments` (`@Roles('CONSUMER')`, multipart `screenshot` validated via `file-type` + `sharp` + optional `Idempotency-Key`)
+  - `GET /api/v1/p2p-payments/my` (`@Roles('CONSUMER')`, includes `balanceSummary`)
+  - `GET /api/v1/p2p-payments` (`@Roles('FINANCE', 'SUPER_ADMIN')`)
+  - `GET /api/v1/p2p-payments/:id`, `GET /api/v1/p2p-payments/:id/screenshot` (`@Roles('CONSUMER', 'FINANCE', 'SUPER_ADMIN')`, IDOR-safe)
+  - `POST /api/v1/p2p-payments/:id/approve`, `POST /api/v1/p2p-payments/:id/reject` (`@Roles('FINANCE')`, `SELECT ... FOR UPDATE`)
+  - `POST /api/v1/p2p-payments/:id/override` (`@Roles('SUPER_ADMIN')`, `APPROVED <-> REJECTED` with compensating `LedgerEntry` + `AuditLog`)
+- **Finance & Double-Entry Ledger (`/api/v1/finance`):**
+  - `GET /api/v1/finance/summary`, `GET /api/v1/finance/billing`, `GET /api/v1/finance/accounts`, `GET /api/v1/finance/ledger` (`@Roles('FINANCE', 'SUPER_ADMIN')`)
+  - `GET /api/v1/finance/ledger/my` (`@Roles('CONSUMER')`, scoped to own `customerProfileId`)
+- **Extra Products, Promo Banners & Add-on Orders:**
+  - `GET /api/v1/addons`, `GET /api/v1/addons/:id` (`@Authenticated()`, active-only for `CONSUMER` & `DELIVERY_BOY`); `POST/PATCH/DELETE /api/v1/addons` (`@Roles('SUPER_ADMIN')`, soft-delete)
+  - `GET /api/v1/promo-banners`, `GET /api/v1/promo-banners/:id` (`@Authenticated()`, active-only for `CONSUMER` & `DELIVERY_BOY`); `POST/PATCH/DELETE /api/v1/promo-banners` (`@Roles('SUPER_ADMIN')`, soft-delete)
+  - `POST /api/v1/orders`, `GET /api/v1/orders/my` (`@Roles('CONSUMER')`, sorted `FOR UPDATE` stock lock + `ADDON_ORDER_CHARGE` debit)
+  - `GET /api/v1/orders` (`@Roles('SUPER_ADMIN', 'FINANCE')`), `GET /api/v1/orders/:id` (`@Roles('CONSUMER', 'SUPER_ADMIN', 'FINANCE')`, IDOR-safe)
+  - `PATCH /api/v1/orders/:id/status` (`@Roles('SUPER_ADMIN')`, strict state machine; `CANCELLED` restores stock & credits balance)
+- **Audit Logs (`@Roles('SUPER_ADMIN', 'FINANCE')`):**
+  - `GET /api/v1/audit-logs` (`YYYY-MM-DD` normalized to IST day bounds `istDateStartUtc`/`istDateEndUtc`, full ISO-8601 supported, `fromDate > toDate` rejected with `400 INVALID_DATE_RANGE`)
+- **Pagination Bounds (`PaginationQueryDto`):**
+  - `page` capped at `1..1000000` (`@Max(1000000)`), `limit` capped at `1..100` (`400 VALIDATION_ERROR` on overflow).
+
+## 3A. Web Panel Routes & Architecture (M4 Scope)
+- **`apps/admin-web` (`@milkmania/admin-web`, port `3000`, `SUPER_ADMIN` role guard):**
+  - `/login`, `/` (Command-Center Overview), `/zones` (client-only Leaflet + `@geoman-io/leaflet-geoman-free` OSM map boundary drawing & test pin), `/customers` (tabs + approval/reject/edit/calendar drawer), `/delivery-boys` (CRUD + eye toggle), `/milk-pouches` (dynamic CRUD), `/supply` (daily reconciliation + intake CRUD), `/catalog` (extra products & promo banners), `/orders` (status transitions), `/payments` (authenticated receipt blob viewer + Super Admin override), `/finance` (summary/billing/accounts/ledger), `/activity` (read-only audit log), `/settings`.
+  - Core files: `src/lib/{api-client,admin-api,auth-context,copy,format,env,types}.ts`, `src/components/zones/{ZoneMapEditor,ZoneMapWrapper}.tsx`, `src/components/layout/{AuthGuard,AdminShell}.tsx`, `public/brand/*`, `src/app/icon.png`.
+- **`apps/finance-web` (`@milkmania/finance-web`, port `3001`, `FINANCE` role guard):**
+  - `/login`, `/` (Command-Center Overview), `/payments` (receipt zoom/rotate/lightbox + Approve with `Idempotency-Key` / Reject + Admin override history), `/accounts` & `/accounts/[customerId]` (Ledger, Payments, Billing, Milk Calendar tabs), `/billing` (month/range calculator explicitly showing `leaveDaysExcluded`), `/ledger` (double-entry ledger), `/supply` (read-only cost & reconciliation), `/activity` (read-only audit log).
+  - Core files: `src/lib/{api-client,finance-api,auth-context,copy,format,env,types}.ts`, `src/components/finance/{ReceiptZoomViewer,PaymentReviewDrawer}.tsx`, `src/components/layout/{AuthGuard,FinanceShell}.tsx`, `public/brand/*`, `src/app/icon.png`.
+- **Web Auth & Build Contracts:**
+  - `src/lib/api-client.ts` holds `csrfToken` in memory, bootstraps `GET /api/v1/auth/csrf` before `/auth/refresh` and `/auth/logout` when null, retries once on `403 CSRF_INVALID`, refreshes once on `401`, and uses `fetchBlob` for private receipt images.
+  - `next.config.ts` sets `output: 'standalone'` on Linux/Docker (`infra/Dockerfile.web`) or when `NEXT_OUTPUT_STANDALONE=true`, while avoiding Windows symlink `EPERM` during local `next build`.
+
+## 3B. Mobile Apps Architecture (M5 Scope)
+- **`apps/delivery-app` (`@milkmania/delivery-app`, `in.organichills.delivery`, `DELIVERY_BOY` guard):**
+  - Auth Stack: `LoginScreen` (eye toggle, `clientType: 'mobile'`, `expo-secure-store` key `oh_delivery_tokens_v1`, single-flight `POST /api/v1/auth/refresh`).
+  - Bottom Tabs: `Today` (`TodayRouteScreen` -> `/deliveries/today`, `/deliveries/route?date=YYYY-MM-DD`), `Add Customer` (`AddCustomerScreen` -> `expo-location` GPS pin + `useRef` submit lock -> `POST /api/v1/customers/submit`), `My Requests` (`MySubmissionsScreen` -> `/customers/my-submissions`), `Account` (`AccountScreen` -> sign-out modal -> `POST /api/v1/auth/logout`).
+- **`apps/consumer-app` (`@milkmania/consumer-app`, `in.organichills.consumer`, `CONSUMER` guard):**
+  - Auth Stack: `LoginScreen`, `RegisterScreen` (`expo-location` GPS pin -> `POST /api/v1/auth/register` with plain-language area/partner match state).
+  - Bottom Tabs: `Home` (`HomeScreen` -> balance summary, today's milk, `/promo-banners` deep-link to `Extras`), `Milk Plan` (`CalendarScreen` -> dynamic `/milk-pouches`, `/calendar/my-plan`, `/calendar/month`, `/calendar/override`, `/calendar/leaves`), `Extras` (`ExtrasScreen` -> `/addons`, `POST /api/v1/orders` with `Idempotency-Key`, `/orders/my` 4-step tracking), `Payments` (`PaymentsScreen` -> `expo-image-picker` <= 5MB screenshot -> `POST /api/v1/p2p-payments` `FormData` + `Idempotency-Key`, `/p2p-payments/my` with Bearer-header receipt modal, `/finance/ledger/my` statement), `Account` (`AccountScreen`).
+- **Store Readiness & Monorepo Bundling:**
+  - Both apps use `Expo SDK 58` (`expo@~58.1.0`, `react@^19.3.0`, `react-native@0.88.1`), local `index.ts` (`registerRootComponent(App)`), `metro.config.js` watching workspace root for `@milkmania/shared`, `eas.json` (`development`, `preview`, `production` cloud iOS/Android profiles), and `app.json` (`ITSAppUsesNonExemptEncryption: false`, plain-language iOS/Android permissions, `1024x1024` Organic HILLS™ icons).
+
+## 4. Non-Negotiable Local Invariants
+1. Host Postgres uses port `5433` (`127.0.0.1:5433->5432`) to avoid colliding with host `postgresql-x64-18` on `5432`.
+2. Users use soft delete (`deleted_at`); query active users via `deletedAt: null` (`findFirst`, not `findUnique` on `email`/`phone`).
+3. Global 5-stage `APP_GUARD` chain (`IpRateLimitGuard -> JwtAuthGuard -> CsrfGuard -> RolesGuard -> UserRateLimitGuard`) is default-deny unless `@Public()`, `@Authenticated()`, or `@Roles(...)` is applied.
+4. Refresh token rotation checks `revokedAt: null, replacedById: null` atomically inside `prisma.$transaction`; reuse revokes the entire `familyId` in a committed transaction outside before throwing `401 TOKEN_REUSED`.
+5. All money is integer paise (`*Minor`), all business dates use `Asia/Kolkata` (`@db.Date`), and all user-facing messages use plain everyday wording.

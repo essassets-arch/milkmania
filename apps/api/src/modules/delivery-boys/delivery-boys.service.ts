@@ -1,0 +1,619 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma, UserRole } from '@prisma/client';
+import * as argon2 from 'argon2';
+import { randomBytes } from 'node:crypto';
+import { getPlainErrorMessage } from '@milkmania/shared';
+import { ARGON2_OPTIONS } from '../../common/constants/auth.constants';
+import { PrismaService } from '../../common/prisma/prisma.service';
+import { getTrustedClientIp } from '../../common/utils/ip.util';
+import { normalizePhone } from '../../common/utils/phone.util';
+import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
+import { AuditService } from '../audit/audit.service';
+import type { CreateDeliveryBoyDto } from './dto/create-delivery-boy.dto';
+import type { ListDeliveryBoysDto } from './dto/list-delivery-boys.dto';
+import type { UpdateDeliveryBoyDto } from './dto/update-delivery-boy.dto';
+
+@Injectable()
+export class DeliveryBoysService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
+
+  private toDto(profile: {
+    id: string;
+    userId: string;
+    employeeCode: string | null;
+    vehicleType: string | null;
+    vehicleNumber: string | null;
+    licenseNumber: string | null;
+    notes: string | null;
+    isActive: boolean;
+    createdAt: Date;
+    updatedAt: Date;
+    user: {
+      id: string;
+      role?: UserRole;
+      fullName: string;
+      phone: string;
+      email: string | null;
+      isActive: boolean;
+      lastLoginAt: Date | null;
+      createdAt: Date;
+    };
+    _count?: {
+      assignedZones: number;
+      assignedCustomers: number;
+    };
+  }) {
+    return {
+      id: profile.id,
+      userId: profile.userId,
+      fullName: profile.user.fullName,
+      phone: profile.user.phone,
+      email: profile.user.email,
+      employeeCode: profile.employeeCode,
+      vehicleType: profile.vehicleType,
+      vehicleNumber: profile.vehicleNumber,
+      licenseNumber: profile.licenseNumber,
+      notes: profile.notes,
+      isActive: profile.isActive && profile.user.isActive,
+      lastLoginAt: profile.user.lastLoginAt,
+      createdAt: profile.createdAt,
+      updatedAt: profile.updatedAt,
+      user: {
+        ...profile.user,
+        role: profile.user.role ?? UserRole.DELIVERY_BOY,
+      },
+      _count: profile._count ?? { assignedZones: 0, assignedCustomers: 0 },
+    };
+  }
+
+  async list(query: ListDeliveryBoysDto) {
+    const where: Prisma.DeliveryBoyProfileWhereInput = {
+      deletedAt: null,
+      user: { deletedAt: null },
+    };
+
+    if (query.isActive !== undefined) {
+      const active = query.isActive === 'true';
+      where.isActive = active;
+      where.user = { deletedAt: null, isActive: active };
+    }
+
+    if (query.search && query.search.trim().length > 0) {
+      const q = query.search.trim();
+      where.OR = [
+        { employeeCode: { contains: q, mode: 'insensitive' } },
+        { vehicleNumber: { contains: q, mode: 'insensitive' } },
+        { user: { fullName: { contains: q, mode: 'insensitive' } } },
+        { user: { phone: { contains: q, mode: 'insensitive' } } },
+        { user: { email: { contains: q, mode: 'insensitive' } } },
+      ];
+    }
+
+    let orderBy: Prisma.DeliveryBoyProfileOrderByWithRelationInput[];
+    if (query.sortBy === 'fullName') {
+      orderBy = [{ user: { fullName: query.sortOrder } }, { id: 'desc' }];
+    } else if (query.sortBy === 'isActive') {
+      orderBy = [{ isActive: query.sortOrder }, { id: 'desc' }];
+    } else {
+      orderBy = [{ createdAt: query.sortOrder }, { id: 'desc' }];
+    }
+
+    const skip = (query.page - 1) * query.limit;
+
+    const [rows, total] = await Promise.all([
+      this.prisma.deliveryBoyProfile.findMany({
+        where,
+        orderBy,
+        skip,
+        take: query.limit,
+        include: {
+          user: {
+            select: {
+              id: true,
+              role: true,
+              fullName: true,
+              phone: true,
+              email: true,
+              isActive: true,
+              lastLoginAt: true,
+              createdAt: true,
+            },
+          },
+          _count: {
+            select: {
+              assignedZones: { where: { deletedAt: null } },
+              assignedCustomers: { where: { deletedAt: null } },
+            },
+          },
+        },
+      }),
+      this.prisma.deliveryBoyProfile.count({ where }),
+    ]);
+
+    return {
+      items: rows.map((row) => this.toDto(row)),
+      meta: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: total === 0 ? 0 : Math.ceil(total / query.limit),
+      },
+    };
+  }
+
+  async getById(id: string) {
+    const profile = await this.prisma.deliveryBoyProfile.findFirst({
+      where: { id, deletedAt: null, user: { deletedAt: null } },
+      include: {
+        user: {
+          select: {
+            id: true,
+            role: true,
+            fullName: true,
+            phone: true,
+            email: true,
+            isActive: true,
+            lastLoginAt: true,
+            createdAt: true,
+          },
+        },
+        _count: {
+          select: {
+            assignedZones: { where: { deletedAt: null } },
+            assignedCustomers: { where: { deletedAt: null } },
+          },
+        },
+      },
+    });
+
+    if (!profile) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: getPlainErrorMessage('NOT_FOUND'),
+        userMessage: getPlainErrorMessage('NOT_FOUND'),
+      });
+    }
+
+    return this.toDto(profile);
+  }
+
+  async create(dto: CreateDeliveryBoyDto, req: RequestWithContext) {
+    const fullName = dto.fullName.trim();
+    if (fullName.length < 2) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Please enter a full name with at least 2 characters.',
+        userMessage: 'Please enter a full name with at least 2 characters.',
+      });
+    }
+
+    const phone = normalizePhone(dto.phone);
+    if (!/^\+[1-9]\d{9,14}$/.test(phone)) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Please enter a valid phone number.',
+        userMessage: 'Please enter a valid phone number.',
+      });
+    }
+    const email = dto.email ? dto.email.trim().toLowerCase() : null;
+    if (
+      dto.employeeCode !== undefined &&
+      dto.employeeCode !== null &&
+      dto.employeeCode.trim().length < 2
+    ) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Please enter a partner code with at least 2 characters.',
+        userMessage: 'Please enter a partner code with at least 2 characters.',
+      });
+    }
+    const employeeCode =
+      dto.employeeCode?.trim() ||
+      `DB-${randomBytes(3).toString('hex').toUpperCase()}`;
+
+    const existingUser = await this.prisma.user.findFirst({
+      where: {
+        deletedAt: null,
+        OR: [
+          { phone },
+          ...(email ? [{ email: { equals: email, mode: 'insensitive' as const } }] : []),
+        ],
+      },
+      select: { id: true },
+    });
+
+    if (existingUser) {
+      throw new ConflictException({
+        code: 'RESOURCE_CONFLICT',
+        message: getPlainErrorMessage('RESOURCE_CONFLICT'),
+        userMessage: getPlainErrorMessage('RESOURCE_CONFLICT'),
+      });
+    }
+
+    const existingCode = await this.prisma.deliveryBoyProfile.findFirst({
+      where: { employeeCode, deletedAt: null },
+      select: { id: true },
+    });
+    if (existingCode) {
+      throw new ConflictException({
+        code: 'RESOURCE_CONFLICT',
+        message: 'That delivery partner code is already in use.',
+        userMessage: 'That delivery partner code is already in use.',
+      });
+    }
+
+    const passwordHash = await argon2.hash(dto.password, ARGON2_OPTIONS);
+    const isActive = dto.isActive ?? true;
+
+    const created = await this.prisma.runInTransaction(async (tx) => {
+      const user = await tx.user.create({
+        data: {
+          role: UserRole.DELIVERY_BOY,
+          fullName: dto.fullName.trim(),
+          phone,
+          email,
+          passwordHash,
+          isActive,
+        },
+        select: {
+          id: true,
+          role: true,
+          fullName: true,
+          phone: true,
+          email: true,
+          isActive: true,
+          lastLoginAt: true,
+          createdAt: true,
+        },
+      });
+
+      const profile = await tx.deliveryBoyProfile.create({
+        data: {
+          userId: user.id,
+          employeeCode,
+          vehicleType: dto.vehicleType?.trim() || null,
+          vehicleNumber: dto.vehicleNumber?.trim() || null,
+          licenseNumber: dto.licenseNumber?.trim() || null,
+          notes: dto.notes?.trim() || null,
+          isActive,
+        },
+        include: {
+          user: {
+            select: {
+              id: true,
+              role: true,
+              fullName: true,
+              phone: true,
+              email: true,
+              isActive: true,
+              lastLoginAt: true,
+              createdAt: true,
+            },
+          },
+          _count: {
+            select: {
+              assignedZones: true,
+              assignedCustomers: true,
+            },
+          },
+        },
+      });
+
+      await this.audit.log(
+        {
+          actorUserId: req.user?.userId,
+          actorRole: req.user?.role as UserRole | undefined,
+          action: 'DELIVERY_BOY_CREATED',
+          entityType: 'DeliveryBoyProfile',
+          entityId: profile.id,
+          after: {
+            id: profile.id,
+            userId: user.id,
+            fullName: user.fullName,
+            phone: user.phone,
+            email: user.email,
+            employeeCode: profile.employeeCode,
+            vehicleNumber: profile.vehicleNumber,
+            isActive: profile.isActive,
+          },
+          ipAddress: getTrustedClientIp(req),
+          userAgent: req.header('user-agent') ?? null,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+
+      return profile;
+    });
+
+    return this.toDto(created);
+  }
+
+  async update(id: string, dto: UpdateDeliveryBoyDto, req: RequestWithContext) {
+    const existing = await this.prisma.deliveryBoyProfile.findFirst({
+      where: { id, deletedAt: null, user: { deletedAt: null } },
+      include: {
+        user: {
+          select: {
+            id: true,
+            role: true,
+            fullName: true,
+            phone: true,
+            email: true,
+            isActive: true,
+            lastLoginAt: true,
+            createdAt: true,
+          },
+        },
+      },
+    });
+
+    if (!existing) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: getPlainErrorMessage('NOT_FOUND'),
+        userMessage: getPlainErrorMessage('NOT_FOUND'),
+      });
+    }
+
+    const nextFullName =
+      dto.fullName !== undefined ? dto.fullName.trim() : undefined;
+    if (nextFullName !== undefined && nextFullName.length < 2) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Please enter a full name with at least 2 characters.',
+        userMessage: 'Please enter a full name with at least 2 characters.',
+      });
+    }
+
+    const nextEmployeeCode =
+      dto.employeeCode !== undefined ? dto.employeeCode.trim() : undefined;
+    if (nextEmployeeCode !== undefined && nextEmployeeCode.length < 2) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Please enter a partner code with at least 2 characters.',
+        userMessage: 'Please enter a partner code with at least 2 characters.',
+      });
+    }
+
+    const nextPhone =
+      dto.phone !== undefined ? normalizePhone(dto.phone) : undefined;
+    if (nextPhone !== undefined && !/^\+[1-9]\d{9,14}$/.test(nextPhone)) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Please enter a valid phone number.',
+        userMessage: 'Please enter a valid phone number.',
+      });
+    }
+    const nextEmail =
+      dto.email === undefined
+        ? undefined
+        : dto.email === null
+          ? null
+          : dto.email.trim().toLowerCase();
+
+    if (nextPhone !== undefined || nextEmail) {
+      const clash = await this.prisma.user.findFirst({
+        where: {
+          id: { not: existing.userId },
+          deletedAt: null,
+          OR: [
+            ...(nextPhone !== undefined ? [{ phone: nextPhone }] : []),
+            ...(nextEmail
+              ? [{ email: { equals: nextEmail, mode: 'insensitive' as const } }]
+              : []),
+          ],
+        },
+        select: { id: true },
+      });
+      if (clash) {
+        throw new ConflictException({
+          code: 'RESOURCE_CONFLICT',
+          message: getPlainErrorMessage('RESOURCE_CONFLICT'),
+          userMessage: getPlainErrorMessage('RESOURCE_CONFLICT'),
+        });
+      }
+    }
+
+    if (nextEmployeeCode) {
+      const codeClash = await this.prisma.deliveryBoyProfile.findFirst({
+        where: {
+          id: { not: existing.id },
+          employeeCode: nextEmployeeCode,
+          deletedAt: null,
+        },
+        select: { id: true },
+      });
+      if (codeClash) {
+        throw new ConflictException({
+          code: 'RESOURCE_CONFLICT',
+          message: 'That delivery partner code is already in use.',
+          userMessage: 'That delivery partner code is already in use.',
+        });
+      }
+    }
+
+    const passwordHash = dto.password
+      ? await argon2.hash(dto.password, ARGON2_OPTIONS)
+      : undefined;
+
+    const updated = await this.prisma.runInTransaction(async (tx) => {
+      await tx.user.update({
+        where: { id: existing.userId },
+        data: {
+          ...(nextFullName !== undefined ? { fullName: nextFullName } : {}),
+          ...(nextPhone !== undefined ? { phone: nextPhone } : {}),
+          ...(nextEmail !== undefined ? { email: nextEmail } : {}),
+          ...(passwordHash !== undefined ? { passwordHash } : {}),
+          ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+        },
+      });
+
+      const profile = await tx.deliveryBoyProfile.update({
+        where: { id: existing.id },
+        data: {
+          ...(nextEmployeeCode !== undefined
+            ? { employeeCode: nextEmployeeCode }
+            : {}),
+          ...(dto.vehicleType !== undefined
+            ? { vehicleType: dto.vehicleType?.trim() || null }
+            : {}),
+          ...(dto.vehicleNumber !== undefined
+            ? { vehicleNumber: dto.vehicleNumber?.trim() || null }
+            : {}),
+          ...(dto.licenseNumber !== undefined
+            ? { licenseNumber: dto.licenseNumber?.trim() || null }
+            : {}),
+          ...(dto.notes !== undefined
+            ? { notes: dto.notes?.trim() || null }
+            : {}),
+          ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+        },
+        include: {
+          user: {
+            select: {
+              id: true,
+              role: true,
+              fullName: true,
+              phone: true,
+              email: true,
+              isActive: true,
+              lastLoginAt: true,
+              createdAt: true,
+            },
+          },
+          _count: {
+            select: {
+              assignedZones: { where: { deletedAt: null } },
+              assignedCustomers: { where: { deletedAt: null } },
+            },
+          },
+        },
+      });
+
+      if (dto.isActive === false || passwordHash !== undefined) {
+        await tx.userSession.updateMany({
+          where: { userId: existing.userId, revokedAt: null },
+          data: {
+            revokedAt: new Date(),
+            revokeReason:
+              dto.isActive === false
+                ? 'DELIVERY_BOY_DEACTIVATED'
+                : 'PASSWORD_UPDATED',
+          },
+        });
+      }
+
+      await this.audit.log(
+        {
+          actorUserId: req.user?.userId,
+          actorRole: req.user?.role as UserRole | undefined,
+          action: 'DELIVERY_BOY_UPDATED',
+          entityType: 'DeliveryBoyProfile',
+          entityId: existing.id,
+          before: {
+            fullName: existing.user.fullName,
+            phone: existing.user.phone,
+            email: existing.user.email,
+            employeeCode: existing.employeeCode,
+            vehicleNumber: existing.vehicleNumber,
+            isActive: existing.isActive,
+          },
+          after: {
+            fullName: profile.user.fullName,
+            phone: profile.user.phone,
+            email: profile.user.email,
+            employeeCode: profile.employeeCode,
+            vehicleNumber: profile.vehicleNumber,
+            isActive: profile.isActive,
+          },
+          ipAddress: getTrustedClientIp(req),
+          userAgent: req.header('user-agent') ?? null,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+
+      return profile;
+    });
+
+    return this.toDto(updated);
+  }
+
+  async deactivate(id: string, req: RequestWithContext) {
+    const existing = await this.prisma.deliveryBoyProfile.findFirst({
+      where: { id, deletedAt: null, user: { deletedAt: null } },
+      include: {
+        user: {
+          select: { id: true, fullName: true, phone: true, isActive: true },
+        },
+      },
+    });
+
+    if (!existing) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: getPlainErrorMessage('NOT_FOUND'),
+        userMessage: getPlainErrorMessage('NOT_FOUND'),
+      });
+    }
+
+    const now = new Date();
+
+    await this.prisma.runInTransaction(async (tx) => {
+      await tx.user.update({
+        where: { id: existing.userId },
+        data: { isActive: false, deletedAt: now },
+      });
+
+      await tx.deliveryBoyProfile.update({
+        where: { id: existing.id },
+        data: { isActive: false, deletedAt: now },
+      });
+
+      await tx.userSession.updateMany({
+        where: { userId: existing.userId, revokedAt: null },
+        data: {
+          revokedAt: new Date(),
+          revokeReason: 'DELIVERY_BOY_DEACTIVATED',
+        },
+      });
+
+      await this.audit.log(
+        {
+          actorUserId: req.user?.userId,
+          actorRole: req.user?.role as UserRole | undefined,
+          action: 'DELIVERY_BOY_DEACTIVATED',
+          entityType: 'DeliveryBoyProfile',
+          entityId: existing.id,
+          before: {
+            fullName: existing.user.fullName,
+            phone: existing.user.phone,
+            isActive: existing.isActive,
+          },
+          after: {
+            isActive: false,
+          },
+          ipAddress: getTrustedClientIp(req),
+          userAgent: req.header('user-agent') ?? null,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+    });
+
+    return {
+      id: existing.id,
+      isActive: false,
+      message: 'Delivery partner deactivated.',
+    };
+  }
+}

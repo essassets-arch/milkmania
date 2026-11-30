@@ -1,0 +1,496 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  FINANCE
+  DELIVERY_BOY
+  CONSUMER
+}
+
+enum CustomerApprovalStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
+enum CustomerSubmissionSource {
+  SELF_REGISTERED
+  DELIVERY_BOY
+  SUPER_ADMIN
+}
+
+enum DeliveryStatus {
+  SCHEDULED
+  DELIVERED
+  SKIPPED_LEAVE
+  MISSED
+}
+
+enum P2pPaymentStatus {
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum LedgerEntryType {
+  MILK_CHARGE
+  ADDON_ORDER_CHARGE
+  P2P_PAYMENT_CREDIT
+  PAYMENT_REVERSAL_DEBIT
+  MANUAL_ADJUSTMENT_CREDIT
+  MANUAL_ADJUSTMENT_DEBIT
+}
+
+enum LedgerDirection {
+  DEBIT
+  CREDIT
+}
+
+enum AddonOrderStatus {
+  PLACED
+  CONFIRMED
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+model User {
+  id                  String    @id @default(cuid())
+  role                UserRole
+  fullName            String    @map("full_name")
+  email               String?
+  phone               String
+  passwordHash        String    @map("password_hash")
+  isActive            Boolean   @default(true) @map("is_active")
+  failedLoginAttempts Int       @default(0) @map("failed_login_attempts")
+  lockedUntil         DateTime? @map("locked_until") @db.Timestamptz(6)
+  lastLoginAt         DateTime? @map("last_login_at") @db.Timestamptz(6)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt           DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  sessions             UserSession[]
+  deliveryBoyProfile   DeliveryBoyProfile?
+  customerProfile      CustomerProfile?       @relation("CustomerUser")
+  submittedCustomers   CustomerProfile[]      @relation("CustomerSubmittedBy")
+  approvedCustomers    CustomerProfile[]      @relation("CustomerApprovedBy")
+  recordedSupplies     IncomingMilkSupply[]
+  reviewedPayments     P2pPaymentSubmission[] @relation("PaymentReviewedBy")
+  overriddenPayments   P2pPaymentSubmission[] @relation("PaymentOverriddenBy")
+  createdLedgerEntries LedgerEntry[]
+  auditLogs            AuditLog[]
+
+  @@index([role, isActive, deletedAt])
+  @@index([phone, deletedAt])
+  @@index([email, deletedAt])
+  @@map("users")
+}
+
+model UserSession {
+  id               String    @id @default(cuid())
+  userId           String    @map("user_id")
+  familyId         String    @map("family_id")
+  refreshTokenHash String    @unique @map("refresh_token_hash")
+  clientType       String    @map("client_type")
+  userAgent        String?   @map("user_agent")
+  ipAddress        String?   @map("ip_address")
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz(6)
+  lastUsedAt       DateTime? @map("last_used_at") @db.Timestamptz(6)
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokeReason     String?   @map("revoke_reason")
+  replacedById     String?   @map("replaced_by_id")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([familyId])
+  @@index([expiresAt])
+  @@map("user_sessions")
+}
+
+model DeliveryBoyProfile {
+  id            String    @id @default(cuid())
+  userId        String    @unique @map("user_id")
+  employeeCode  String?   @map("employee_code")
+  vehicleType   String?   @map("vehicle_type")
+  vehicleNumber String?   @map("vehicle_number")
+  licenseNumber String?   @map("license_number")
+  notes         String?
+  isActive      Boolean   @default(true) @map("is_active")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  user              User                  @relation(fields: [userId], references: [id], onDelete: Restrict)
+  assignedZones     DeliveryZone[]
+  assignedCustomers CustomerProfile[]
+  deliveryRecords   DailyDeliveryRecord[]
+
+  @@index([isActive, deletedAt])
+  @@map("delivery_boy_profiles")
+}
+
+model DeliveryZone {
+  id                    String    @id @default(cuid())
+  name                  String
+  color                 String    @default("#0E7A3E")
+  geoJsonPolygon        Json      @map("geo_json_polygon") @db.JsonB
+  minLat                Float     @map("min_lat")
+  maxLat                Float     @map("max_lat")
+  minLng                Float     @map("min_lng")
+  maxLng                Float     @map("max_lng")
+  assignedDeliveryBoyId String?   @map("assigned_delivery_boy_id")
+  isActive              Boolean   @default(true) @map("is_active")
+  priority              Int       @default(0)
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt             DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  assignedDeliveryBoy DeliveryBoyProfile? @relation(fields: [assignedDeliveryBoyId], references: [id], onDelete: SetNull)
+  customers           CustomerProfile[]
+
+  @@index([isActive, deletedAt])
+  @@index([assignedDeliveryBoyId])
+  @@index([minLat, maxLat, minLng, maxLng])
+  @@map("delivery_zones")
+}
+
+model CustomerProfile {
+  id                    String                   @id @default(cuid())
+  userId                String                   @unique @map("user_id")
+  addressLine           String                   @map("address_line")
+  landmark              String?
+  latitude              Float?
+  longitude             Float?
+  approvalStatus        CustomerApprovalStatus   @default(PENDING_APPROVAL) @map("approval_status")
+  submissionSource      CustomerSubmissionSource @map("submission_source")
+  submittedByUserId     String?                  @map("submitted_by_user_id")
+  approvedByUserId      String?                  @map("approved_by_user_id")
+  approvedAt            DateTime?                @map("approved_at") @db.Timestamptz(6)
+  rejectionReason       String?                  @map("rejection_reason")
+  zoneId                String?                  @map("zone_id")
+  assignedDeliveryBoyId String?                  @map("assigned_delivery_boy_id")
+  balanceMinor          Int                      @default(0) @map("balance_minor")
+  notes                 String?
+  createdAt             DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt             DateTime?                @map("deleted_at") @db.Timestamptz(6)
+
+  user                User                @relation("CustomerUser", fields: [userId], references: [id], onDelete: Restrict)
+  submittedByUser     User?               @relation("CustomerSubmittedBy", fields: [submittedByUserId], references: [id], onDelete: SetNull)
+  approvedByUser      User?               @relation("CustomerApprovedBy", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  zone                DeliveryZone?       @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+  assignedDeliveryBoy DeliveryBoyProfile? @relation(fields: [assignedDeliveryBoyId], references: [id], onDelete: SetNull)
+
+  milkPlans         CustomerMilkPlan[]
+  calendarOverrides MilkCalendarOverride[]
+  leaveRanges       CustomerLeaveRange[]
+  deliveryRecords   DailyDeliveryRecord[]
+  p2pPayments       P2pPaymentSubmission[]
+  ledgerEntries     LedgerEntry[]
+  addonOrders       AddonOrder[]
+
+  @@index([approvalStatus, deletedAt, createdAt(sort: Desc)])
+  @@index([assignedDeliveryBoyId, approvalStatus, deletedAt])
+  @@index([zoneId, deletedAt])
+  @@index([submittedByUserId, createdAt(sort: Desc)])
+  @@map("customer_profiles")
+}
+
+model MilkPouch {
+  id          String    @id @default(cuid())
+  name        String
+  volumeMl    Int       @map("volume_ml")
+  priceMinor  Int       @map("price_minor")
+  description String?
+  isActive    Boolean   @default(true) @map("is_active")
+  sortOrder   Int       @default(0) @map("sort_order")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  milkPlans         CustomerMilkPlan[]
+  calendarOverrides MilkCalendarOverride[]
+  deliveryRecords   DailyDeliveryRecord[]
+  priceHistory      MilkPouchPriceHistory[]
+
+  @@index([isActive, sortOrder, deletedAt])
+  @@map("milk_pouches")
+}
+
+model MilkPouchPriceHistory {
+  id                String   @id @default(cuid())
+  milkPouchId       String   @map("milk_pouch_id")
+  effectiveFromDate DateTime @map("effective_from_date") @db.Date
+  priceMinor        Int      @map("price_minor")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  milkPouch MilkPouch @relation(fields: [milkPouchId], references: [id], onDelete: Cascade)
+
+  @@unique([milkPouchId, effectiveFromDate])
+  @@index([milkPouchId, effectiveFromDate(sort: Desc)])
+  @@map("milk_pouch_price_history")
+}
+
+model CustomerMilkPlan {
+  id          String   @id @default(cuid())
+  customerId  String   @map("customer_id")
+  milkPouchId String   @map("milk_pouch_id")
+  quantity    Int
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  customer  CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  milkPouch MilkPouch       @relation(fields: [milkPouchId], references: [id], onDelete: Restrict)
+
+  @@unique([customerId, milkPouchId])
+  @@map("customer_milk_plans")
+}
+
+model MilkCalendarOverride {
+  id           String   @id @default(cuid())
+  customerId   String   @map("customer_id")
+  overrideDate DateTime @map("override_date") @db.Date
+  milkPouchId  String   @map("milk_pouch_id")
+  quantity     Int
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  customer  CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  milkPouch MilkPouch       @relation(fields: [milkPouchId], references: [id], onDelete: Restrict)
+
+  @@unique([customerId, overrideDate, milkPouchId])
+  @@index([customerId, overrideDate])
+  @@map("milk_calendar_overrides")
+}
+
+model CustomerLeaveRange {
+  id          String   @id @default(cuid())
+  customerId  String   @map("customer_id")
+  startDate   DateTime @map("start_date") @db.Date
+  endDate     DateTime @map("end_date") @db.Date
+  reason      String?
+  isCancelled Boolean  @default(false) @map("is_cancelled")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  customer CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, isCancelled, startDate, endDate])
+  @@map("customer_leave_ranges")
+}
+
+model DailyDeliveryRecord {
+  id                String         @id @default(cuid())
+  deliveryDate      DateTime       @map("delivery_date") @db.Date
+  customerId        String         @map("customer_id")
+  deliveryBoyId     String         @map("delivery_boy_id")
+  milkPouchId       String         @map("milk_pouch_id")
+  pouchNameSnapshot String         @map("pouch_name_snapshot")
+  volumeMlSnapshot  Int            @map("volume_ml_snapshot")
+  quantity          Int
+  unitPriceMinor    Int            @map("unit_price_minor")
+  totalAmountMinor  Int            @map("total_amount_minor")
+  status            DeliveryStatus @default(SCHEDULED)
+  deliveredAt       DateTime?      @map("delivered_at") @db.Timestamptz(6)
+  isBilled          Boolean        @default(false) @map("is_billed")
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  customer      CustomerProfile    @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  deliveryBoy   DeliveryBoyProfile @relation(fields: [deliveryBoyId], references: [id], onDelete: Restrict)
+  milkPouch     MilkPouch          @relation(fields: [milkPouchId], references: [id], onDelete: Restrict)
+  ledgerEntries LedgerEntry[]
+
+  @@unique([deliveryDate, customerId, milkPouchId])
+  @@index([deliveryBoyId, deliveryDate, status])
+  @@index([customerId, deliveryDate])
+  @@map("daily_delivery_records")
+}
+
+model IncomingMilkSupply {
+  id               String    @id @default(cuid())
+  supplyDate       DateTime  @map("supply_date") @db.Date
+  supplierName     String    @map("supplier_name")
+  volumeMl         Int       @map("volume_ml")
+  fatPercent       Decimal?  @map("fat_percent") @db.Decimal(4, 2)
+  costMinor        Int       @map("cost_minor")
+  notes            String?
+  recordedByUserId String    @map("recorded_by_user_id")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt        DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  recordedByUser User @relation(fields: [recordedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([supplyDate(sort: Desc), deletedAt])
+  @@map("incoming_milk_supplies")
+}
+
+model P2pPaymentSubmission {
+  id                 String            @id @default(cuid())
+  customerId         String            @map("customer_id")
+  amountMinor        Int               @map("amount_minor")
+  referenceNote      String?           @map("reference_note")
+  screenshotFileKey  String            @map("screenshot_file_key")
+  screenshotMimeType String            @map("screenshot_mime_type")
+  idempotencyKey     String            @unique @map("idempotency_key")
+  status             P2pPaymentStatus  @default(PENDING_REVIEW)
+  reviewedByUserId   String?           @map("reviewed_by_user_id")
+  reviewedAt         DateTime?         @map("reviewed_at") @db.Timestamptz(6)
+  reviewReason       String?           @map("review_reason")
+  isOverridden       Boolean           @default(false) @map("is_overridden")
+  originalStatus     P2pPaymentStatus? @map("original_status")
+  overriddenByUserId String?           @map("overridden_by_user_id")
+  overriddenAt       DateTime?         @map("overridden_at") @db.Timestamptz(6)
+  overrideReason     String?           @map("override_reason")
+  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  customer         CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  reviewedByUser   User?           @relation("PaymentReviewedBy", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  overriddenByUser User?           @relation("PaymentOverriddenBy", fields: [overriddenByUserId], references: [id], onDelete: SetNull)
+  ledgerEntries    LedgerEntry[]
+
+  @@index([customerId, createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
+  @@map("p2p_payment_submissions")
+}
+
+model LedgerEntry {
+  id                    String          @id @default(cuid())
+  customerId            String          @map("customer_id")
+  entryType             LedgerEntryType @map("entry_type")
+  direction             LedgerDirection
+  amountMinor           Int             @map("amount_minor")
+  balanceAfterMinor     Int             @map("balance_after_minor")
+  description           String
+  referenceDate         DateTime?       @map("reference_date") @db.Date
+  p2pPaymentId          String?         @map("p2p_payment_id")
+  addonOrderId          String?         @map("addon_order_id")
+  dailyDeliveryRecordId String?         @map("daily_delivery_record_id")
+  createdByUserId       String          @map("created_by_user_id")
+  idempotencyKey        String?         @unique @map("idempotency_key")
+  createdAt             DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  customer            CustomerProfile       @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  p2pPayment          P2pPaymentSubmission? @relation(fields: [p2pPaymentId], references: [id], onDelete: Restrict)
+  addonOrder          AddonOrder?           @relation(fields: [addonOrderId], references: [id], onDelete: Restrict)
+  dailyDeliveryRecord DailyDeliveryRecord?  @relation(fields: [dailyDeliveryRecordId], references: [id], onDelete: Restrict)
+  createdByUser       User                  @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@index([customerId, createdAt(sort: Desc)])
+  @@map("ledger_entries")
+}
+
+model AddonProduct {
+  id          String    @id @default(cuid())
+  name        String
+  unitLabel   String    @map("unit_label")
+  description String?
+  priceMinor  Int       @map("price_minor")
+  stockQty    Int       @default(0) @map("stock_qty")
+  imageUrl    String?   @map("image_url")
+  isActive    Boolean   @default(true) @map("is_active")
+  sortOrder   Int       @default(0) @map("sort_order")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  promoBanners PromoBanner[]
+  orderItems   AddonOrderItem[]
+
+  @@index([isActive, sortOrder, deletedAt])
+  @@map("addon_products")
+}
+
+model PromoBanner {
+  id              String    @id @default(cuid())
+  title           String
+  subtitle        String?
+  imageUrl        String?   @map("image_url")
+  targetProductId String?   @map("target_product_id")
+  isActive        Boolean   @default(true) @map("is_active")
+  displayOrder    Int       @default(0) @map("display_order")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  targetProduct AddonProduct? @relation(fields: [targetProductId], references: [id], onDelete: SetNull)
+
+  @@index([isActive, displayOrder, deletedAt])
+  @@map("promo_banners")
+}
+
+model AddonOrder {
+  id               String           @id @default(cuid())
+  orderNumber      String           @unique @map("order_number")
+  customerId       String           @map("customer_id")
+  totalAmountMinor Int              @map("total_amount_minor")
+  deliveryAddress  String           @map("delivery_address")
+  deliveryNote     String?          @map("delivery_note")
+  status           AddonOrderStatus @default(PLACED)
+  idempotencyKey   String?          @unique @map("idempotency_key")
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  customer      CustomerProfile  @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  items         AddonOrderItem[]
+  ledgerEntries LedgerEntry[]
+
+  @@index([customerId, createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
+  @@map("addon_orders")
+}
+
+model AddonOrderItem {
+  id                  String @id @default(cuid())
+  addonOrderId        String @map("addon_order_id")
+  addonProductId      String @map("addon_product_id")
+  productNameSnapshot String @map("product_name_snapshot")
+  unitLabelSnapshot   String @map("unit_label_snapshot")
+  quantity            Int
+  unitPriceMinor      Int    @map("unit_price_minor")
+  lineTotalMinor      Int    @map("line_total_minor")
+
+  addonOrder   AddonOrder   @relation(fields: [addonOrderId], references: [id], onDelete: Cascade)
+  addonProduct AddonProduct @relation(fields: [addonProductId], references: [id], onDelete: Restrict)
+
+  @@index([addonOrderId])
+  @@map("addon_order_items")
+}
+
+model AuditLog {
+  id           String    @id @default(cuid())
+  actorUserId  String?   @map("actor_user_id")
+  actorRole    UserRole? @map("actor_role")
+  action       String
+  entityType   String    @map("entity_type")
+  entityId     String?   @map("entity_id")
+  beforeJson   Json?     @map("before_json") @db.JsonB
+  afterJson    Json?     @map("after_json") @db.JsonB
+  metadataJson Json?     @map("metadata_json") @db.JsonB
+  reason       String?
+  ipAddress    String?   @map("ip_address")
+  userAgent    String?   @map("user_agent")
+  requestId    String?   @map("request_id")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  actorUser User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId, createdAt(sort: Desc)])
+  @@index([actorUserId, createdAt(sort: Desc)])
+  @@index([action, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+  @@map("audit_logs")
+}

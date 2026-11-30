@@ -1,0 +1,247 @@
+import type {
+  CustomerApprovalStatus,
+  LedgerDirection,
+  LedgerEntryType,
+  P2pPaymentStatus,
+} from '@milkmania/shared';
+import {
+  apiFetchBlob,
+  apiRequest,
+  buildQueryString,
+  generateIdempotencyKey,
+  setCsrfToken,
+} from './api-client';
+import { istDateBoundsToIso } from './format';
+import type {
+  AuditLogDto,
+  AuthUser,
+  CustomerCalendarMonthDto,
+  CustomerDto,
+  FinanceAccountDto,
+  FinanceBillingResponseDto,
+  FinanceSummaryDto,
+  LedgerEntryDto,
+  P2pPaymentDto,
+  PaginatedResponse,
+  SupplyReconciliationDto,
+  SupplyRecordDto,
+} from './types';
+
+export const authApi = {
+  async login(
+    identifier: string,
+    password: string,
+  ): Promise<{ user: AuthUser; csrfToken: string }> {
+    const res = await apiRequest<{ user: AuthUser; csrfToken: string }>(
+      '/auth/login',
+      {
+        method: 'POST',
+        body: { identifier, password, clientType: 'web' },
+        skipCsrf: true,
+        skipAutoRefresh: true,
+      },
+    );
+    setCsrfToken(res.csrfToken);
+    return res;
+  },
+  async me(): Promise<{ user: AuthUser }> {
+    return apiRequest<{ user: AuthUser }>('/auth/me');
+  },
+  async logout(): Promise<void> {
+    try {
+      await apiRequest<{ ok: boolean }>('/auth/logout', {
+        method: 'POST',
+        body: {},
+        skipAutoRefresh: true,
+      });
+    } finally {
+      setCsrfToken(null);
+    }
+  },
+};
+
+export const p2pApi = {
+  list(
+    params: {
+      page?: number;
+      limit?: number;
+      search?: string;
+      status?: P2pPaymentStatus | '';
+      customerId?: string;
+      isOverridden?: 'true' | 'false' | '';
+      fromDate?: string;
+      toDate?: string;
+      sortBy?: 'createdAt' | 'amountMinor' | 'status';
+      sortOrder?: 'asc' | 'desc';
+    } = {},
+    signal?: AbortSignal,
+  ) {
+    return apiRequest<PaginatedResponse<P2pPaymentDto>>(
+      `/p2p-payments${buildQueryString(params)}`,
+      { signal },
+    );
+  },
+  getById(id: string, signal?: AbortSignal) {
+    return apiRequest<P2pPaymentDto>(`/p2p-payments/${id}`, { signal });
+  },
+  getScreenshotBlob(id: string, signal?: AbortSignal) {
+    return apiFetchBlob(`/p2p-payments/${id}/screenshot`, signal);
+  },
+  approve(id: string, reason?: string | null, idempotencyKey?: string) {
+    return apiRequest<P2pPaymentDto & { ledgerEntryId: string }>(
+      `/p2p-payments/${id}/approve`,
+      {
+        method: 'POST',
+        body: { reason: reason || undefined },
+        idempotencyKey: idempotencyKey ?? generateIdempotencyKey('fin_app'),
+      },
+    );
+  },
+  reject(id: string, reason: string) {
+    return apiRequest<P2pPaymentDto>(`/p2p-payments/${id}/reject`, {
+      method: 'POST',
+      body: { reason },
+    });
+  },
+};
+
+export const financeApi = {
+  getSummary(
+    params: { fromDate?: string; toDate?: string } = {},
+    signal?: AbortSignal,
+  ) {
+    return apiRequest<FinanceSummaryDto>(
+      `/finance/summary${buildQueryString({
+        fromDate: params.fromDate,
+        toDate: params.toDate,
+      })}`,
+      { signal },
+    );
+  },
+  getBilling(
+    params: {
+      page?: number;
+      limit?: number;
+      search?: string;
+      fromDate?: string;
+      toDate?: string;
+      year?: number;
+      month?: number;
+      customerId?: string;
+      sortBy?:
+        | 'fullName'
+        | 'milkAmountMinor'
+        | 'addonAmountMinor'
+        | 'totalBilledMinor'
+        | 'currentBalanceMinor';
+      sortOrder?: 'asc' | 'desc';
+    } = {},
+    signal?: AbortSignal,
+  ) {
+    return apiRequest<FinanceBillingResponseDto>(
+      `/finance/billing${buildQueryString(params)}`,
+      { signal },
+    );
+  },
+  getAccounts(
+    params: {
+      page?: number;
+      limit?: number;
+      search?: string;
+      balanceFilter?: 'ALL' | 'DUE' | 'CREDIT' | 'SETTLED';
+      approvalStatus?: CustomerApprovalStatus | '';
+      sortBy?: 'balanceMinor' | 'fullName' | 'createdAt';
+      sortOrder?: 'asc' | 'desc';
+    } = {},
+    signal?: AbortSignal,
+  ) {
+    return apiRequest<PaginatedResponse<FinanceAccountDto>>(
+      `/finance/accounts${buildQueryString(params)}`,
+      { signal },
+    );
+  },
+  getLedger(
+    params: {
+      page?: number;
+      limit?: number;
+      search?: string;
+      customerId?: string;
+      entryType?: LedgerEntryType | '';
+      direction?: LedgerDirection | '';
+      fromDate?: string;
+      toDate?: string;
+      sortBy?: 'createdAt' | 'amountMinor';
+      sortOrder?: 'asc' | 'desc';
+    } = {},
+    signal?: AbortSignal,
+  ) {
+    return apiRequest<PaginatedResponse<LedgerEntryDto>>(
+      `/finance/ledger${buildQueryString(params)}`,
+      { signal },
+    );
+  },
+};
+
+export const customersApi = {
+  getById(id: string, signal?: AbortSignal) {
+    return apiRequest<CustomerDto>(`/customers/${id}`, { signal });
+  },
+  getCalendar(id: string, year: number, month: number, signal?: AbortSignal) {
+    return apiRequest<CustomerCalendarMonthDto>(
+      `/customers/${id}/calendar${buildQueryString({ year, month })}`,
+      { signal },
+    );
+  },
+};
+
+export const supplyApi = {
+  list(
+    params: {
+      page?: number;
+      limit?: number;
+      search?: string;
+      fromDate?: string;
+      toDate?: string;
+      sortBy?: 'supplyDate' | 'volumeMl' | 'costMinor' | 'createdAt';
+      sortOrder?: 'asc' | 'desc';
+    } = {},
+    signal?: AbortSignal,
+  ) {
+    return apiRequest<PaginatedResponse<SupplyRecordDto>>(
+      `/supply${buildQueryString(params)}`,
+      { signal },
+    );
+  },
+  getReconciliation(date: string, signal?: AbortSignal) {
+    return apiRequest<SupplyReconciliationDto>(
+      `/supply/reconciliation${buildQueryString({ date })}`,
+      { signal },
+    );
+  },
+};
+
+export const auditApi = {
+  list(
+    params: {
+      page?: number;
+      limit?: number;
+      search?: string;
+      entityType?: string;
+      fromDate?: string;
+      toDate?: string;
+      sortBy?: 'createdAt' | 'action' | 'entityType';
+      sortOrder?: 'asc' | 'desc';
+    } = {},
+    signal?: AbortSignal,
+  ) {
+    const isoBounds = istDateBoundsToIso(params.fromDate, params.toDate);
+    return apiRequest<PaginatedResponse<AuditLogDto>>(
+      `/audit-logs${buildQueryString({
+        ...params,
+        fromDate: isoBounds.fromDate,
+        toDate: isoBounds.toDate,
+      })}`,
+      { signal },
+    );
+  },
+};

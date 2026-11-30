@@ -1,0 +1,53 @@
+import { Transform } from 'class-transformer';
+import {
+  IsBoolean,
+  IsInt,
+  IsString,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+  Validate,
+  ValidateIf,
+} from 'class-validator';
+import { ENTITY_ID_REGEX, type GeoJsonPolygon } from '@milkmania/shared';
+import { trimString } from '../../../common/dto/dto-transforms';
+import { IsGeoJsonPolygonConstraint } from '../validators/geojson-polygon.validator';
+
+export class CreateZoneDto {
+  @Transform(trimString)
+  @IsString()
+  @MinLength(2)
+  @MaxLength(100)
+  name!: string;
+
+  @ValidateIf((_obj, value) => value !== undefined)
+  @Transform(trimString)
+  @IsString()
+  @Matches(/^#[0-9A-Fa-f]{6}$/, {
+    message: 'Please pick a valid color.',
+  })
+  color?: string;
+
+  @Validate(IsGeoJsonPolygonConstraint)
+  geoJsonPolygon!: GeoJsonPolygon;
+
+  @ValidateIf((_obj, value) => value !== undefined && value !== null)
+  @Transform(trimString)
+  @IsString()
+  @Matches(ENTITY_ID_REGEX, {
+    message: 'Please select a valid delivery partner.',
+  })
+  assignedDeliveryBoyId?: string | null;
+
+  @ValidateIf((_obj, value) => value !== undefined)
+  @IsBoolean()
+  isActive?: boolean;
+
+  @ValidateIf((_obj, value) => value !== undefined)
+  @IsInt()
+  @Min(0)
+  @Max(1000)
+  priority?: number;
+}

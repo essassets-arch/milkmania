@@ -1,0 +1,58 @@
+{
+  "expo": {
+    "name": "Organic HILLS",
+    "slug": "organic-hills-consumer",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "scheme": "organichillsconsumer",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FFFFFF"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "in.organichills.consumer",
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSLocationWhenInUseUsageDescription": "Organic HILLS uses your location only when you tap Pin Location so we can match your delivery area.",
+        "NSPhotoLibraryUsageDescription": "Organic HILLS needs photo library access so you can attach a payment screenshot.",
+        "NSCameraUsageDescription": "Organic HILLS needs camera access so you can take a photo of your payment receipt."
+      }
+    },
+    "android": {
+      "package": "in.organichills.consumer",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    "plugins": [
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": false
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow Organic HILLS to read your current location to match your delivery area."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Organic HILLS to access your photos to upload a payment screenshot.",
+          "cameraPermission": "Allow Organic HILLS to use your camera to capture a payment receipt.",
+          "microphonePermission": false
+        }
+      ]
+    ]
+  }
+}

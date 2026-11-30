@@ -1,0 +1,23 @@
+{
+  "name": "milkmania-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Opaque-box E2E test suite (Tiers 1-4) for Milk Mania (Organic HILLS™)",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "list": "playwright test --list",
+    "test:validate": "node --experimental-strip-types src/runner/validate.ts",
+    "test:tier1": "playwright test --project=tier1",
+    "test:tier2": "playwright test --project=tier2",
+    "test:tier3": "playwright test --project=tier3",
+    "test:tier4": "playwright test --project=tier4",
+    "test:tier5": "playwright test --grep @tier5",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "^22.13.0",
+    "typescript": "^5.8.2"
+  }
+}

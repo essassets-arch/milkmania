@@ -1,0 +1,503 @@
+'use client';
+
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import {
+  ArrowRight,
+  Clock,
+  CreditCard,
+  Droplets,
+  IndianRupee,
+  ShoppingBag,
+  Users,
+} from 'lucide-react';
+import {
+  auditApi,
+  customersApi,
+  financeApi,
+  ordersApi,
+  p2pApi,
+  supplyApi,
+} from '@/lib/admin-api';
+import { ApiClientError } from '@/lib/api-client';
+import { formatAuditAction, formatEntityType } from '@/lib/copy';
+import {
+  addDaysIst,
+  formatIstDateTime,
+  formatLitresFromMl,
+  getIstMonthBounds,
+  getTodayIst,
+} from '@/lib/format';
+import type {
+  AddonOrderDto,
+  AuditLogDto,
+  CustomerDto,
+  FinanceSummaryDto,
+  P2pPaymentDto,
+  SupplyReconciliationDto,
+} from '@/lib/types';
+import { CardGridSkeleton, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
+
+type RangePreset = 'today' | 'last7' | 'month';
+
+export default function AdminOverviewPage() {
+  const todayIst = useMemo(() => getTodayIst(), []);
+  const [preset, setPreset] = useState<RangePreset>('month');
+
+  const dateBounds = useMemo(() => {
+    if (preset === 'today') {
+      return { fromDate: todayIst, toDate: todayIst };
+    }
+    if (preset === 'last7') {
+      return { fromDate: addDaysIst(todayIst, -6), toDate: todayIst };
+    }
+    const [yStr, mStr] = todayIst.split('-');
+    const bounds = getIstMonthBounds(Number(yStr), Number(mStr));
+    return { fromDate: bounds.startDate, toDate: bounds.endDate };
+  }, [preset, todayIst]);
+
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [summary, setSummary] = useState<FinanceSummaryDto | null>(null);
+  const [recon, setRecon] = useState<SupplyReconciliationDto | null>(null);
+  const [pendingCustomers, setPendingCustomers] = useState<{
+    total: number;
+    items: CustomerDto[];
+  }>({ total: 0, items: [] });
+  const [pendingPayments, setPendingPayments] = useState<{
+    total: number;
+    items: P2pPaymentDto[];
+  }>({ total: 0, items: [] });
+  const [placedOrders, setPlacedOrders] = useState<{
+    total: number;
+    items: AddonOrderDto[];
+  }>({ total: 0, items: [] });
+  const [recentActivity, setRecentActivity] = useState<AuditLogDto[]>([]);
+
+  const loadData = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      setErrorMsg(null);
+      try {
+        const [sumRes, recRes, custRes, payRes, ordRes, actRes] =
+          await Promise.all([
+            financeApi.getSummary(dateBounds, signal),
+            supplyApi.getReconciliation(todayIst, signal),
+            customersApi.list(
+              { approvalStatus: 'PENDING_APPROVAL', limit: 4 },
+              signal,
+            ),
+            p2pApi.list({ status: 'PENDING_REVIEW', limit: 4 }, signal),
+            ordersApi.list({ status: 'PLACED', limit: 4 }, signal),
+            auditApi.list({ limit: 6, sortOrder: 'desc' }, signal),
+          ]);
+
+        setSummary(sumRes);
+        setRecon(recRes);
+        setPendingCustomers({ total: custRes.meta.total, items: custRes.items });
+        setPendingPayments({ total: payRes.meta.total, items: payRes.items });
+        setPlacedOrders({ total: ordRes.meta.total, items: ordRes.items });
+        setRecentActivity(actRes.items);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setErrorMsg(
+          err instanceof ApiClientError
+            ? err.userMessage
+            : 'Could not load overview metrics right now.',
+        );
+      } finally {
+        setLoading(false);
+      }
+    },
+    [dateBounds, todayIst],
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadData(controller.signal);
+    return () => controller.abort();
+  }, [loadData]);
+
+  const urgentCount =
+    pendingCustomers.total + pendingPayments.total + placedOrders.total;
+
+  return (
+    <div className="space-y-6">
+      {/* Page Header */}
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-hills-text">
+            Daily Operations Overview
+          </h1>
+          <p className="mt-0.5 text-sm text-hills-secondary">
+            Live pulse across customer approvals, milk supply, extra orders, and payments
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="group"
+            aria-label="Summary date range"
+            className="inline-flex rounded-xl border border-hills-border bg-hills-surface p-1"
+          >
+            {(
+              [
+                { id: 'today', label: 'Today' },
+                { id: 'last7', label: 'Last 7 days' },
+                { id: 'month', label: 'This month' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setPreset(opt.id)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                  preset === opt.id
+                    ? 'bg-hills-green text-white shadow-sm'
+                    : 'text-hills-secondary hover:bg-hills-subtle hover:text-hills-text'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <Link
+            href="/zones"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-hills-green-hover"
+          >
+            Open Delivery Map
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+      </div>
+
+      {errorMsg ? (
+        <ErrorBanner message={errorMsg} onRetry={() => void loadData()} />
+      ) : null}
+
+      {/* Tier 1: 5 Clickable KPI Cards */}
+      {loading && !summary ? (
+        <CardGridSkeleton count={5} />
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          <Link
+            href="/customers?approvalStatus=PENDING_APPROVAL"
+            className="group rounded-2xl border border-hills-border bg-hills-surface p-4 shadow-sm transition hover:border-hills-green hover:shadow-md"
+          >
+            <div className="flex items-center justify-between text-xs font-medium text-hills-secondary">
+              <span>Customer Approvals</span>
+              <Users className="h-4 w-4 text-hills-brown" />
+            </div>
+            <p className="mt-2.5 text-2xl font-bold tabular-nums text-hills-text">
+              {pendingCustomers.total}
+            </p>
+            <p className="mt-1 flex items-center justify-between text-xs text-hills-muted">
+              <span>Waiting for approval</span>
+              <ArrowRight className="h-3.5 w-3.5 text-hills-green opacity-0 transition group-hover:opacity-100" />
+            </p>
+          </Link>
+
+          <Link
+            href="/payments?status=PENDING_REVIEW"
+            className="group rounded-2xl border border-hills-border bg-hills-surface p-4 shadow-sm transition hover:border-hills-green hover:shadow-md"
+          >
+            <div className="flex items-center justify-between text-xs font-medium text-hills-secondary">
+              <span>Payment Checks</span>
+              <CreditCard className="h-4 w-4 text-hills-accent" />
+            </div>
+            <p className="mt-2.5 text-2xl font-bold tabular-nums text-hills-text">
+              {pendingPayments.total}
+            </p>
+            <p className="mt-1 flex items-center justify-between text-xs text-hills-muted">
+              <span>{summary?.p2pPendingTotalFormatted ?? '₹0.00'} waiting</span>
+              <ArrowRight className="h-3.5 w-3.5 text-hills-green opacity-0 transition group-hover:opacity-100" />
+            </p>
+          </Link>
+
+          <Link
+            href="/orders?status=PLACED"
+            className="group rounded-2xl border border-hills-border bg-hills-surface p-4 shadow-sm transition hover:border-hills-green hover:shadow-md"
+          >
+            <div className="flex items-center justify-between text-xs font-medium text-hills-secondary">
+              <span>New Extra Orders</span>
+              <ShoppingBag className="h-4 w-4 text-hills-green" />
+            </div>
+            <p className="mt-2.5 text-2xl font-bold tabular-nums text-hills-text">
+              {placedOrders.total}
+            </p>
+            <p className="mt-1 flex items-center justify-between text-xs text-hills-muted">
+              <span>Ready to confirm</span>
+              <ArrowRight className="h-3.5 w-3.5 text-hills-green opacity-0 transition group-hover:opacity-100" />
+            </p>
+          </Link>
+
+          <Link
+            href="/supply"
+            className="group rounded-2xl border border-hills-border bg-hills-surface p-4 shadow-sm transition hover:border-hills-green hover:shadow-md"
+          >
+            <div className="flex items-center justify-between text-xs font-medium text-hills-secondary">
+              <span>Today&apos;s Milk Demand</span>
+              <Droplets className="h-4 w-4 text-hills-info" />
+            </div>
+            <p className="mt-2.5 text-2xl font-bold tabular-nums text-hills-text">
+              {recon ? formatLitresFromMl(recon.scheduledDemandMl) : '0 L'}
+            </p>
+            <p className="mt-1 flex items-center justify-between text-xs text-hills-muted">
+              <span>
+                Supplied: {recon ? formatLitresFromMl(recon.totalSupplyVolumeMl) : '0 L'}
+              </span>
+              <ArrowRight className="h-3.5 w-3.5 text-hills-green opacity-0 transition group-hover:opacity-100" />
+            </p>
+          </Link>
+
+          <Link
+            href="/finance"
+            className="group rounded-2xl border border-hills-border bg-hills-surface p-4 shadow-sm transition hover:border-hills-green hover:shadow-md"
+          >
+            <div className="flex items-center justify-between text-xs font-medium text-hills-secondary">
+              <span>Period Revenue</span>
+              <IndianRupee className="h-4 w-4 text-hills-green" />
+            </div>
+            <p className="mt-2.5 text-2xl font-bold tabular-nums text-hills-text">
+              {summary?.totalRevenueFormatted ?? '₹0.00'}
+            </p>
+            <p className="mt-1 flex items-center justify-between text-xs text-hills-muted">
+              <span>Net margin: {summary?.netMarginFormatted ?? '₹0.00'}</span>
+              <ArrowRight className="h-3.5 w-3.5 text-hills-green opacity-0 transition group-hover:opacity-100" />
+            </p>
+          </Link>
+        </div>
+      )}
+
+      {/* Tier 2: Primary Visual Signal (65%) + Urgent Action Queue (35%) */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Primary Visual Signal */}
+        <section className="rounded-2xl border border-hills-border bg-hills-surface p-5 shadow-sm lg:col-span-7">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold text-hills-text">
+                Today&apos;s Milk Plan & Period Summary
+              </h2>
+              <p className="text-xs text-hills-secondary">
+                Leave days are automatically excluded from route demand and billing
+              </p>
+            </div>
+            <Link
+              href="/supply"
+              className="text-xs font-semibold text-hills-green hover:underline"
+            >
+              Supply details →
+            </Link>
+          </div>
+
+          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="rounded-xl border border-hills-border bg-hills-canvas/70 p-3.5">
+              <p className="text-xs text-hills-muted">Active Customers Today</p>
+              <p className="mt-1 text-xl font-bold tabular-nums text-hills-text">
+                {recon?.activeCustomerCount ?? 0}
+              </p>
+              <p className="mt-1 text-xs text-hills-secondary">
+                {recon?.onLeaveCustomerCount ?? 0} away on leave
+              </p>
+            </div>
+            <div className="rounded-xl border border-hills-border bg-hills-canvas/70 p-3.5">
+              <p className="text-xs text-hills-muted">Milk Billing (Period)</p>
+              <p className="mt-1 text-xl font-bold tabular-nums text-hills-text">
+                {summary?.milkBillingFormatted ?? '₹0.00'}
+              </p>
+              <p className="mt-1 text-xs text-hills-secondary">
+                {summary ? formatLitresFromMl(summary.milkDeliverableLitresMl) : '0 L'} scheduled
+              </p>
+            </div>
+            <div className="rounded-xl border border-hills-border bg-hills-canvas/70 p-3.5">
+              <p className="text-xs text-hills-muted">Supply Cost (Period)</p>
+              <p className="mt-1 text-xl font-bold tabular-nums text-hills-text">
+                {summary?.supplyCostFormatted ?? '₹0.00'}
+              </p>
+              <p className="mt-1 text-xs text-hills-secondary">
+                {summary ? formatLitresFromMl(summary.supplyVolumeMl) : '0 L'} received
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-5">
+            <p className="text-xs font-semibold uppercase tracking-wide text-hills-muted">
+              Today&apos;s Demand by Pouch Size
+            </p>
+            {recon && recon.demandByPouch.length > 0 ? (
+              <div className="mt-3 space-y-2.5">
+                {recon.demandByPouch.map((item) => {
+                  const pct =
+                    recon.scheduledDemandMl > 0
+                      ? Math.round((item.totalVolumeMl / recon.scheduledDemandMl) * 100)
+                      : 0;
+                  return (
+                    <div key={item.milkPouchId} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-medium text-hills-text">
+                          {item.name} ({item.totalQuantity} pouches)
+                        </span>
+                        <span className="tabular-nums text-hills-secondary">
+                          {formatLitresFromMl(item.totalVolumeMl)} ({pct}%)
+                        </span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-hills-subtle">
+                        <div
+                          className="h-full rounded-full bg-hills-green"
+                          style={{ width: `${Math.max(pct, 4)}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="mt-3 rounded-xl border border-dashed border-hills-border bg-hills-canvas/50 px-4 py-4 text-xs text-hills-secondary">
+                No scheduled deliveries for today yet. Active customers and milk plans will appear here.
+              </p>
+            )}
+          </div>
+        </section>
+
+        {/* Urgent Action Queue */}
+        <section className="rounded-2xl border border-hills-border bg-hills-surface p-5 shadow-sm lg:col-span-5">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-base font-semibold text-hills-text">
+                Needs Your Attention
+              </h2>
+              <p className="text-xs text-hills-secondary">
+                {urgentCount > 0
+                  ? `${urgentCount} item${urgentCount === 1 ? '' : 's'} waiting for action`
+                  : 'All queues are clear right now'}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-4 space-y-2.5">
+            {pendingCustomers.items.map((c) => (
+              <Link
+                key={c.id}
+                href={`/customers?approvalStatus=PENDING_APPROVAL`}
+                className="flex items-center justify-between gap-3 rounded-xl border border-amber-200/80 bg-amber-50/50 px-3.5 py-2.5 transition hover:bg-amber-50"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-hills-text">
+                    Approve customer: {c.fullName}
+                  </p>
+                  <p className="truncate text-xs text-hills-secondary">
+                    {c.phone} · {c.addressLine}
+                  </p>
+                </div>
+                <span className="shrink-0 text-xs font-semibold text-hills-green">
+                  Review →
+                </span>
+              </Link>
+            ))}
+
+            {pendingPayments.items.map((p) => (
+              <Link
+                key={p.id}
+                href={`/payments?status=PENDING_REVIEW`}
+                className="flex items-center justify-between gap-3 rounded-xl border border-hills-border bg-hills-canvas/70 px-3.5 py-2.5 transition hover:bg-hills-subtle"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-hills-text">
+                    Payment check: {p.customer.fullName}
+                  </p>
+                  <p className="truncate text-xs text-hills-secondary tabular-nums">
+                    {p.amountFormatted} {p.referenceNote ? `· ${p.referenceNote}` : ''}
+                  </p>
+                </div>
+                <span className="shrink-0 text-xs font-semibold text-hills-green">
+                  Open →
+                </span>
+              </Link>
+            ))}
+
+            {placedOrders.items.map((o) => (
+              <Link
+                key={o.id}
+                href={`/orders?status=PLACED`}
+                className="flex items-center justify-between gap-3 rounded-xl border border-hills-border bg-hills-canvas/70 px-3.5 py-2.5 transition hover:bg-hills-subtle"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-hills-text">
+                    Extra order {o.orderNumber}
+                  </p>
+                  <p className="truncate text-xs text-hills-secondary tabular-nums">
+                    {o.customer.fullName} · {o.totalAmountFormatted}
+                  </p>
+                </div>
+                <span className="shrink-0 text-xs font-semibold text-hills-green">
+                  Update →
+                </span>
+              </Link>
+            ))}
+
+            {urgentCount === 0 && !loading ? (
+              <div className="rounded-xl border border-dashed border-hills-border bg-hills-canvas/60 px-4 py-8 text-center">
+                <p className="text-sm font-medium text-hills-text">
+                  Everything is caught up
+                </p>
+                <p className="mt-1 text-xs text-hills-secondary">
+                  New customer submissions, payment checks, and extra orders will show up here.
+                </p>
+              </div>
+            ) : null}
+          </div>
+        </section>
+      </div>
+
+      {/* Tier 3: Compact Recent Activity */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold text-hills-text">
+            Recent Activity
+          </h2>
+          <Link
+            href="/activity"
+            className="text-xs font-semibold text-hills-green hover:underline"
+          >
+            View All →
+          </Link>
+        </div>
+
+        {loading && recentActivity.length === 0 ? (
+          <TableSkeleton rows={4} cols={4} />
+        ) : recentActivity.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-hills-border bg-hills-surface px-4 py-8 text-center text-sm text-hills-secondary">
+            No recent activity recorded yet.
+          </div>
+        ) : (
+          <div className="overflow-hidden rounded-xl border border-hills-border bg-hills-surface shadow-sm">
+            <div className="divide-y divide-hills-border">
+              {recentActivity.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex flex-col justify-between gap-2 px-4 py-3 sm:flex-row sm:items-center"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-hills-text">
+                      {formatAuditAction(item.action)}
+                    </p>
+                    <p className="text-xs text-hills-secondary">
+                      {formatEntityType(item.entityType)}
+                      {item.actorUser ? ` · by ${item.actorUser.fullName}` : ''}
+                      {item.reason ? ` · "${item.reason}"` : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-xs text-hills-muted whitespace-nowrap">
+                    <Clock className="h-3.5 w-3.5" />
+                    <span>{formatIstDateTime(item.createdAt)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

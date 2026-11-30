@@ -1,0 +1,221 @@
+'use client';
+
+import React, { Suspense, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Eye, EyeOff, Loader2, Lock } from 'lucide-react';
+import { ApiClientError } from '@/lib/api-client';
+import { useAuth } from '@/lib/auth-context';
+import { sanitizeNextPath } from '@/lib/format';
+
+function FinanceLoginInner() {
+  const { status, login } = useAuth();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextPath = sanitizeNextPath(searchParams.get('next'));
+
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [capsLockOn, setCapsLockOn] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (status === 'authenticated') {
+      router.replace(nextPath);
+    }
+  }, [status, nextPath, router]);
+
+  const handleKeyEvent = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    setCapsLockOn(e.getModifierState('CapsLock'));
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting) return;
+    const trimmedId = identifier.trim();
+    if (!trimmedId || !password) {
+      setErrorMsg('Please enter your phone or email and password.');
+      return;
+    }
+
+    setSubmitting(true);
+    setErrorMsg(null);
+    try {
+      await login(trimmedId, password);
+      router.replace(nextPath);
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setErrorMsg(err.userMessage);
+      } else if (err instanceof Error) {
+        setErrorMsg(err.message);
+      } else {
+        setErrorMsg('Could not sign in right now. Please try again.');
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="flex min-h-screen flex-col bg-hills-canvas lg:flex-row">
+      <div className="flex flex-col justify-between border-b border-hills-border bg-white px-6 py-8 lg:w-[46%] lg:border-b-0 lg:border-r lg:px-12 lg:py-12">
+        <div className="mx-auto flex w-full max-w-md flex-col items-center text-center lg:my-auto">
+          <img
+            src="/brand/organic-hills-banner.png"
+            alt="Organic HILLS — Gaay Mata logo and motto"
+            className="h-44 w-auto object-contain sm:h-56"
+          />
+          <h1 className="mt-4 text-2xl font-bold tracking-tight text-hills-text sm:text-3xl">
+            Milk Mania · Finance Portal
+          </h1>
+          <p className="mt-2 text-sm font-medium text-hills-green">
+            || सर्वे संतु निरामया ||
+          </p>
+          <p className="mt-3 max-w-sm text-sm leading-relaxed text-hills-secondary">
+            Review customer payment screenshots, verify customer ledgers, calculate milk and extra product billing without leave days, and inspect supply costs.
+          </p>
+        </div>
+
+        <div className="mt-8 hidden overflow-hidden rounded-xl border border-hills-border/60 lg:block">
+          <img
+            src="/brand/organic-hills-horizon.png"
+            alt="Organic HILLS rolling hills"
+            className="h-20 w-full object-cover object-center"
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-1 items-center justify-center px-4 py-10 sm:px-8">
+        <div className="w-full max-w-md rounded-2xl border border-hills-border bg-hills-surface p-6 shadow-sm sm:p-8">
+          <div className="flex items-center gap-3">
+            <img
+              src="/brand/organic-hills-emblem-square-512.png"
+              alt="Organic HILLS emblem"
+              className="h-11 w-11 rounded-xl border border-hills-border bg-white object-contain p-0.5 lg:hidden"
+            />
+            <div>
+              <h2 className="text-xl font-bold text-hills-text">
+                Sign in to Finance Portal
+              </h2>
+              <p className="mt-0.5 text-sm text-hills-secondary">
+                Use your Organic HILLS™ Finance Team account
+              </p>
+            </div>
+          </div>
+
+          {errorMsg ? (
+            <div
+              role="alert"
+              className="mt-5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-900"
+            >
+              {errorMsg}
+            </div>
+          ) : null}
+
+          <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
+            <div>
+              <label
+                htmlFor="fin-login-identifier"
+                className="block text-sm font-medium text-hills-text"
+              >
+                Email or phone number
+              </label>
+              <input
+                id="fin-login-identifier"
+                name="identifier"
+                type="text"
+                autoComplete="username"
+                required
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                placeholder="finance@organichills.in"
+                className="mt-1.5 w-full rounded-xl border border-hills-border bg-white px-3.5 py-2.5 text-sm text-hills-text placeholder:text-hills-muted focus:border-hills-green focus:outline-none focus:ring-2 focus:ring-hills-green/20"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="fin-login-password"
+                  className="block text-sm font-medium text-hills-text"
+                >
+                  Password
+                </label>
+                {capsLockOn ? (
+                  <span className="text-xs font-medium text-amber-700">
+                    Caps Lock is on
+                  </span>
+                ) : null}
+              </div>
+              <div className="relative mt-1.5">
+                <input
+                  id="fin-login-password"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  onKeyUp={handleKeyEvent}
+                  onKeyDown={handleKeyEvent}
+                  placeholder="Enter your password"
+                  className="w-full rounded-xl border border-hills-border bg-white py-2.5 pl-3.5 pr-11 text-sm text-hills-text placeholder:text-hills-muted focus:border-hills-green focus:outline-none focus:ring-2 focus:ring-hills-green/20"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-hills-muted transition hover:bg-hills-subtle hover:text-hills-text"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-hills-green-hover disabled:opacity-65"
+            >
+              {submitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Signing in...
+                </>
+              ) : (
+                <>
+                  <Lock className="h-4 w-4" />
+                  Sign in
+                </>
+              )}
+            </button>
+          </form>
+
+          <p className="mt-5 text-center text-xs text-hills-muted">
+            Need help signing in? Ask your Organic HILLS™ administrator to reset your Finance account.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function FinanceLoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-hills-canvas text-sm text-hills-secondary">
+          Loading sign-in screen...
+        </div>
+      }
+    >
+      <FinanceLoginInner />
+    </Suspense>
+  );
+}

@@ -1,0 +1,295 @@
+import type {
+  CustomerApprovalStatus,
+  CustomerSubmissionSource,
+  LedgerDirection,
+  LedgerEntryType,
+  P2pPaymentStatus,
+  UserRole,
+} from '@milkmania/shared';
+
+export interface PaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface PaginatedResponse<T> {
+  items: T[];
+  meta: PaginationMeta;
+}
+
+export interface AuthUser {
+  id: string;
+  role: UserRole;
+  fullName: string;
+  phone: string;
+  email: string | null;
+  isActive: boolean;
+  lastLoginAt: string | null;
+  createdAt: string;
+}
+
+export interface CustomerDto {
+  id: string;
+  userId: string;
+  fullName: string;
+  phone: string;
+  email: string | null;
+  addressLine: string;
+  landmark: string | null;
+  approvalStatus: CustomerApprovalStatus;
+  approvalStatusLabel: string;
+  submissionSource: CustomerSubmissionSource;
+  balanceMinor: number;
+  isActive: boolean;
+  zone: { id: string; name: string; color: string; isActive: boolean } | null;
+  assignedDeliveryBoy: {
+    id: string;
+    employeeCode: string | null;
+    fullName: string;
+    phone: string;
+    isActive: boolean;
+  } | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CustomerCalendarDay {
+  date: string;
+  isDeliverable: boolean;
+  onLeave: boolean;
+  leaveRangeId: string | null;
+  leaveReason: string | null;
+  source: 'DEFAULT_PLAN' | 'OVERRIDE' | 'LEAVE' | 'NOT_APPROVED';
+  totalPouches: number;
+  totalLitresMl: number;
+  estimatedAmountMinor: number;
+}
+
+export interface CustomerCalendarMonthDto {
+  customerId: string;
+  customerName: string;
+  approvalStatus: CustomerApprovalStatus;
+  year: number;
+  month: number;
+  startDate: string;
+  endDate: string;
+  daysInMonth: number;
+  leaves: Array<{
+    id: string;
+    startDate: string;
+    endDate: string;
+    reason: string | null;
+    isCancelled: boolean;
+  }>;
+  days: CustomerCalendarDay[];
+  summary: {
+    totalLitresMl: number;
+    totalEstimatedAmountMinor: number;
+    activeDeliveryDays: number;
+    leaveDaysCount: number;
+    overrideDaysCount: number;
+  };
+}
+
+export interface P2pPaymentDto {
+  id: string;
+  customerId: string;
+  customer: {
+    id: string;
+    fullName: string;
+    phone: string;
+    balanceMinor: number;
+    balanceFormatted: string;
+  };
+  amountMinor: number;
+  amountFormatted: string;
+  referenceNote: string | null;
+  screenshotUrl: string;
+  screenshotMimeType: string;
+  status: P2pPaymentStatus;
+  statusLabel: string;
+  reviewedByUserId: string | null;
+  reviewedByUser: { id: string; fullName: string; role: UserRole } | null;
+  reviewedAt: string | null;
+  reviewReason: string | null;
+  isOverridden: boolean;
+  originalStatus: P2pPaymentStatus | null;
+  originalStatusLabel: string | null;
+  overriddenByUserId: string | null;
+  overriddenByUser: { id: string; fullName: string; role: UserRole } | null;
+  overriddenAt: string | null;
+  overrideReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FinanceSummaryDto {
+  fromDate: string;
+  toDate: string;
+  milkBillingMinor: number;
+  milkBillingFormatted: string;
+  milkDeliverableLitresMl: number;
+  leaveDaysSkippedCount: number;
+  addonOrdersRevenueMinor: number;
+  addonOrdersRevenueFormatted: string;
+  addonOrdersCount: number;
+  totalRevenueMinor: number;
+  totalRevenueFormatted: string;
+  supplyCostMinor: number;
+  supplyCostFormatted: string;
+  supplyVolumeMl: number;
+  netMarginMinor: number;
+  netMarginFormatted: string;
+  p2pApprovedTotalMinor: number;
+  p2pApprovedTotalFormatted: string;
+  p2pApprovedCount: number;
+  p2pPendingTotalMinor: number;
+  p2pPendingTotalFormatted: string;
+  p2pPendingCount: number;
+  p2pRejectedTotalMinor: number;
+  p2pRejectedTotalFormatted: string;
+  p2pRejectedCount: number;
+  totalReceivablesMinor: number;
+  totalReceivablesFormatted: string;
+  totalAdvanceCreditMinor: number;
+  totalAdvanceCreditFormatted: string;
+}
+
+export interface FinanceBillingRowDto {
+  customerId: string;
+  fullName: string;
+  phone: string;
+  approvalStatus: CustomerApprovalStatus;
+  approvalStatusLabel: string;
+  activeDeliveryDays: number;
+  leaveDaysExcluded: number;
+  totalMilkLitresMl: number;
+  milkAmountMinor: number;
+  milkAmountFormatted: string;
+  addonOrdersCount: number;
+  addonAmountMinor: number;
+  addonAmountFormatted: string;
+  totalBilledMinor: number;
+  totalBilledFormatted: string;
+  currentBalanceMinor: number;
+  currentBalanceFormatted: string;
+}
+
+export interface FinanceBillingResponseDto {
+  fromDate: string;
+  toDate: string;
+  totals: {
+    totalCustomers: number;
+    activeDeliveryDays: number;
+    leaveDaysExcluded: number;
+    totalMilkLitresMl: number;
+    totalMilkAmountMinor: number;
+    totalMilkAmountFormatted: string;
+    totalAddonOrdersCount: number;
+    totalAddonAmountMinor: number;
+    totalAddonAmountFormatted: string;
+    grandTotalMinor: number;
+    grandTotalFormatted: string;
+  };
+  items: FinanceBillingRowDto[];
+  meta: PaginationMeta;
+}
+
+export interface FinanceAccountDto {
+  customerId: string;
+  userId: string;
+  fullName: string;
+  phone: string;
+  isActive: boolean;
+  approvalStatus: CustomerApprovalStatus;
+  approvalStatusLabel: string;
+  balanceMinor: number;
+  balanceFormatted: string;
+  amountDueMinor: number;
+  amountDueFormatted: string;
+  advanceCreditMinor: number;
+  advanceCreditFormatted: string;
+  totalCreditsMinor: number;
+  totalCreditsFormatted: string;
+  totalDebitsMinor: number;
+  totalDebitsFormatted: string;
+  lastLedgerEntryAt: string | null;
+}
+
+export interface LedgerEntryDto {
+  id: string;
+  customerId: string;
+  customerName: string;
+  customerPhone: string;
+  entryType: LedgerEntryType;
+  entryTypeLabel: string;
+  direction: LedgerDirection;
+  amountMinor: number;
+  amountFormatted: string;
+  balanceAfterMinor: number;
+  balanceAfterFormatted: string;
+  description: string;
+  referenceDate: string | null;
+  p2pPaymentId: string | null;
+  addonOrderId: string | null;
+  dailyDeliveryRecordId: string | null;
+  createdByUserId: string;
+  createdByUser: { id: string; fullName: string; role: UserRole };
+  createdAt: string;
+}
+
+export interface SupplyRecordDto {
+  id: string;
+  supplyDate: string;
+  supplierName: string;
+  volumeMl: number;
+  fatPercent: number | null;
+  costMinor: number;
+  costFormatted: string;
+  notes: string | null;
+  recordedByUserId: string;
+  recordedByUser: { id: string; fullName: string } | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SupplyReconciliationDto {
+  date: string;
+  totalSupplyVolumeMl: number;
+  scheduledDemandMl: number;
+  varianceMl: number;
+  costFormatted: string;
+  estimatedRevenueFormatted: string;
+  supplyEntryCount: number;
+  activeCustomerCount: number;
+  onLeaveCustomerCount: number;
+  demandByPouch: Array<{
+    milkPouchId: string;
+    name: string;
+    volumeMl: number;
+    totalQuantity: number;
+    totalVolumeMl: number;
+  }>;
+}
+
+export interface AuditLogDto {
+  id: string;
+  actorUserId: string | null;
+  actorRole: UserRole | null;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  beforeJson: Record<string, unknown> | null;
+  afterJson: Record<string, unknown> | null;
+  reason: string | null;
+  createdAt: string;
+  actorUser: {
+    id: string;
+    fullName: string;
+    role: UserRole;
+    phone: string;
+    email: string | null;
+  } | null;
+}

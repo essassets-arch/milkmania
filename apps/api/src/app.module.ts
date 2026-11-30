@@ -1,0 +1,68 @@
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { validateEnv } from './common/config/env';
+import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { CsrfGuard } from './common/guards/csrf.guard';
+import { IpRateLimitGuard } from './common/guards/ip-rate-limit.guard';
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { RolesGuard } from './common/guards/roles.guard';
+import { UserRateLimitGuard } from './common/guards/user-rate-limit.guard';
+import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
+import { PrismaModule } from './common/prisma/prisma.module';
+import { RedisModule } from './common/redis/redis.module';
+import { AuditModule } from './modules/audit/audit.module';
+import { AuthModule } from './modules/auth/auth.module';
+import { AddonsModule } from './modules/addons/addons.module';
+import { CalendarModule } from './modules/calendar/calendar.module';
+import { CustomersModule } from './modules/customers/customers.module';
+import { DeliveriesModule } from './modules/deliveries/deliveries.module';
+import { DeliveryBoysModule } from './modules/delivery-boys/delivery-boys.module';
+import { FinanceModule } from './modules/finance/finance.module';
+import { HealthModule } from './modules/health/health.module';
+import { MilkCatalogModule } from './modules/milk-catalog/milk-catalog.module';
+import { OrdersModule } from './modules/orders/orders.module';
+import { P2pPaymentsModule } from './modules/p2p-payments/p2p-payments.module';
+import { PromoBannersModule } from './modules/promo-banners/promo-banners.module';
+import { SupplyModule } from './modules/supply/supply.module';
+import { ZonesModule } from './modules/zones/zones.module';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      validate: validateEnv,
+      envFilePath: ['.env', '../../.env'],
+    }),
+    PrismaModule,
+    RedisModule,
+    AuditModule,
+    HealthModule,
+    AuthModule,
+    DeliveryBoysModule,
+    ZonesModule,
+    CustomersModule,
+    MilkCatalogModule,
+    CalendarModule,
+    DeliveriesModule,
+    SupplyModule,
+    P2pPaymentsModule,
+    FinanceModule,
+    AddonsModule,
+    PromoBannersModule,
+    OrdersModule,
+  ],
+  providers: [
+    { provide: APP_FILTER, useClass: AllExceptionsFilter },
+    { provide: APP_GUARD, useClass: IpRateLimitGuard },
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: CsrfGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: UserRateLimitGuard },
+  ],
+})
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(RequestIdMiddleware).forRoutes('{*path}');
+  }
+}

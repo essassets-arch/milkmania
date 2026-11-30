@@ -1,0 +1,413 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import {
+  Activity,
+  BookOpen,
+  Calculator,
+  ChevronLeft,
+  ChevronRight,
+  CreditCard,
+  Droplets,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Search,
+  Users,
+  X,
+} from 'lucide-react';
+import { p2pApi } from '@/lib/finance-api';
+import { useAuth } from '@/lib/auth-context';
+
+interface NavItem {
+  href: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  badgeKey?: 'pendingPayments';
+}
+
+interface NavGroup {
+  title: string;
+  items: NavItem[];
+}
+
+const TOP_GROUPS: NavGroup[] = [
+  {
+    title: 'Core',
+    items: [
+      { href: '/', label: 'Overview', icon: LayoutDashboard },
+      { href: '/payments', label: 'Payment Checks', icon: CreditCard, badgeKey: 'pendingPayments' },
+      { href: '/accounts', label: 'Customer Accounts', icon: Users },
+    ],
+  },
+  {
+    title: 'Management',
+    items: [
+      { href: '/billing', label: 'Billing Calculator', icon: Calculator },
+      { href: '/supply', label: 'Supply Costs', icon: Droplets },
+    ],
+  },
+  {
+    title: 'Insights',
+    items: [{ href: '/ledger', label: 'Full Ledger', icon: BookOpen }],
+  },
+];
+
+const SYSTEM_GROUP: NavGroup = {
+  title: 'System',
+  items: [{ href: '/activity', label: 'Activity Log', icon: Activity }],
+};
+
+const ALL_NAV_ITEMS = [
+  ...TOP_GROUPS.flatMap((g) => g.items),
+  ...SYSTEM_GROUP.items,
+];
+
+function isRouteActive(pathname: string, href: string): boolean {
+  if (href === '/') return pathname === '/';
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+export function FinanceShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { user, logout } = useAuth();
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [quickJumpOpen, setQuickJumpOpen] = useState(false);
+  const [quickQuery, setQuickQuery] = useState('');
+  const [pendingPayments, setPendingPayments] = useState(0);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setQuickJumpOpen((prev) => !prev);
+      } else if (e.key === 'Escape') {
+        setQuickJumpOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const lastBadgeFetchRef = React.useRef<number>(0);
+
+  useEffect(() => {
+    const STORAGE_KEY = 'organic_hills_finance_badges_v1';
+    const COOLDOWN_MS = 15000;
+    const now = Date.now();
+    let lastTs = lastBadgeFetchRef.current;
+
+    try {
+      const raw = window.sessionStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          ts?: number;
+          pendingPayments?: number;
+        };
+        if (typeof parsed.ts === 'number') {
+          lastTs = Math.max(lastTs, parsed.ts);
+          lastBadgeFetchRef.current = lastTs;
+        }
+        if (typeof parsed.pendingPayments === 'number' && now - lastTs < COOLDOWN_MS) {
+          setPendingPayments(parsed.pendingPayments);
+        }
+      }
+    } catch {
+      // Ignore sessionStorage errors
+    }
+
+    if (now - lastTs < COOLDOWN_MS) {
+      return;
+    }
+
+    lastBadgeFetchRef.current = now;
+    const c = new AbortController();
+    p2pApi
+      .list({ status: 'PENDING_REVIEW', limit: 1 }, c.signal)
+      .then((res) => {
+        setPendingPayments(res.meta.total);
+        try {
+          window.sessionStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify({ ts: Date.now(), pendingPayments: res.meta.total }),
+          );
+        } catch {
+          // Ignore sessionStorage errors
+        }
+      })
+      .catch(() => {});
+    return () => c.abort();
+  }, [pathname]);
+
+  const currentPageLabel = useMemo(() => {
+    const match = ALL_NAV_ITEMS.find((item) => isRouteActive(pathname, item.href));
+    return match?.label ?? 'Overview';
+  }, [pathname]);
+
+  const filteredQuickItems = useMemo(() => {
+    const q = quickQuery.trim().toLowerCase();
+    if (!q) return ALL_NAV_ITEMS;
+    return ALL_NAV_ITEMS.filter((i) => i.label.toLowerCase().includes(q));
+  }, [quickQuery]);
+
+  const renderGroup = (group: NavGroup, isCompact: boolean) => (
+    <div key={group.title} className="space-y-1">
+      {!isCompact ? (
+        <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-hills-muted">
+          {group.title}
+        </p>
+      ) : null}
+      {group.items.map((item) => {
+        const active = isRouteActive(pathname, item.href);
+        const Icon = item.icon;
+        const badgeCount = item.badgeKey === 'pendingPayments' ? pendingPayments : 0;
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            title={isCompact ? item.label : undefined}
+            className={`group flex items-center justify-between rounded-xl px-3 py-2 text-sm font-medium transition ${
+              active
+                ? 'bg-hills-green-soft text-hills-green'
+                : 'text-hills-secondary hover:bg-hills-subtle hover:text-hills-text'
+            }`}
+          >
+            <span className="flex min-w-0 items-center gap-3">
+              <Icon
+                className={`h-4 w-4 shrink-0 ${
+                  active
+                    ? 'text-hills-green'
+                    : 'text-hills-muted group-hover:text-hills-text'
+                }`}
+              />
+              {!isCompact ? <span className="truncate">{item.label}</span> : null}
+            </span>
+            {!isCompact && badgeCount > 0 ? (
+              <span className="ml-2 inline-flex min-w-[20px] items-center justify-center rounded-full bg-hills-accent/20 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-hills-brown">
+                {badgeCount}
+              </span>
+            ) : null}
+          </Link>
+        );
+      })}
+    </div>
+  );
+
+  const sidebarContent = (isCompact: boolean) => (
+    <div className="flex h-full flex-col justify-between bg-hills-surface">
+      <div className="flex flex-col gap-4 overflow-y-auto px-3 py-4">
+        <div className="flex items-center justify-between gap-2 px-1">
+          <Link href="/" className="flex min-w-0 items-center gap-2.5">
+            <img
+              src="/brand/organic-hills-emblem-square-512.png"
+              alt="Organic HILLS Gaay Mata emblem"
+              className="h-9 w-9 shrink-0 rounded-lg border border-hills-border bg-white object-contain p-0.5"
+            />
+            {!isCompact ? (
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold text-hills-text">
+                  Organic HILLS™
+                </p>
+                <p className="truncate text-[10px] font-medium text-hills-green">
+                  || सर्वे संतु निरामया ||
+                </p>
+              </div>
+            ) : null}
+          </Link>
+          <button
+            type="button"
+            onClick={() => setCollapsed((c) => !c)}
+            aria-label={isCompact ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="hidden rounded-lg p-1.5 text-hills-muted hover:bg-hills-subtle lg:inline-flex"
+          >
+            {isCompact ? (
+              <ChevronRight className="h-4 w-4" />
+            ) : (
+              <ChevronLeft className="h-4 w-4" />
+            )}
+          </button>
+        </div>
+
+        {!isCompact ? (
+          <div className="rounded-xl border border-hills-border bg-hills-canvas px-3 py-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-hills-brown">
+              Milk Mania · Finance Team
+            </p>
+            <p className="text-xs text-hills-muted">Payment checks & billing</p>
+          </div>
+        ) : null}
+
+        <nav aria-label="Primary navigation" className="space-y-5">
+          {TOP_GROUPS.map((g) => renderGroup(g, isCompact))}
+        </nav>
+      </div>
+
+      <div className="space-y-3 border-t border-hills-border px-3 py-3">
+        <nav aria-label="System navigation">
+          {renderGroup(SYSTEM_GROUP, isCompact)}
+        </nav>
+
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-hills-border bg-hills-canvas/70 p-2.5">
+          {!isCompact ? (
+            <div className="min-w-0">
+              <p className="truncate text-xs font-semibold text-hills-text">
+                {user?.fullName ?? 'Finance Team'}
+              </p>
+              <p className="truncate text-[11px] text-hills-muted">Finance Team</p>
+            </div>
+          ) : null}
+          <button
+            type="button"
+            onClick={async () => {
+              await logout();
+              router.replace('/login');
+            }}
+            title="Sign out"
+            aria-label="Sign out"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-hills-secondary hover:bg-red-50 hover:text-hills-danger"
+          >
+            <LogOut className="h-4 w-4" />
+            {!isCompact ? <span>Sign out</span> : null}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex min-h-screen bg-hills-canvas text-hills-text">
+      <aside
+        className={`hidden shrink-0 border-r border-hills-border bg-hills-surface transition-all duration-200 lg:block ${
+          collapsed ? 'w-[76px]' : 'w-64'
+        }`}
+      >
+        <div className="sticky top-0 h-screen">{sidebarContent(collapsed)}</div>
+      </aside>
+
+      {mobileOpen ? (
+        <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
+          <div
+            className="fixed inset-0 bg-hills-text/40"
+            onClick={() => setMobileOpen(false)}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 h-full w-72 border-r border-hills-border bg-hills-surface shadow-2xl">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(false)}
+              aria-label="Close navigation menu"
+              className="absolute right-3 top-3 rounded-lg p-1.5 text-hills-muted hover:bg-hills-subtle"
+            >
+              <X className="h-5 w-5" />
+            </button>
+            {sidebarContent(false)}
+          </div>
+        </div>
+      ) : null}
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-hills-border bg-hills-surface/95 px-4 backdrop-blur sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open navigation menu"
+              className="inline-flex rounded-lg border border-hills-border p-1.5 text-hills-text hover:bg-hills-subtle lg:hidden"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <div className="flex min-w-0 items-center gap-2 text-sm">
+              <span className="hidden text-hills-muted sm:inline">Finance</span>
+              <span className="hidden text-hills-muted sm:inline">/</span>
+              <span className="truncate font-semibold text-hills-text">
+                {currentPageLabel}
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setQuickQuery('');
+              setQuickJumpOpen(true);
+            }}
+            className="inline-flex items-center gap-2 rounded-lg border border-hills-border bg-hills-canvas/70 px-3 py-1.5 text-xs text-hills-secondary transition hover:bg-hills-subtle"
+          >
+            <Search className="h-3.5 w-3.5 text-hills-muted" />
+            <span className="hidden sm:inline">Quick jump...</span>
+            <kbd className="hidden rounded border border-hills-border bg-white px-1.5 py-0.5 text-[10px] font-medium text-hills-muted md:inline">
+              Ctrl+K
+            </kbd>
+          </button>
+        </header>
+
+        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6">
+          {children}
+        </main>
+      </div>
+
+      {quickJumpOpen ? (
+        <div
+          className="fixed inset-0 z-[80] flex items-start justify-center p-4 pt-20"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Quick page jump"
+        >
+          <div
+            className="fixed inset-0 bg-hills-text/40 backdrop-blur-[1px]"
+            onClick={() => setQuickJumpOpen(false)}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 w-full max-w-md overflow-hidden rounded-2xl border border-hills-border bg-hills-surface shadow-2xl">
+            <div className="flex items-center gap-2 border-b border-hills-border px-3.5 py-2.5">
+              <Search className="h-4 w-4 text-hills-muted" />
+              <input
+                autoFocus
+                type="text"
+                value={quickQuery}
+                onChange={(e) => setQuickQuery(e.target.value)}
+                placeholder="Jump to page (Payment Checks, Billing, Ledger...)"
+                className="w-full bg-transparent text-sm text-hills-text placeholder:text-hills-muted focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setQuickJumpOpen(false)}
+                aria-label="Close quick jump"
+                className="rounded p-1 text-hills-muted hover:bg-hills-subtle"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="max-h-72 overflow-y-auto p-2">
+              {filteredQuickItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.href}
+                    type="button"
+                    onClick={() => {
+                      setQuickJumpOpen(false);
+                      router.push(item.href);
+                    }}
+                    className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm text-hills-text hover:bg-hills-green-soft hover:text-hills-green"
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

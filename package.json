@@ -1,0 +1,33 @@
+{
+  "name": "milkmania-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "pnpm@12.11.2",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev --parallel",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "test:shared": "pnpm --filter @milkmania/shared test",
+    "test:api": "pnpm --filter @milkmania/api test",
+    "test:api:e2e": "pnpm --filter @milkmania/api test:e2e",
+    "db:generate": "pnpm --filter @milkmania/api db:generate",
+    "db:migrate:dev": "pnpm --filter @milkmania/api db:migrate:dev",
+    "db:migrate:deploy": "pnpm --filter @milkmania/api db:migrate:deploy",
+    "db:seed": "pnpm --filter @milkmania/api db:seed",
+    "docker:up": "docker compose -f infra/docker-compose.yml up -d --build",
+    "docker:down": "docker compose -f infra/docker-compose.yml down",
+    "docker:logs": "docker compose -f infra/docker-compose.yml logs -f --tail=100",
+    "assets:brand": "node scripts/prepare-brand-assets.mjs"
+  },
+  "devDependencies": {
+    "sharp": "^0.33.5",
+    "turbo": "^2.5.0",
+    "typescript": "~5.8.3"
+  }
+}

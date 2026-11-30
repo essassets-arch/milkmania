@@ -1,0 +1,636 @@
+'use client';
+
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  Crosshair,
+  MapPin,
+  Pencil,
+  Plus,
+  Trash2,
+} from 'lucide-react';
+import {
+  GeoJsonPolygonSchema,
+  type GeoJsonPolygon,
+} from '@milkmania/shared';
+import { deliveryBoysApi, zonesApi } from '@/lib/admin-api';
+import { ApiClientError } from '@/lib/api-client';
+import type {
+  DeliveryBoyDto,
+  DeliveryZoneDto,
+  TestPointResultDto,
+} from '@/lib/types';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import { useToast } from '@/components/ui/ToastProvider';
+import { EmptyState, ErrorBanner } from '@/components/ui/UiStates';
+import { ZoneMapWrapper } from '@/components/zones/ZoneMapWrapper';
+
+const ZONE_COLOR_PRESETS = [
+  '#0E7A3E',
+  '#4A3525',
+  '#C88A2B',
+  '#1D4ED8',
+  '#0F766E',
+  '#9333EA',
+];
+
+export default function ZonesPage() {
+  const { showToast } = useToast();
+
+  const [zones, setZones] = useState<DeliveryZoneDto[]>([]);
+  const [deliveryBoys, setDeliveryBoys] = useState<DeliveryBoyDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [color, setColor] = useState('#0E7A3E');
+  const [priority, setPriority] = useState('1');
+  const [assignedDeliveryBoyId, setAssignedDeliveryBoyId] = useState('');
+  const [isActive, setIsActive] = useState(true);
+  const [draftPolygon, setDraftPolygon] = useState<GeoJsonPolygon | null>(null);
+  const [polygonError, setPolygonError] = useState('');
+  const [drawTrigger, setDrawTrigger] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+
+  // Test Location Pin state
+  const [testPinMode, setTestPinMode] = useState(false);
+  const [testLat, setTestLat] = useState('18.525');
+  const [testLng, setTestLng] = useState('73.855');
+  const [testPin, setTestPin] = useState<{ lat: number; lng: number } | null>(
+    null,
+  );
+  const [testingPoint, setTestingPoint] = useState(false);
+  const [testResult, setTestResult] = useState<TestPointResultDto | null>(null);
+
+  // Delete confirmation
+  const [deleteTarget, setDeleteTarget] = useState<DeliveryZoneDto | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const deletingRef = useRef(false);
+
+  const loadData = useCallback(async (signal?: AbortSignal) => {
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const [zonesRes, boysRes] = await Promise.all([
+        zonesApi.list({ limit: 100, sortBy: 'priority', sortOrder: 'desc' }, signal),
+        deliveryBoysApi.list({ isActive: 'true', limit: 100 }, signal),
+      ]);
+      setZones(zonesRes.items);
+      setDeliveryBoys(boysRes.items);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.userMessage
+          : 'Could not load delivery areas right now.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadData(controller.signal);
+    return () => controller.abort();
+  }, [loadData]);
+
+  const startNewZone = () => {
+    setSelectedZoneId(null);
+    setName('');
+    setColor('#0E7A3E');
+    setPriority('1');
+    setAssignedDeliveryBoyId('');
+    setIsActive(true);
+    setDraftPolygon(null);
+    setPolygonError('');
+    setTestPinMode(false);
+    setDrawTrigger((n) => n + 1);
+  };
+
+  const selectZone = (zone: DeliveryZoneDto) => {
+    setSelectedZoneId(zone.id);
+    setName(zone.name);
+    setColor(zone.color);
+    setPriority(String(zone.priority));
+    setAssignedDeliveryBoyId(zone.assignedDeliveryBoyId ?? '');
+    setIsActive(zone.isActive);
+    setDraftPolygon(zone.geoJsonPolygon);
+    setPolygonError('');
+    setTestPinMode(false);
+  };
+
+  const handleSaveZone = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingRef.current || saving) return;
+
+    const trimmedName = name.trim();
+    if (trimmedName.length < 2) {
+      showToast('Please enter an area name with at least 2 characters.', 'error');
+      return;
+    }
+
+    if (polygonError) {
+      showToast(polygonError, 'error');
+      return;
+    }
+
+    if (!draftPolygon) {
+      showToast(
+        'Please draw the delivery area boundary on the map first.',
+        'error',
+      );
+      return;
+    }
+
+    const parsedPoly = GeoJsonPolygonSchema.safeParse(draftPolygon);
+    if (!parsedPoly.success) {
+      const msg =
+        parsedPoly.error.issues[0]?.message ??
+        'Please draw a valid closed delivery boundary.';
+      setPolygonError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
+    const parsedPriority = Number.parseInt(priority, 10);
+    if (
+      !Number.isInteger(parsedPriority) ||
+      parsedPriority < 0 ||
+      parsedPriority > 1000
+    ) {
+      showToast('Priority must be a whole number from 0 to 1000.', 'error');
+      return;
+    }
+
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      if (selectedZoneId) {
+        const updated = await zonesApi.update(selectedZoneId, {
+          name: trimmedName,
+          color,
+          priority: parsedPriority,
+          isActive,
+          assignedDeliveryBoyId: assignedDeliveryBoyId || null,
+          geoJsonPolygon: parsedPoly.data,
+        });
+        showToast(`Updated delivery area "${updated.name}".`);
+        setSelectedZoneId(updated.id);
+      } else {
+        const created = await zonesApi.create({
+          name: trimmedName,
+          color,
+          priority: parsedPriority,
+          isActive,
+          assignedDeliveryBoyId: assignedDeliveryBoyId || null,
+          geoJsonPolygon: parsedPoly.data,
+        });
+        showToast(`Saved new delivery area "${created.name}".`);
+        setSelectedZoneId(created.id);
+      }
+      await loadData();
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError
+          ? err.userMessage
+          : 'Could not save this delivery area.',
+        'error',
+      );
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteZone = async () => {
+    if (!deleteTarget || deletingRef.current || deleting) return;
+    deletingRef.current = true;
+    setDeleting(true);
+    try {
+      await zonesApi.remove(deleteTarget.id);
+      showToast(`Removed delivery area "${deleteTarget.name}".`);
+      if (selectedZoneId === deleteTarget.id) {
+        setSelectedZoneId(null);
+        setDraftPolygon(null);
+        setName('');
+      }
+      setDeleteTarget(null);
+      await loadData();
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError
+          ? err.userMessage
+          : 'Could not remove this delivery area.',
+        'error',
+      );
+    } finally {
+      deletingRef.current = false;
+      setDeleting(false);
+    }
+  };
+
+  const runTestPoint = async (latNum: number, lngNum: number) => {
+    if (!Number.isFinite(latNum) || !Number.isFinite(lngNum)) {
+      showToast('Please enter valid latitude and longitude numbers.', 'error');
+      return;
+    }
+    setTestPin({ lat: latNum, lng: lngNum });
+    setTestingPoint(true);
+    try {
+      const res = await zonesApi.testPoint(latNum, lngNum);
+      setTestResult(res);
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError
+          ? err.userMessage
+          : 'Could not check that map location.',
+        'error',
+      );
+    } finally {
+      setTestingPoint(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-hills-text">
+            Delivery Areas (Map)
+          </h1>
+          <p className="mt-0.5 text-sm text-hills-secondary">
+            Draw delivery boundaries on OpenStreetMap and assign each area to a delivery partner. New customers inside an area are assigned automatically.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setTestPinMode((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
+              testPinMode
+                ? 'border-hills-accent bg-amber-50 text-hills-brown'
+                : 'border-hills-border bg-white text-hills-text hover:bg-hills-subtle'
+            }`}
+          >
+            <Crosshair className="h-4 w-4" />
+            {testPinMode ? 'Click map to test pin (On)' : 'Test Location Pin'}
+          </button>
+          <button
+            type="button"
+            onClick={startNewZone}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-hills-green-hover"
+          >
+            <Plus className="h-4 w-4" />
+            Draw New Area
+          </button>
+        </div>
+      </div>
+
+      {errorMsg ? (
+        <ErrorBanner message={errorMsg} onRetry={() => void loadData()} />
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Map Canvas (60%) */}
+        <div className="space-y-3 lg:col-span-7">
+          <div className="rounded-2xl border border-hills-border bg-hills-surface p-3 shadow-sm">
+            <ZoneMapWrapper
+              zones={zones}
+              selectedZoneId={selectedZoneId}
+              draftPolygon={draftPolygon}
+              draftColor={color}
+              testPin={testPin}
+              testPinMode={testPinMode}
+              drawTrigger={drawTrigger}
+              onSelectZone={selectZone}
+              onPolygonChange={setDraftPolygon}
+              onPolygonValidationError={setPolygonError}
+              onMapTestClick={(lat, lng) => {
+                setTestLat(String(lat));
+                setTestLng(String(lng));
+                void runTestPoint(lat, lng);
+              }}
+            />
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-hills-secondary">
+              <span>
+                Use the polygon tool on the top-left of the map (or click &ldquo;Draw New Area&rdquo;) to mark corners and double-click to finish.
+              </span>
+              {draftPolygon ? (
+                <span className="font-medium text-hills-green">
+                  Boundary ready ({Math.max((draftPolygon.coordinates[0]?.length ?? 1) - 1, 0)} corners)
+                </span>
+              ) : null}
+            </div>
+            {polygonError ? (
+              <p className="mt-1 px-1 text-xs font-medium text-hills-danger">
+                {polygonError}
+              </p>
+            ) : null}
+          </div>
+
+          {/* Test Location Pin Panel */}
+          <div className="rounded-2xl border border-hills-border bg-hills-surface p-4 shadow-sm">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+              <div className="flex-1">
+                <label
+                  htmlFor="test-lat"
+                  className="block text-xs font-medium text-hills-secondary"
+                >
+                  Test Latitude
+                </label>
+                <input
+                  id="test-lat"
+                  type="number"
+                  step="any"
+                  value={testLat}
+                  onChange={(e) => setTestLat(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-hills-border bg-white px-3 py-1.5 text-sm tabular-nums focus:border-hills-green focus:outline-none"
+                />
+              </div>
+              <div className="flex-1">
+                <label
+                  htmlFor="test-lng"
+                  className="block text-xs font-medium text-hills-secondary"
+                >
+                  Test Longitude
+                </label>
+                <input
+                  id="test-lng"
+                  type="number"
+                  step="any"
+                  value={testLng}
+                  onChange={(e) => setTestLng(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-hills-border bg-white px-3 py-1.5 text-sm tabular-nums focus:border-hills-green focus:outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={testingPoint}
+                onClick={() =>
+                  void runTestPoint(
+                    Number.parseFloat(testLat),
+                    Number.parseFloat(testLng),
+                  )
+                }
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-hills-border bg-hills-canvas px-4 py-2 text-xs font-semibold text-hills-text hover:bg-hills-subtle disabled:opacity-60"
+              >
+                <MapPin className="h-3.5 w-3.5 text-hills-green" />
+                {testingPoint ? 'Checking...' : 'Check Pin Match'}
+              </button>
+            </div>
+
+            {testResult ? (
+              <div className="mt-3 rounded-xl border border-hills-border bg-hills-canvas/70 px-3.5 py-2.5 text-sm">
+                {testResult.matched && testResult.zone ? (
+                  <div className="flex items-center gap-2 text-hills-text">
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-hills-green" />
+                    <span>
+                      Matches area <strong>{testResult.zone.zoneName}</strong> · Assigned partner:{' '}
+                      <strong>
+                        {testResult.zone.assignedDeliveryBoy?.fullName ??
+                          'Unassigned'}
+                      </strong>
+                    </span>
+                  </div>
+                ) : (
+                  <span className="text-hills-secondary">
+                    This pin is outside all active delivery areas.
+                  </span>
+                )}
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        {/* Zone Form + Saved Areas List (40%) */}
+        <div className="space-y-5 lg:col-span-5">
+          <form
+            onSubmit={handleSaveZone}
+            className="rounded-2xl border border-hills-border bg-hills-surface p-5 shadow-sm space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold text-hills-text">
+                {selectedZoneId ? 'Edit Delivery Area' : 'New Delivery Area'}
+              </h2>
+              {selectedZoneId ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedZoneId(null);
+                    setName('');
+                    setDraftPolygon(null);
+                  }}
+                  className="text-xs font-medium text-hills-secondary hover:underline"
+                >
+                  Clear selection
+                </button>
+              ) : null}
+            </div>
+
+            <div>
+              <label
+                htmlFor="zone-name"
+                className="block text-sm font-medium text-hills-text"
+              >
+                Area Name <span className="text-hills-danger">*</span>
+              </label>
+              <input
+                id="zone-name"
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Green Valley Phase 2"
+                className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm text-hills-text focus:border-hills-green focus:outline-none focus:ring-2 focus:ring-hills-green/20"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="zone-delivery-boy"
+                className="block text-sm font-medium text-hills-text"
+              >
+                Assigned Delivery Partner
+              </label>
+              <select
+                id="zone-delivery-boy"
+                value={assignedDeliveryBoyId}
+                onChange={(e) => setAssignedDeliveryBoyId(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm text-hills-text focus:border-hills-green focus:outline-none focus:ring-2 focus:ring-hills-green/20"
+              >
+                <option value="">Not assigned yet</option>
+                {deliveryBoys.map((boy) => (
+                  <option key={boy.id} value={boy.id}>
+                    {boy.fullName} ({boy.employeeCode ?? boy.phone})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label
+                  htmlFor="zone-priority"
+                  className="block text-sm font-medium text-hills-text"
+                >
+                  Priority
+                </label>
+                <input
+                  id="zone-priority"
+                  type="number"
+                  min={0}
+                  max={1000}
+                  value={priority}
+                  onChange={(e) => setPriority(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm tabular-nums focus:border-hills-green focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <span className="block text-sm font-medium text-hills-text">
+                  Map Color
+                </span>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  {ZONE_COLOR_PRESETS.map((presetColor) => (
+                    <button
+                      key={presetColor}
+                      type="button"
+                      onClick={() => setColor(presetColor)}
+                      aria-label={`Select color ${presetColor}`}
+                      className={`h-6 w-6 rounded-full border-2 transition ${
+                        color === presetColor
+                          ? 'scale-110 border-hills-text ring-2 ring-hills-green/30'
+                          : 'border-white shadow'
+                      }`}
+                      style={{ backgroundColor: presetColor }}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <label className="inline-flex items-center gap-2 text-sm text-hills-text">
+              <input
+                type="checkbox"
+                checked={isActive}
+                onChange={(e) => setIsActive(e.target.checked)}
+                className="h-4 w-4 rounded border-hills-border text-hills-green focus:ring-hills-green"
+              />
+              Active for automatic customer assignment
+            </label>
+
+            <div className="flex items-center gap-2.5 pt-1">
+              <button
+                type="submit"
+                disabled={saving}
+                className="flex-1 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-hills-green-hover disabled:opacity-60"
+              >
+                {saving
+                  ? 'Saving...'
+                  : selectedZoneId
+                    ? 'Save Area Changes'
+                    : 'Save Delivery Area'}
+              </button>
+              {selectedZoneId ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const found = zones.find((z) => z.id === selectedZoneId);
+                    if (found) setDeleteTarget(found);
+                  }}
+                  aria-label="Remove delivery area"
+                  className="rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm font-medium text-hills-danger hover:bg-red-100"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              ) : null}
+            </div>
+          </form>
+
+          {/* Saved Zones List */}
+          <div className="rounded-2xl border border-hills-border bg-hills-surface p-4 shadow-sm">
+            <h3 className="text-sm font-semibold text-hills-text">
+              Saved Delivery Areas ({zones.length})
+            </h3>
+            {loading && zones.length === 0 ? (
+              <p className="mt-4 text-sm text-hills-muted">Loading areas...</p>
+            ) : zones.length === 0 ? (
+              <div className="mt-3">
+                <EmptyState
+                  title="No delivery areas yet"
+                  description="Draw your first area boundary on the map to start auto-assigning customers."
+                  actionLabel="Draw New Area"
+                  onAction={startNewZone}
+                />
+              </div>
+            ) : (
+              <div className="mt-3 max-h-[340px] space-y-2 overflow-y-auto pr-1">
+                {zones.map((zone) => {
+                  const selected = zone.id === selectedZoneId;
+                  return (
+                    <div
+                      key={zone.id}
+                      onClick={() => selectZone(zone)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          selectZone(zone);
+                        }
+                      }}
+                      className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border p-3 transition ${
+                        selected
+                          ? 'border-hills-green bg-hills-green-soft/60'
+                          : 'border-hills-border bg-hills-canvas/50 hover:bg-hills-subtle/70'
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span
+                          className="h-3.5 w-3.5 shrink-0 rounded-full border border-white shadow"
+                          style={{ backgroundColor: zone.color }}
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-hills-text">
+                            {zone.name}
+                          </p>
+                          <p className="truncate text-xs text-hills-secondary">
+                            {zone.assignedDeliveryBoy?.fullName ?? 'Unassigned'} ·{' '}
+                            {zone._count.customers} customers
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <StatusBadge
+                          label={zone.isActive ? 'Active' : 'Inactive'}
+                          tone={zone.isActive ? 'green' : 'neutral'}
+                        />
+                        <Pencil className="h-3.5 w-3.5 text-hills-muted" />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => void handleDeleteZone()}
+        isSubmitting={deleting}
+        title={`Remove "${deleteTarget?.name ?? ''}"?`}
+        description="This delivery area will become inactive and will no longer auto-assign new customers."
+        confirmLabel="Remove area"
+        tone="danger"
+      />
+    </div>
+  );
+}
