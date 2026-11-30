@@ -33,9 +33,15 @@ function CatalogInner() {
   const [prodDrawerOpen, setProdDrawerOpen] = useState(false);
   const [editingProd, setEditingProd] = useState<AddonProductDto | null>(null);
   const [pName, setPName] = useState('');
+  const [pCategory, setPCategory] = useState<'MILK' | 'DAIRY' | 'VEGETABLES' | 'FRUITS' | 'SEASONAL'>('DAIRY');
   const [pUnit, setPUnit] = useState('');
   const [pPriceRupees, setPPriceRupees] = useState('');
   const [pStock, setPStock] = useState('25');
+  const [pAllowCod, setPAllowCod] = useState(true);
+  const [pAllowPartialCod, setPAllowPartialCod] = useState(false);
+  const [pPartialCodPct, setPPartialCodPct] = useState('20');
+  const [pMinQty, setPMinQty] = useState('1');
+  const [pMinOrderRs, setPMinOrderRs] = useState('0');
   const [pImageUrl, setPImageUrl] = useState('');
   const [pDesc, setPDesc] = useState('');
   const [pSort, setPSort] = useState('1');
@@ -109,9 +115,15 @@ function CatalogInner() {
   const openCreateProd = () => {
     setEditingProd(null);
     setPName('');
+    setPCategory('DAIRY');
     setPUnit('500 ml Jar');
     setPPriceRupees('850');
     setPStock('25');
+    setPAllowCod(true);
+    setPAllowPartialCod(false);
+    setPPartialCodPct('20');
+    setPMinQty('1');
+    setPMinOrderRs('0');
     setPImageUrl('');
     setPDesc('');
     setPSort(String(products.length + 1));
@@ -122,9 +134,15 @@ function CatalogInner() {
   const openEditProd = (prod: AddonProductDto) => {
     setEditingProd(prod);
     setPName(prod.name);
+    setPCategory(prod.category ?? 'DAIRY');
     setPUnit(prod.unitLabel);
     setPPriceRupees(paiseToRupeeInput(prod.priceMinor));
     setPStock(String(prod.stockQty));
+    setPAllowCod(prod.allowCod ?? true);
+    setPAllowPartialCod(prod.allowPartialCod ?? false);
+    setPPartialCodPct(String(Math.round((prod.partialCodBps ?? 2000) / 100)));
+    setPMinQty(String(prod.minOrderQty ?? 1));
+    setPMinOrderRs(paiseToRupeeInput(prod.minOrderAmountMinor ?? 0));
     setPImageUrl(prod.imageUrl ?? '');
     setPDesc(prod.description ?? '');
     setPSort(String(prod.sortOrder));
@@ -153,10 +171,16 @@ function CatalogInner() {
     try {
       const payload = {
         name: pName.trim(),
+        category: pCategory,
         unitLabel: pUnit.trim(),
         description: pDesc.trim() || null,
         priceMinor,
         stockQty,
+        allowCod: pAllowCod,
+        allowPartialCod: pAllowPartialCod,
+        partialCodBps: Math.min(9000, Math.max(0, Math.round((Number(pPartialCodPct) || 20) * 100))),
+        minOrderQty: Math.max(1, Number.parseInt(pMinQty, 10) || 1),
+        minOrderAmountMinor: Math.max(0, Math.round((Number(pMinOrderRs) || 0) * 100)),
         imageUrl: pImageUrl.trim() || null,
         isActive: pActive,
         sortOrder: Number.parseInt(pSort, 10) || 0,
@@ -617,6 +641,94 @@ function CatalogInner() {
               className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
             />
           </div>
+          <div className="rounded-xl border border-hills-border bg-hills-canvas/60 p-3.5 space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-hills-secondary">
+              Category &amp; Checkout Rules (COD / Min Threshold)
+            </p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label htmlFor="prod-cat" className="block text-xs font-medium">
+                  Category
+                </label>
+                <select
+                  id="prod-cat"
+                  value={pCategory}
+                  onChange={(e) =>
+                    setPCategory(
+                      e.target.value as 'MILK' | 'DAIRY' | 'VEGETABLES' | 'FRUITS' | 'SEASONAL',
+                    )
+                  }
+                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-2.5 py-2 text-xs"
+                >
+                  <option value="DAIRY">Dairy &amp; Ghee</option>
+                  <option value="VEGETABLES">Vegetables</option>
+                  <option value="FRUITS">Farm Fruits</option>
+                  <option value="SEASONAL">Seasonal Specials</option>
+                  <option value="MILK">Daily Milk</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="prod-minqty" className="block text-xs font-medium">
+                  Min Qty
+                </label>
+                <input
+                  id="prod-minqty"
+                  type="number"
+                  min={1}
+                  value={pMinQty}
+                  onChange={(e) => setPMinQty(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-2.5 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label htmlFor="prod-minrs" className="block text-xs font-medium">
+                  Min Order (₹)
+                </label>
+                <input
+                  id="prod-minrs"
+                  type="number"
+                  min={0}
+                  value={pMinOrderRs}
+                  onChange={(e) => setPMinOrderRs(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-2.5 py-2 text-xs"
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-4 text-xs">
+              <label className="inline-flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={pAllowCod}
+                  onChange={(e) => setPAllowCod(e.target.checked)}
+                  className="h-4 w-4 rounded border-hills-border text-hills-green"
+                />
+                Allow Cash on Delivery
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={pAllowPartialCod}
+                  onChange={(e) => setPAllowPartialCod(e.target.checked)}
+                  className="h-4 w-4 rounded border-hills-border text-hills-green"
+                />
+                Allow Partial COD
+              </label>
+              {pAllowPartialCod ? (
+                <label className="inline-flex items-center gap-1.5">
+                  Advance %:
+                  <input
+                    type="number"
+                    min={5}
+                    max={90}
+                    value={pPartialCodPct}
+                    onChange={(e) => setPPartialCodPct(e.target.value)}
+                    className="w-16 rounded-lg border border-hills-border bg-white px-2 py-1 text-xs"
+                  />
+                </label>
+              ) : null}
+            </div>
+          </div>
+
           <label className="inline-flex items-center gap-2 text-sm">
             <input
               type="checkbox"

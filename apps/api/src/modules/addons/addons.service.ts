@@ -27,10 +27,16 @@ export class AddonsService {
   private toDto(row: {
     id: string;
     name: string;
+    category?: string;
     unitLabel: string;
     description: string | null;
     priceMinor: number;
     stockQty: number;
+    allowCod?: boolean;
+    allowPartialCod?: boolean;
+    partialCodBps?: number;
+    minOrderQty?: number;
+    minOrderAmountMinor?: number;
     imageUrl: string | null;
     isActive: boolean;
     sortOrder: number;
@@ -40,11 +46,17 @@ export class AddonsService {
     return {
       id: row.id,
       name: row.name,
+      category: row.category ?? 'DAIRY',
       unitLabel: row.unitLabel,
       description: row.description,
       priceMinor: row.priceMinor,
       priceFormatted: formatInrFromMinor(row.priceMinor),
       stockQty: row.stockQty,
+      allowCod: row.allowCod ?? true,
+      allowPartialCod: row.allowPartialCod ?? false,
+      partialCodBps: row.partialCodBps ?? 2000,
+      minOrderQty: row.minOrderQty ?? 1,
+      minOrderAmountMinor: row.minOrderAmountMinor ?? 0,
       imageUrl: row.imageUrl,
       isActive: row.isActive,
       sortOrder: row.sortOrder,
@@ -172,10 +184,16 @@ export class AddonsService {
       const product = await tx.addonProduct.create({
         data: {
           name,
+          category: dto.category ?? 'DAIRY',
           unitLabel,
           description: dto.description?.trim() || null,
           priceMinor: dto.priceMinor,
           stockQty: dto.stockQty ?? 0,
+          allowCod: dto.allowCod ?? true,
+          allowPartialCod: dto.allowPartialCod ?? false,
+          partialCodBps: dto.partialCodBps ?? 2000,
+          minOrderQty: dto.minOrderQty ?? 1,
+          minOrderAmountMinor: dto.minOrderAmountMinor ?? 0,
           imageUrl: dto.imageUrl?.trim() || null,
           isActive: dto.isActive ?? true,
           sortOrder: dto.sortOrder ?? 0,
@@ -260,6 +278,20 @@ export class AddonsService {
             : {}),
           ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
           ...(dto.sortOrder !== undefined ? { sortOrder: dto.sortOrder } : {}),
+          ...(dto.category !== undefined ? { category: dto.category } : {}),
+          ...(dto.allowCod !== undefined ? { allowCod: dto.allowCod } : {}),
+          ...(dto.allowPartialCod !== undefined
+            ? { allowPartialCod: dto.allowPartialCod }
+            : {}),
+          ...(dto.partialCodBps !== undefined
+            ? { partialCodBps: dto.partialCodBps }
+            : {}),
+          ...(dto.minOrderQty !== undefined
+            ? { minOrderQty: dto.minOrderQty }
+            : {}),
+          ...(dto.minOrderAmountMinor !== undefined
+            ? { minOrderAmountMinor: dto.minOrderAmountMinor }
+            : {}),
         },
       });
 

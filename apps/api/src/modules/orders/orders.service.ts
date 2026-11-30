@@ -12,17 +12,21 @@ import {
   CustomerApprovalStatus,
   LedgerDirection,
   LedgerEntryType,
+  PaymentGatewayStatus,
+  PaymentMethod,
   Prisma,
   UserRole,
 } from '@prisma/client';
 import {
   compareIstDates,
+  computeCheckoutQuote,
   formatInrFromMinor,
   getPlainErrorMessage,
   getTodayIst,
   multiplyMinorByQty,
   ORDER_STATUS_LABELS,
-  sumMinor,
+  PAYMENT_GATEWAY_STATUS_LABELS,
+  PAYMENT_METHOD_LABELS,
 } from '@milkmania/shared';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
@@ -30,6 +34,7 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { getTrustedClientIp } from '../../common/utils/ip.util';
 import { istDateEndUtc, istDateStartUtc } from '../../common/utils/ist-range.util';
 import { AuditService } from '../audit/audit.service';
+import { CashfreeGatewayAdapter } from '../payments-gateway/payment-gateway.adapter';
 import type {
   CreateOrderDto,
   ListMyOrdersDto,
@@ -68,6 +73,7 @@ export class OrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly cashfree: CashfreeGatewayAdapter,
   ) {}
 
   private parseIdempotencyHeader(req: RequestWithContext): string | undefined {
@@ -98,8 +104,22 @@ export class OrdersService {
         balanceMinor: row.customer.balanceMinor,
         balanceFormatted: formatInrFromMinor(row.customer.balanceMinor),
       },
+      subtotalMinor: row.subtotalMinor,
+      discountMinor: row.discountMinor,
+      couponCode: row.couponCode,
       totalAmountMinor: row.totalAmountMinor,
       totalAmountFormatted: formatInrFromMinor(row.totalAmountMinor),
+      paymentMethod: row.paymentMethod,
+      paymentMethodLabel:
+        PAYMENT_METHOD_LABELS[row.paymentMethod] ?? row.paymentMethod,
+      paymentGatewayStatus: row.paymentGatewayStatus,
+      paymentGatewayStatusLabel:
+        PAYMENT_GATEWAY_STATUS_LABELS[row.paymentGatewayStatus] ??
+        row.paymentGatewayStatus,
+      onlinePayableMinor: row.onlinePayableMinor,
+      codPayableMinor: row.codPayableMinor,
+      gatewayOrderId: row.gatewayOrderId,
+      gatewayPaymentSessionId: row.gatewayPaymentSessionId,
       deliveryAddress: row.deliveryAddress,
       deliveryNote: row.deliveryNote,
       status: row.status,
@@ -163,6 +183,13 @@ export class OrdersService {
         approvalStatus: true,
         addressLine: true,
         balanceMinor: true,
+        user: {
+          select: {
+            fullName: true,
+            phone: true,
+            email: true,
+          },
+        },
       },
     });
 
@@ -272,11 +299,19 @@ export class OrdersService {
             unit_label: string;
             price_minor: number;
             stock_qty: number;
+            allow_cod: boolean;
+            allow_partial_cod: boolean;
+            partial_cod_bps: number;
+            min_order_qty: number;
+            min_order_amount_minor: number;
             is_active: boolean;
             deleted_at: Date | null;
           }>
         >`
-          SELECT id, name, unit_label, price_minor, stock_qty, is_active, deleted_at
+          SELECT id, name, unit_label, price_minor, stock_qty,
+                 allow_cod, allow_partial_cod, partial_cod_bps,
+                 min_order_qty, min_order_amount_minor,
+                 is_active, deleted_at
           FROM addon_products
           WHERE id IN (${Prisma.join(sortedIds)})
           ORDER BY id ASC
@@ -296,6 +331,64 @@ export class OrdersService {
           }
         }
 
+        // Evaluate per-product checkout rules (COD, Partial COD, min thresholds) & coupon
+        const paymentMethod = dto.paymentMethod ?? PaymentMethod.COD;
+        let lockedCoupon: {
+          id: string;
+          code: string;
+          type: 'PERCENTAGE' | 'FLAT_MINOR';
+          value: number;
+          minOrderMinor: number;
+          maxDiscountMinor: number | null;
+          usageLimit: number | null;
+          usedCount: number;
+          startsAt: Date | null;
+          endsAt: Date | null;
+          isActive: boolean;
+        } | null = null;
+
+        if (dto.couponCode?.trim()) {
+          const codeNorm = dto.couponCode.trim().toUpperCase();
+          await tx.$queryRaw`SELECT id FROM coupons WHERE code = ${codeNorm} FOR UPDATE`;
+          const found = await tx.coupon.findUnique({ where: { code: codeNorm } });
+          if (!found) {
+            throw new BadRequestException({
+              code: 'COUPON_INVALID',
+              message: getPlainErrorMessage('COUPON_INVALID'),
+              userMessage: getPlainErrorMessage('COUPON_INVALID'),
+            });
+          }
+          lockedCoupon = found;
+        }
+
+        const quote = computeCheckoutQuote({
+          items: sortedItems.map((item) => {
+            const p = productMap.get(item.addonProductId)!;
+            return {
+              productId: p.id,
+              productName: p.name,
+              unitPriceMinor: p.price_minor,
+              quantity: item.quantity,
+              allowCod: p.allow_cod ?? true,
+              allowPartialCod: p.allow_partial_cod ?? false,
+              partialCodBps: p.partial_cod_bps ?? 2000,
+              minOrderQty: p.min_order_qty ?? 1,
+              minOrderAmountMinor: p.min_order_amount_minor ?? 0,
+            };
+          }),
+          paymentMethod,
+          coupon: lockedCoupon,
+        });
+
+        if (quote.violations.length > 0) {
+          const first = quote.violations[0]!;
+          throw new BadRequestException({
+            code: first.code,
+            message: first.message,
+            userMessage: first.message,
+          });
+        }
+
         const orderItemCreates: Array<{
           addonProductId: string;
           productNameSnapshot: string;
@@ -304,7 +397,6 @@ export class OrdersService {
           unitPriceMinor: number;
           lineTotalMinor: number;
         }> = [];
-        const lineTotals: number[] = [];
 
         for (const item of sortedItems) {
           const product = productMap.get(item.addonProductId)!;
@@ -325,7 +417,6 @@ export class OrdersService {
             product.price_minor,
             item.quantity,
           );
-          lineTotals.push(lineTotalMinor);
           orderItemCreates.push({
             addonProductId: product.id,
             productNameSnapshot: product.name,
@@ -336,8 +427,15 @@ export class OrdersService {
           });
         }
 
-        const totalAmountMinor = sumMinor(lineTotals);
-        if (totalAmountMinor <= 0) {
+        if (lockedCoupon) {
+          await tx.coupon.update({
+            where: { id: lockedCoupon.id },
+            data: { usedCount: { increment: 1 } },
+          });
+        }
+
+        const totalAmountMinor = quote.totalAmountMinor;
+        if (totalAmountMinor <= 0 && quote.subtotalMinor <= 0) {
           throw new BadRequestException({
             code: 'VALIDATION_ERROR',
             message: getPlainErrorMessage('VALIDATION_ERROR'),
@@ -377,12 +475,36 @@ export class OrdersService {
         });
 
         const orderNumber = `OH-${getTodayIst().replace(/-/g, '')}-${randomBytes(4).toString('hex').toUpperCase()}`;
+        const gatewayOrderId =
+          quote.onlinePayableMinor > 0 ? `CF_${orderNumber}` : null;
+
+        let gatewayPaymentSessionId: string | null = null;
+        if (gatewayOrderId && quote.onlinePayableMinor > 0) {
+          const session = await this.cashfree.createOrderSession({
+            gatewayOrderId,
+            amountMinor: quote.onlinePayableMinor,
+            customerId: customer.id,
+            customerName: customer.user.fullName,
+            customerPhone: customer.user.phone,
+            customerEmail: customer.user.email,
+          });
+          gatewayPaymentSessionId = session.paymentSessionId;
+        }
 
         const order = await tx.addonOrder.create({
           data: {
             orderNumber,
             customerId: customer.id,
+            subtotalMinor: quote.subtotalMinor,
+            discountMinor: quote.discountMinor,
+            couponCode: quote.appliedCouponCode,
             totalAmountMinor,
+            paymentMethod,
+            paymentGatewayStatus: PaymentGatewayStatus.PENDING,
+            onlinePayableMinor: quote.onlinePayableMinor,
+            codPayableMinor: quote.codPayableMinor,
+            gatewayOrderId,
+            gatewayPaymentSessionId,
             deliveryAddress,
             deliveryNote,
             status: AddonOrderStatus.PLACED,
@@ -393,6 +515,19 @@ export class OrdersService {
           },
           include: ORDER_INCLUDE,
         });
+
+        if (gatewayOrderId && quote.onlinePayableMinor > 0) {
+          await tx.paymentTransaction.create({
+            data: {
+              orderId: order.id,
+              customerId: customer.id,
+              gateway: 'CASHFREE',
+              gatewayOrderId,
+              amountMinor: quote.onlinePayableMinor,
+              status: PaymentGatewayStatus.PENDING,
+            },
+          });
+        }
 
         await tx.ledgerEntry.create({
           data: {

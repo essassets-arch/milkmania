@@ -61,6 +61,9 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
             customerProfile: {
               select: { id: true, deletedAt: true },
             },
+            vendorProfile: {
+              select: { id: true, isActive: true, deletedAt: true },
+            },
           },
         },
       },
@@ -107,6 +110,19 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       });
     }
 
+    if (
+      session.user.role === 'VENDOR' &&
+      (!session.user.vendorProfile ||
+        !session.user.vendorProfile.isActive ||
+        session.user.vendorProfile.deletedAt !== null)
+    ) {
+      throw new UnauthorizedException({
+        code: 'ACCOUNT_INACTIVE',
+        message: getPlainErrorMessage('ACCOUNT_INACTIVE'),
+        userMessage: getPlainErrorMessage('ACCOUNT_INACTIVE'),
+      });
+    }
+
     return {
       userId: session.user.id,
       role: session.user.role,
@@ -120,6 +136,11 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
         session.user.customerProfile &&
         session.user.customerProfile.deletedAt === null
           ? session.user.customerProfile.id
+          : null,
+      vendorProfileId:
+        session.user.vendorProfile &&
+        session.user.vendorProfile.deletedAt === null
+          ? session.user.vendorProfile.id
           : null,
     };
   }

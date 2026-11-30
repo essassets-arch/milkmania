@@ -13,6 +13,7 @@ import {
   formatInrFromMinor,
   getPlainErrorMessage,
   getTodayIst,
+  isBeforeCutoffForDeliveryDate,
   istDateToDbDate,
   parseIstDateParts,
 } from '@milkmania/shared';
@@ -278,12 +279,41 @@ export class CalendarService {
     return this.resolver.resolveMonthForCustomer(customerId, year, month);
   }
 
+  private async assertBeforeCutoff(targetDateYmd: string): Promise<void> {
+    const rule =
+      typeof this.prisma.operationalRule?.findUnique === 'function'
+        ? await this.prisma.operationalRule.findUnique({
+            where: { id: 'default' },
+            select: {
+              cutoffHourIst: true,
+              cutoffMinuteIst: true,
+              cutoffEnabled: true,
+            },
+          })
+        : null;
+    const enabled = rule?.cutoffEnabled ?? true;
+    if (!enabled) {
+      return;
+    }
+    const cutoffHour = rule?.cutoffHourIst ?? 19;
+    const cutoffMinute = rule?.cutoffMinuteIst ?? 0;
+    if (!isBeforeCutoffForDeliveryDate(targetDateYmd, cutoffHour, cutoffMinute)) {
+      const msg = getPlainErrorMessage('CUTOFF_PASSED');
+      throw new BadRequestException({
+        code: 'CUTOFF_PASSED',
+        message: msg,
+        userMessage: msg,
+      });
+    }
+  }
+
   async upsertOverride(
     dto: UpsertOverrideDto,
     user: AuthenticatedUser,
     req: RequestWithContext,
   ) {
     const customer = await this.requireConsumerProfile(user, true);
+    await this.assertBeforeCutoff(dto.date);
     const dbDate = istDateToDbDate(dto.date);
 
     await this.prisma.runInTransaction(async (tx) => {
@@ -391,6 +421,8 @@ export class CalendarService {
         userMessage: getPlainErrorMessage('INVALID_DATE_RANGE'),
       });
     }
+
+    await this.assertBeforeCutoff(dto.startDate);
 
     const startDb = istDateToDbDate(dto.startDate);
     const endDb = istDateToDbDate(dto.endDate);

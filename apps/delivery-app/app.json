@@ -20,7 +20,8 @@
       },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSLocationWhenInUseUsageDescription": "Organic HILLS Delivery uses your location only when you tap Pin Location while adding a new customer address."
+        "NSLocationWhenInUseUsageDescription": "Organic HILLS Delivery uses your location only when you tap Pin Location while adding a new customer address.",
+        "NSCameraUsageDescription": "Organic HILLS Delivery uses your live camera to capture proof of leaked or damaged milk pouches."
       }
     },
     "android": {
@@ -41,6 +42,18 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "Allow Organic HILLS Delivery to read your current location when adding a customer address."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow Organic HILLS Delivery to open the camera for live leakage pouch photo proof."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow Organic HILLS Delivery to open your live camera to capture proof of leaked milk pouches."
         }
       ]
     ]

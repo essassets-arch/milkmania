@@ -30,6 +30,40 @@ jest.mock('expo-location', () => ({
   })),
 }));
 
+jest.mock('expo-image-picker', () => ({
+  requestCameraPermissionsAsync: jest.fn(async () => ({
+    status: 'granted',
+    granted: true,
+  })),
+  launchCameraAsync: jest.fn(async () => ({
+    canceled: false,
+    assets: [
+      {
+        uri: 'file:///mock/leakage-camera.jpg',
+        mimeType: 'image/jpeg',
+        fileName: 'leakage-camera.jpg',
+      },
+    ],
+  })),
+}));
+
+jest.mock('expo-image-picker', () => ({
+  requestCameraPermissionsAsync: jest.fn(async () => ({
+    status: 'granted',
+    granted: true,
+  })),
+  launchCameraAsync: jest.fn(async () => ({
+    canceled: false,
+    assets: [
+      {
+        uri: 'file:///mock/camera-leakage.jpg',
+        mimeType: 'image/jpeg',
+        fileName: 'camera-leakage.jpg',
+      },
+    ],
+  })),
+}));
+
 jest.mock('@expo/vector-icons', () => {
   const React = require('react');
   const { Text } = require('react-native');

@@ -62,6 +62,13 @@ export interface RouteItem {
   lineAmountMinor: number;
 }
 
+export interface SocietyGroupSummary {
+  id: string;
+  name: string;
+  sortOrder: number;
+  zoneId?: string | null;
+}
+
 export interface DeliveryStop {
   customerId: string;
   userId: string;
@@ -72,6 +79,12 @@ export interface DeliveryStop {
   latitude: number | null;
   longitude: number | null;
   zone: RouteZoneSummary | null;
+  societyGroup?: SocietyGroupSummary | null;
+  routeSequenceOrder?: number;
+  isSubstituteStop?: boolean;
+  originalDeliveryBoyName?: string | null;
+  deliveryStatus?: 'SCHEDULED' | 'DELIVERED' | 'SKIPPED_LEAVE' | 'MISSED';
+  deliveredAt?: string | null;
   source: 'DEFAULT_PLAN' | 'OVERRIDE';
   items: RouteItem[];
   totalPouches: number;
@@ -86,9 +99,27 @@ export interface PouchTotal {
   totalVolumeMl: number;
 }
 
+export interface DeliveryAllocationSummary {
+  id: string;
+  allocatedPouches: number;
+  returnedPouches: number;
+  leakageClaims: Array<{
+    id: string;
+    wastedPouches: number;
+    status: 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
+    capturedAt: string;
+    notes: string | null;
+  }>;
+}
+
 export interface DeliveryRouteResponse {
   date: string;
   deliveryBoyId: string;
+  substitutedOut?: boolean;
+  coveringBoyCount?: number;
+  deliveredCustomersCount?: number;
+  societyGroups?: SocietyGroupSummary[];
+  allocation?: DeliveryAllocationSummary | null;
   deliveries: DeliveryStop[];
   customers: DeliveryStop[];
   totalsByPouch: PouchTotal[];
@@ -96,6 +127,33 @@ export interface DeliveryRouteResponse {
   totalLitresMl: number;
   activeCustomerCount: number;
   skippedOnLeaveCount: number;
+}
+
+export interface MyEarningsResponse {
+  periodMonth: string;
+  startDate: string;
+  endDate: string;
+  earnings: {
+    salaryMode: 'PER_LITRE' | 'PERCENTAGE';
+    ratePerLitreMinor: number;
+    commissionBps: number;
+    ownVolumeMl: number;
+    substituteVolumeMl: number;
+    totalVolumeMl: number;
+    totalLitres: number;
+    deliveredPouches: number;
+    grossSalaryMinor: number;
+    statementStatus: 'DRAFT' | 'APPROVED' | 'PAID' | null;
+  } | null;
+}
+
+export interface MyCodCashResponse {
+  summary: {
+    deliveryBoyId: string;
+    totalCollectedMinor: number;
+    totalHandedOverMinor: number;
+    cashInHandMinor: number;
+  };
 }
 
 export interface SubmittedCustomer {

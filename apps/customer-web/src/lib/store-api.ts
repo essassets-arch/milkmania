@@ -1,0 +1,245 @@
+import {
+  getPlainErrorMessage,
+  type CheckoutQuoteResult,
+  type PaymentMethod,
+  type ProductCategory,
+} from '@milkmania/shared';
+import { env } from './env';
+
+export interface StoreUser {
+  id: string;
+  role: string;
+  fullName: string;
+  phone: string;
+  email: string | null;
+  customerProfile: {
+    id: string;
+    addressLine: string;
+    landmark: string | null;
+    latitude: number | null;
+    longitude: number | null;
+    approvalStatus: string;
+    zoneId: string | null;
+    assignedDeliveryBoyId: string | null;
+    balanceMinor: number;
+  } | null;
+}
+
+export interface PublicCatalogProduct {
+  id: string;
+  name: string;
+  category: ProductCategory;
+  categoryLabel: string;
+  unitLabel: string;
+  description: string | null;
+  priceMinor: number;
+  priceFormatted: string;
+  stockQty: number;
+  allowCod: boolean;
+  allowPartialCod: boolean;
+  partialCodBps: number;
+  minOrderQty: number;
+  minOrderAmountMinor: number;
+  imageUrl: string | null;
+}
+
+export interface PublicCatalogResponse {
+  operationalRules: {
+    cutoffHourIst: number;
+    cutoffMinuteIst: number;
+    cutoffEnabled: boolean;
+    cutoffLabel: string;
+    tomorrowDate: string;
+    tomorrowLocked: boolean;
+  };
+  milkPouches: Array<{
+    id: string;
+    name: string;
+    volumeMl: number;
+    priceMinor: number;
+    priceFormatted: string;
+    description: string | null;
+  }>;
+  products: PublicCatalogProduct[];
+  banners: Array<{
+    id: string;
+    title: string;
+    subtitle: string | null;
+    imageUrl: string | null;
+    targetProductId: string | null;
+  }>;
+}
+
+let csrfToken: string | null = null;
+
+async function ensureCsrf(): Promise<string> {
+  if (csrfToken) return csrfToken;
+  const res = await fetch(`${env.apiUrl}/auth/csrf`, {
+    credentials: 'include',
+    cache: 'no-store',
+  });
+  if (!res.ok) throw new Error('Could not initialize session security.');
+  const json = (await res.json()) as { csrfToken: string };
+  csrfToken = json.csrfToken;
+  return csrfToken;
+}
+
+async function storeFetch<T>(
+  path: string,
+  opts: {
+    method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+    body?: unknown;
+    skipCsrf?: boolean;
+    idempotencyKey?: string;
+  } = {},
+): Promise<T> {
+  const method = opts.method ?? 'GET';
+  const headers: Record<string, string> = {};
+  if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (opts.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey;
+  if (method !== 'GET' && !opts.skipCsrf) {
+    headers['X-CSRF-Token'] = await ensureCsrf();
+  }
+
+  const res = await fetch(`${env.apiUrl}${path}`, {
+    method,
+    credentials: 'include',
+    headers,
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    cache: 'no-store',
+  });
+
+  if (!res.ok) {
+    const err = (await res.json().catch(() => null)) as {
+      code?: string;
+      userMessage?: string;
+    } | null;
+    throw new Error(getPlainErrorMessage(err?.code, err?.userMessage));
+  }
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+export const storeApi = {
+  getCatalog() {
+    return storeFetch<PublicCatalogResponse>('/public/catalog');
+  },
+  getMe() {
+    return storeFetch<{ user: StoreUser }>('/auth/me');
+  },
+  logout() {
+    return storeFetch<{ ok: boolean }>('/auth/logout', { method: 'POST', body: {} }).finally(
+      () => {
+        csrfToken = null;
+      },
+    );
+  },
+  requestOtp(phone: string) {
+    return storeFetch<{ ok: boolean; phone: string; devOtp?: string }>('/public/otp/request', {
+      method: 'POST',
+      body: { phone, channel: 'WHATSAPP' },
+      skipCsrf: true,
+    });
+  },
+  async verifyOtp(phone: string, code: string) {
+    const res = await storeFetch<{
+      user: StoreUser;
+      csrfToken?: string;
+      isNewCustomer: boolean;
+      needsProfileOnboarding: boolean;
+    }>('/public/otp/verify', {
+      method: 'POST',
+      body: { phone, code, clientType: 'web' },
+      skipCsrf: true,
+    });
+    if (res.csrfToken) csrfToken = res.csrfToken;
+    return res;
+  },
+  completeOnboarding(body: {
+    fullName: string;
+    addressLine: string;
+    landmark?: string;
+    latitude?: number;
+    longitude?: number;
+  }) {
+    return storeFetch<{ ok: boolean; matchedZoneName: string | null }>(
+      '/public/onboarding',
+      { method: 'POST', body },
+    );
+  },
+  getCheckoutQuote(body: {
+    items: Array<{ addonProductId: string; quantity: number }>;
+    paymentMethod: PaymentMethod;
+    couponCode?: string;
+  }) {
+    return storeFetch<CheckoutQuoteResult>('/public/checkout-quote', {
+      method: 'POST',
+      body,
+      skipCsrf: true,
+    });
+  },
+  placeOrder(body: {
+    items: Array<{ addonProductId: string; quantity: number }>;
+    paymentMethod: PaymentMethod;
+    couponCode?: string;
+    deliveryAddress?: string;
+    deliveryNote?: string;
+  }) {
+    const key = `web_ord_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    return storeFetch<{
+      id: string;
+      orderNumber: string;
+      totalAmountFormatted: string;
+      paymentMethodLabel: string;
+      onlinePayableMinor: number;
+      codPayableMinor: number;
+      gatewayPaymentSessionId: string | null;
+    }>('/orders', {
+      method: 'POST',
+      body,
+      idempotencyKey: key,
+    });
+  },
+  getMyMilkPlan() {
+    return storeFetch<{
+      items: Array<{
+        milkPouchId: string;
+        pouchName: string;
+        volumeMl: number;
+        priceMinor: number;
+        quantity: number;
+      }>;
+    }>('/calendar/my-plan');
+  },
+  saveMyMilkPlan(items: Array<{ milkPouchId: string; quantity: number }>) {
+    return storeFetch('/calendar/my-plan', { method: 'PUT', body: { items } });
+  },
+  createLeave(body: { startDate: string; endDate: string; reason?: string }) {
+    return storeFetch('/calendar/leaves', { method: 'POST', body });
+  },
+  getPublicPolicies() {
+    return storeFetch<{
+      items: Array<{ id: string; key: string; title: string; contentMarkdown: string }>;
+    }>('/policies/public');
+  },
+  getMyTickets() {
+    return storeFetch<{
+      items: Array<{
+        id: string;
+        ticketNumber: string;
+        subject: string;
+        description: string;
+        status: string;
+        statusLabel: string;
+        createdAt: string;
+        messages: Array<{ id: string; message: string; senderUser: { fullName: string } }>;
+      }>;
+    }>('/tickets/my');
+  },
+  createTicket(body: { subject: string; description: string; category?: string }) {
+    return storeFetch('/tickets', { method: 'POST', body });
+  },
+  getMonthlyInvoicePdfUrl(month: string) {
+    return `${env.apiUrl}/invoices/monthly/${month}/pdf`;
+  },
+};

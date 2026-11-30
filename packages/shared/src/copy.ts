@@ -1,9 +1,13 @@
 import type {
   AddonOrderStatus,
+  CodSourceType,
   CustomerApprovalStatus,
   DeliveryStatus,
+  LeakageClaimStatus,
   LedgerEntryType,
   P2pPaymentStatus,
+  SalaryMode,
+  SalaryStatementStatus,
   UserRole,
 } from './enums';
 
@@ -28,6 +32,30 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   FINANCE: 'Finance Team',
   DELIVERY_BOY: 'Delivery Partner',
   CONSUMER: 'Customer',
+  VENDOR: 'Milk Vendor',
+  STAFF: 'Operations Staff',
+};
+
+export const LEAKAGE_STATUS_LABELS: Record<LeakageClaimStatus, string> = {
+  PENDING_REVIEW: 'Waiting for check',
+  APPROVED: 'Approved',
+  REJECTED: 'Not approved',
+};
+
+export const SALARY_MODE_LABELS: Record<SalaryMode, string> = {
+  PER_LITRE: 'Per litre delivered',
+  PERCENTAGE: 'Percentage of delivered value',
+};
+
+export const SALARY_STATUS_LABELS: Record<SalaryStatementStatus, string> = {
+  DRAFT: 'Calculated',
+  APPROVED: 'Ready to pay',
+  PAID: 'Paid',
+};
+
+export const COD_SOURCE_LABELS: Record<CodSourceType, string> = {
+  MILK_BILL: 'Milk cash collection',
+  PRODUCT_ORDER: 'Order cash collection',
 };
 
 export const APPROVAL_STATUS_LABELS: Record<CustomerApprovalStatus, string> = {
@@ -115,7 +143,83 @@ export const PLAIN_ERROR_MESSAGES: Record<string, string> = {
     'The submitted request is too large. Please shorten it and try again.',
   SERVICE_UNAVAILABLE:
     'Our service is getting ready. Please try again in a moment.',
+  CUTOFF_PASSED:
+    'Changes for tomorrow must be saved before 7:00 PM today.',
+  ALLOCATION_EXCEEDS_BATCH:
+    'Total assigned pouches cannot be more than the imported milk batch.',
+  LEAKAGE_EXCEEDS_ALLOCATION:
+    'Reported leakage cannot be more than your assigned pouches for the day.',
+  LEAKAGE_ALREADY_REVIEWED: 'This leakage report has already been reviewed.',
+  COD_HANDOVER_EXCEEDS_BALANCE:
+    'Cash handover amount cannot be more than the cash held by this delivery partner.',
+  SUBSTITUTE_SAME_AS_ABSENT:
+    'Please choose a different delivery partner as the leave substitute.',
+  OVERLAPPING_SUBSTITUTION:
+    'A substitute delivery partner is already assigned for those dates.',
+  COUPON_INVALID: 'This coupon code is not valid or has been disabled.',
+  COUPON_EXPIRED: 'This coupon code is no longer active.',
+  COUPON_MIN_NOT_MET:
+    'Add a little more to your cart to reach the minimum amount for this coupon.',
+  COUPON_LIMIT_REACHED: 'This coupon has reached its maximum usage limit.',
+  MIN_ORDER_QTY_NOT_MET:
+    'One of the items in your cart requires a higher minimum quantity.',
+  MIN_ORDER_AMOUNT_NOT_MET:
+    'Your cart total is below the minimum order amount for one of the selected items.',
+  COD_NOT_ALLOWED:
+    'Cash on Delivery is not available for one or more items in your cart. Please pay online.',
+  PARTIAL_COD_NOT_ALLOWED:
+    'Partial Cash on Delivery is not enabled for one or more items in your cart.',
+  OTP_INVALID: 'That verification code did not match. Please try again.',
+  OTP_EXPIRED: 'This verification code has expired. Please request a new one.',
+  OTP_ATTEMPTS_EXCEEDED:
+    'Too many wrong codes entered. Please request a fresh verification code.',
   INTERNAL_ERROR: 'Something went wrong on our side. Please try again.',
+};
+
+export const PRODUCT_CATEGORY_LABELS: Record<string, string> = {
+  MILK: 'Daily Milk',
+  DAIRY: 'Dairy & Ghee',
+  VEGETABLES: 'Fresh Vegetables',
+  FRUITS: 'Farm Fruits',
+  SEASONAL: 'Seasonal Specials',
+};
+
+export const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  CASHFREE_ONLINE: 'Online Payment',
+  COD: 'Cash on Delivery',
+  PARTIAL_COD: 'Partial COD (Advance + Cash)',
+};
+
+export const PAYMENT_GATEWAY_STATUS_LABELS: Record<string, string> = {
+  PENDING: 'Waiting for Payment',
+  PAID: 'Paid Online',
+  PARTIALLY_PAID: 'Advance Paid (Cash Due)',
+  FAILED: 'Payment Failed',
+  REFUNDED: 'Refunded',
+};
+
+export const TICKET_STATUS_LABELS: Record<string, string> = {
+  OPEN: 'Open',
+  IN_PROGRESS: 'In Progress',
+  RESOLVED: 'Resolved',
+  CLOSED: 'Closed',
+};
+
+export const STAFF_PERMISSION_LABELS: Record<string, string> = {
+  MANAGE_CUSTOMERS: 'Manage Customers',
+  MANAGE_DELIVERY_BOYS: 'Manage Delivery Partners',
+  MANAGE_ZONES: 'Manage Delivery Areas',
+  MANAGE_CATALOG: 'Manage Products & Banners',
+  MANAGE_ORDERS: 'Manage Extra Orders',
+  MANAGE_COUPONS: 'Manage Coupons & Offers',
+  MANAGE_VENDOR_OPS: 'Vendor & 0-0 Reconciliation',
+  MANAGE_COD_CASH: 'COD Cash Tracker',
+  MANAGE_SALARIES: 'Salaries & Leave Cover',
+  MANAGE_TICKETS: 'Support Tickets',
+  MANAGE_REVIEWS: 'Customer Reviews',
+  MANAGE_POLICY_CMS: 'Terms & Rules CMS',
+  VIEW_FINANCE: 'View Billing & Finance',
+  MANAGE_TEAM_ROLES: 'Manage Team Roles',
 };
 export const ERROR_MESSAGES = PLAIN_ERROR_MESSAGES;
 

@@ -72,6 +72,13 @@ export class AuthService {
       assignedDeliveryBoyId: string | null;
       balanceMinor: number;
     } | null;
+    vendorProfile?: {
+      id: string;
+      companyName: string;
+      contactPhone: string;
+      ratePerLitreMinor: number;
+      isActive: boolean;
+    } | null;
   }) {
     return {
       id: user.id,
@@ -84,6 +91,7 @@ export class AuthService {
       createdAt: user.createdAt,
       deliveryBoyProfile: user.deliveryBoyProfile ?? null,
       customerProfile: user.customerProfile ?? null,
+      vendorProfile: user.vendorProfile ?? null,
     };
   }
 
@@ -206,6 +214,16 @@ export class AuthService {
             deletedAt: true,
           },
         },
+        vendorProfile: {
+          select: {
+            id: true,
+            companyName: true,
+            contactPhone: true,
+            ratePerLitreMinor: true,
+            isActive: true,
+            deletedAt: true,
+          },
+        },
       },
     });
 
@@ -255,7 +273,11 @@ export class AuthService {
           !user.deliveryBoyProfile.isActive ||
           user.deliveryBoyProfile.deletedAt !== null)) ||
       (user.role === UserRole.CONSUMER &&
-        (!user.customerProfile || user.customerProfile.deletedAt !== null))
+        (!user.customerProfile || user.customerProfile.deletedAt !== null)) ||
+      (user.role === UserRole.VENDOR &&
+        (!user.vendorProfile ||
+          !user.vendorProfile.isActive ||
+          user.vendorProfile.deletedAt !== null))
     ) {
       await this.audit.log({
         actorUserId: user.id,
@@ -306,6 +328,118 @@ export class AuthService {
           actorUserId: user.id,
           actorRole: user.role,
           action: 'AUTH_LOGIN_SUCCESS',
+          entityType: 'UserSession',
+          entityId: createdSession.id,
+          metadata: { clientType },
+          ipAddress: ip,
+          userAgent,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+
+      return createdSession;
+    });
+
+    const accessToken = this.signAccessToken(user.id, user.role, session.id);
+    const safeUser = this.toSafeUser(user);
+
+    if (clientType === 'web') {
+      const csrfToken = this.setAuthCookies(res, accessToken, rawRefreshToken);
+      return { user: safeUser, csrfToken };
+    }
+
+    return {
+      accessToken,
+      refreshToken: rawRefreshToken,
+      user: safeUser,
+    };
+  }
+
+  async issueSessionForUserId(
+    userId: string,
+    clientType: 'web' | 'mobile',
+    req: RequestWithContext,
+    res: Response,
+  ) {
+    const env = getEnv();
+    const ip = getTrustedClientIp(req);
+    const userAgent = req.header('user-agent') ?? null;
+
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, deletedAt: null },
+      include: {
+        deliveryBoyProfile: {
+          select: {
+            id: true,
+            employeeCode: true,
+            vehicleType: true,
+            vehicleNumber: true,
+            isActive: true,
+          },
+        },
+        customerProfile: {
+          select: {
+            id: true,
+            addressLine: true,
+            landmark: true,
+            latitude: true,
+            longitude: true,
+            approvalStatus: true,
+            zoneId: true,
+            assignedDeliveryBoyId: true,
+            balanceMinor: true,
+          },
+        },
+        vendorProfile: {
+          select: {
+            id: true,
+            companyName: true,
+            contactPhone: true,
+            ratePerLitreMinor: true,
+            isActive: true,
+          },
+        },
+      },
+    });
+    if (!user || !user.isActive) {
+      throw new UnauthorizedException({
+        code: 'ACCOUNT_INACTIVE',
+        message: getPlainErrorMessage('ACCOUNT_INACTIVE'),
+        userMessage: getPlainErrorMessage('ACCOUNT_INACTIVE'),
+      });
+    }
+
+    const rawRefreshToken = randomBytes(48).toString('base64url');
+    const refreshHash = createHash('sha256').update(rawRefreshToken).digest('hex');
+    const familyId = randomUUID();
+    const expiresAt = new Date(
+      Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000,
+    );
+
+    const session = await this.prisma.runInTransaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: { lastLoginAt: new Date(), failedLoginAttempts: 0, lockedUntil: null },
+      });
+
+      const createdSession = await tx.userSession.create({
+        data: {
+          userId: user.id,
+          familyId,
+          refreshTokenHash: refreshHash,
+          clientType,
+          userAgent,
+          ipAddress: ip,
+          expiresAt,
+        },
+      });
+
+      await this.audit.log(
+        {
+          actorUserId: user.id,
+          actorRole: user.role,
+          action: 'AUTH_OTP_LOGIN_SUCCESS',
           entityType: 'UserSession',
           entityId: createdSession.id,
           metadata: { clientType },
@@ -604,6 +738,16 @@ export class AuthService {
                 deletedAt: true,
               },
             },
+            vendorProfile: {
+              select: {
+                id: true,
+                companyName: true,
+                contactPhone: true,
+                ratePerLitreMinor: true,
+                isActive: true,
+                deletedAt: true,
+              },
+            },
           },
         },
       },
@@ -639,7 +783,11 @@ export class AuthService {
           session.user.deliveryBoyProfile.deletedAt !== null)) ||
       (session.user.role === UserRole.CONSUMER &&
         (!session.user.customerProfile ||
-          session.user.customerProfile.deletedAt !== null))
+          session.user.customerProfile.deletedAt !== null)) ||
+      (session.user.role === UserRole.VENDOR &&
+        (!session.user.vendorProfile ||
+          !session.user.vendorProfile.isActive ||
+          session.user.vendorProfile.deletedAt !== null))
     ) {
       if (usedCookie) {
         this.clearAuthCookies(res);
@@ -800,6 +948,16 @@ export class AuthService {
             zoneId: true,
             assignedDeliveryBoyId: true,
             balanceMinor: true,
+            deletedAt: true,
+          },
+        },
+        vendorProfile: {
+          select: {
+            id: true,
+            companyName: true,
+            contactPhone: true,
+            ratePerLitreMinor: true,
+            isActive: true,
             deletedAt: true,
           },
         },

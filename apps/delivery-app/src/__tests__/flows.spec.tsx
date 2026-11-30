@@ -5,6 +5,7 @@ import {
   CustomerSubmissionSource,
   UserRole,
 } from '@milkmania/shared';
+import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { AuthProvider } from '../lib/auth-context';
 import { clearSessionTokens, setSessionTokens } from '../lib/api-client';
@@ -341,6 +342,131 @@ describe('delivery-app F15 user flows', () => {
         status: 200,
         json: async () => ({ ok: true }),
       } as unknown as Response);
+    });
+  });
+
+  it('supports 1-tap Mark Delivered, straight-line sequence reorder, and live camera-only leakage proof', async () => {
+    const sampleStops = [
+      {
+        customerId: 'cust_1',
+        userId: 'usr_1',
+        fullName: 'Anita Sharma',
+        phone: '+919000000004',
+        addressLine: 'Flat 204, Green Valley',
+        landmark: null,
+        latitude: 18.525,
+        longitude: 73.855,
+        zone: { id: 'zone_1', name: 'Green Valley', color: '#0E7A3E' },
+        societyGroup: null,
+        routeSequenceOrder: 1,
+        deliveryStatus: 'SCHEDULED' as const,
+        source: 'DEFAULT_PLAN' as const,
+        items: [
+          {
+            milkPouchId: 'p1',
+            pouchName: '1 Litre Pouch',
+            volumeMl: 1000,
+            priceMinor: 7500,
+            quantity: 1,
+            totalVolumeMl: 1000,
+            lineAmountMinor: 7500,
+          },
+        ],
+        totalPouches: 1,
+        totalLitresMl: 1000,
+      },
+      {
+        customerId: 'cust_2',
+        userId: 'usr_2',
+        fullName: 'Vikram Joshi',
+        phone: '+919000000005',
+        addressLine: 'Flat 205, Green Valley',
+        landmark: null,
+        latitude: 18.526,
+        longitude: 73.856,
+        zone: { id: 'zone_1', name: 'Green Valley', color: '#0E7A3E' },
+        societyGroup: null,
+        routeSequenceOrder: 2,
+        deliveryStatus: 'SCHEDULED' as const,
+        source: 'DEFAULT_PLAN' as const,
+        items: [
+          {
+            milkPouchId: 'p1',
+            pouchName: '1 Litre Pouch',
+            volumeMl: 1000,
+            priceMinor: 7500,
+            quantity: 2,
+            totalVolumeMl: 2000,
+            lineAmountMinor: 15000,
+          },
+        ],
+        totalPouches: 2,
+        totalLitresMl: 2000,
+      },
+    ];
+
+    jest.spyOn(deliveryApi, 'getTodayRoute').mockResolvedValue({
+      date: '2026-11-30',
+      deliveryBoyId: 'db_boy_01',
+      deliveries: sampleStops,
+      customers: sampleStops,
+      totalsByPouch: [],
+      totalPouches: 3,
+      totalLitresMl: 3000,
+      activeCustomerCount: 2,
+      skippedOnLeaveCount: 0,
+      societyGroups: [{ id: 'grp_1', name: 'Green Valley Tower A', sortOrder: 1 }],
+    });
+
+    const markSpy = jest
+      .spyOn(deliveryApi, 'markDelivered')
+      .mockResolvedValue({ ok: true, deliveryStatus: 'DELIVERED' });
+    const seqSpy = jest
+      .spyOn(deliveryApi, 'updateSequence')
+      .mockResolvedValue({ ok: true });
+    const leakSpy = jest
+      .spyOn(deliveryApi, 'submitLeakageClaim')
+      .mockResolvedValue({ id: 'lk_1', status: 'PENDING_REVIEW' });
+
+    const { getByTestId, findByText } = await render(<TodayRouteScreen />);
+    expect(await findByText('Anita Sharma')).toBeTruthy();
+
+    // 1-tap Mark Delivered
+    await fireEvent.press(getByTestId('mark-delivered-cust_1'));
+    await waitFor(() => {
+      expect(markSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ customerId: 'cust_1' }),
+      );
+    });
+
+    // Reorder route sequence
+    await fireEvent.press(getByTestId('route-toggle-reorder'));
+    await fireEvent.press(getByTestId('move-up-cust_2'));
+    await fireEvent.press(getByTestId('save-sequence-button'));
+    await waitFor(() => {
+      expect(seqSpy).toHaveBeenCalledWith({
+        customerOrders: [
+          { customerId: 'cust_2', societyGroupId: null, routeSequenceOrder: 1 },
+          { customerId: 'cust_1', societyGroupId: null, routeSequenceOrder: 2 },
+        ],
+      });
+    });
+
+    // Camera-only leakage proof
+    await fireEvent.press(getByTestId('route-report-leakage'));
+    await fireEvent.changeText(getByTestId('leakage-count-input'), '2');
+    await fireEvent.press(getByTestId('leakage-open-camera'));
+    await waitFor(() => {
+      expect(ImagePicker.launchCameraAsync).toHaveBeenCalled();
+    });
+    await fireEvent.press(getByTestId('leakage-submit-button'));
+    await waitFor(() => {
+      expect(leakSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          wastedPouches: 2,
+          photoUri: expect.stringMatching(/^file:\/\/\/mock\//),
+        }),
+      );
     });
   });
 });

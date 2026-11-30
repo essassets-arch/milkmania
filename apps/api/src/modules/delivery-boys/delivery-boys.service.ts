@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, UserRole } from '@prisma/client';
+import { Prisma, SalaryMode, UserRole } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { randomBytes } from 'node:crypto';
 import { getPlainErrorMessage } from '@milkmania/shared';
@@ -32,6 +32,9 @@ export class DeliveryBoysService {
     vehicleType: string | null;
     vehicleNumber: string | null;
     licenseNumber: string | null;
+    salaryMode?: SalaryMode;
+    ratePerLitreMinor?: number;
+    commissionBps?: number;
     notes: string | null;
     isActive: boolean;
     createdAt: Date;
@@ -61,6 +64,9 @@ export class DeliveryBoysService {
       vehicleType: profile.vehicleType,
       vehicleNumber: profile.vehicleNumber,
       licenseNumber: profile.licenseNumber,
+      salaryMode: profile.salaryMode ?? SalaryMode.PER_LITRE,
+      ratePerLitreMinor: profile.ratePerLitreMinor ?? 1200,
+      commissionBps: profile.commissionBps ?? 0,
       notes: profile.notes,
       isActive: profile.isActive && profile.user.isActive,
       lastLoginAt: profile.user.lastLoginAt,
@@ -282,6 +288,9 @@ export class DeliveryBoysService {
           vehicleType: dto.vehicleType?.trim() || null,
           vehicleNumber: dto.vehicleNumber?.trim() || null,
           licenseNumber: dto.licenseNumber?.trim() || null,
+          salaryMode: dto.salaryMode ?? SalaryMode.PER_LITRE,
+          ratePerLitreMinor: dto.ratePerLitreMinor ?? 1200,
+          commissionBps: dto.commissionBps ?? 0,
           notes: dto.notes?.trim() || null,
           isActive,
         },
@@ -471,6 +480,15 @@ export class DeliveryBoysService {
             : {}),
           ...(dto.licenseNumber !== undefined
             ? { licenseNumber: dto.licenseNumber?.trim() || null }
+            : {}),
+          ...(dto.salaryMode !== undefined
+            ? { salaryMode: dto.salaryMode }
+            : {}),
+          ...(dto.ratePerLitreMinor !== undefined
+            ? { ratePerLitreMinor: dto.ratePerLitreMinor }
+            : {}),
+          ...(dto.commissionBps !== undefined
+            ? { commissionBps: dto.commissionBps }
             : {}),
           ...(dto.notes !== undefined
             ? { notes: dto.notes?.trim() || null }

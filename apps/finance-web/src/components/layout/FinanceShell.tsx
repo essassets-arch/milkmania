@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Activity,
+  Banknote,
   BookOpen,
   Calculator,
   ChevronLeft,
@@ -16,6 +17,7 @@ import {
   Menu,
   Search,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import { p2pApi } from '@/lib/finance-api';
@@ -45,6 +47,8 @@ const TOP_GROUPS: NavGroup[] = [
   {
     title: 'Management',
     items: [
+      { href: '/salaries', label: 'Partner Salaries', icon: Wallet },
+      { href: '/cod-cash', label: 'COD Cash Handovers', icon: Banknote },
       { href: '/billing', label: 'Billing Calculator', icon: Calculator },
       { href: '/supply', label: 'Supply Costs', icon: Droplets },
     ],

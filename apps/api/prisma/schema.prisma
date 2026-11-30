@@ -13,6 +13,30 @@ enum UserRole {
   FINANCE
   DELIVERY_BOY
   CONSUMER
+  VENDOR
+  STAFF
+}
+
+enum SalaryMode {
+  PER_LITRE
+  PERCENTAGE
+}
+
+enum LeakageClaimStatus {
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum CodSourceType {
+  MILK_BILL
+  PRODUCT_ORDER
+}
+
+enum SalaryStatementStatus {
+  DRAFT
+  APPROVED
+  PAID
 }
 
 enum CustomerApprovalStatus {
@@ -62,6 +86,52 @@ enum AddonOrderStatus {
   CANCELLED
 }
 
+enum ProductCategory {
+  MILK
+  DAIRY
+  VEGETABLES
+  FRUITS
+  SEASONAL
+}
+
+enum PaymentMethod {
+  CASHFREE_ONLINE
+  COD
+  PARTIAL_COD
+}
+
+enum PaymentGatewayStatus {
+  PENDING
+  PAID
+  PARTIALLY_PAID
+  FAILED
+  REFUNDED
+}
+
+enum CouponType {
+  PERCENTAGE
+  FLAT_MINOR
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum ReviewMediaType {
+  NONE
+  PHOTO
+  VIDEO
+}
+
 model User {
   id                  String    @id @default(cuid())
   role                UserRole
@@ -69,6 +139,7 @@ model User {
   email               String?
   phone               String
   passwordHash        String    @map("password_hash")
+  staffRoleId         String?   @map("staff_role_id")
   isActive            Boolean   @default(true) @map("is_active")
   failedLoginAttempts Int       @default(0) @map("failed_login_attempts")
   lockedUntil         DateTime? @map("locked_until") @db.Timestamptz(6)
@@ -77,16 +148,25 @@ model User {
   updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt           DateTime? @map("deleted_at") @db.Timestamptz(6)
 
-  sessions             UserSession[]
-  deliveryBoyProfile   DeliveryBoyProfile?
-  customerProfile      CustomerProfile?       @relation("CustomerUser")
-  submittedCustomers   CustomerProfile[]      @relation("CustomerSubmittedBy")
-  approvedCustomers    CustomerProfile[]      @relation("CustomerApprovedBy")
-  recordedSupplies     IncomingMilkSupply[]
-  reviewedPayments     P2pPaymentSubmission[] @relation("PaymentReviewedBy")
-  overriddenPayments   P2pPaymentSubmission[] @relation("PaymentOverriddenBy")
-  createdLedgerEntries LedgerEntry[]
-  auditLogs            AuditLog[]
+  sessions                 UserSession[]
+  deliveryBoyProfile       DeliveryBoyProfile?
+  vendorProfile            VendorProfile?
+  customerProfile          CustomerProfile?               @relation("CustomerUser")
+  submittedCustomers       CustomerProfile[]              @relation("CustomerSubmittedBy")
+  approvedCustomers        CustomerProfile[]              @relation("CustomerApprovedBy")
+  recordedSupplies         IncomingMilkSupply[]
+  reviewedPayments         P2pPaymentSubmission[]         @relation("PaymentReviewedBy")
+  overriddenPayments       P2pPaymentSubmission[]         @relation("PaymentOverriddenBy")
+  createdLedgerEntries     LedgerEntry[]
+  auditLogs                AuditLog[]
+  reviewedLeakageClaims    LeakageClaim[]                 @relation("LeakageReviewedBy")
+  assignedSubstitutions    DeliveryBoyLeaveSubstitution[] @relation("SubstitutionAssignedBy")
+  confirmedCodHandovers    CodCashHandover[]              @relation("CodHandoverConfirmedBy")
+  approvedSalaryStatements DeliverySalaryStatement[]      @relation("SalaryApprovedBy")
+  staffRole                StaffRole?                     @relation(fields: [staffRoleId], references: [id], onDelete: SetNull)
+  assignedTickets          SupportTicket[]                @relation("TicketAssignedTo")
+  ticketMessages           SupportTicketMessage[]
+  updatedPolicies          PolicyDocument[]               @relation("PolicyUpdatedBy")
 
   @@index([role, isActive, deletedAt])
   @@index([phone, deletedAt])
@@ -118,22 +198,34 @@ model UserSession {
 }
 
 model DeliveryBoyProfile {
-  id            String    @id @default(cuid())
-  userId        String    @unique @map("user_id")
-  employeeCode  String?   @map("employee_code")
-  vehicleType   String?   @map("vehicle_type")
-  vehicleNumber String?   @map("vehicle_number")
-  licenseNumber String?   @map("license_number")
-  notes         String?
-  isActive      Boolean   @default(true) @map("is_active")
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz(6)
+  id                String     @id @default(cuid())
+  userId            String     @unique @map("user_id")
+  employeeCode      String?    @map("employee_code")
+  vehicleType       String?    @map("vehicle_type")
+  vehicleNumber     String?    @map("vehicle_number")
+  licenseNumber     String?    @map("license_number")
+  salaryMode        SalaryMode @default(PER_LITRE) @map("salary_mode")
+  ratePerLitreMinor Int        @default(1200) @map("rate_per_litre_minor")
+  commissionBps     Int        @default(0) @map("commission_bps")
+  notes             String?
+  isActive          Boolean    @default(true) @map("is_active")
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt         DateTime?  @map("deleted_at") @db.Timestamptz(6)
 
-  user              User                  @relation(fields: [userId], references: [id], onDelete: Restrict)
-  assignedZones     DeliveryZone[]
-  assignedCustomers CustomerProfile[]
-  deliveryRecords   DailyDeliveryRecord[]
+  user                User                           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  assignedZones       DeliveryZone[]
+  assignedCustomers   CustomerProfile[]
+  deliveryRecords     DailyDeliveryRecord[]          @relation("ScheduledDeliveryBoy")
+  actualDeliveries    DailyDeliveryRecord[]          @relation("ActualDeliveredByBoy")
+  societyGroups       CustomerSocietyGroup[]
+  vendorAllocations   VendorBoyAllocation[]
+  leakageClaims       LeakageClaim[]
+  absentSubstitutions DeliveryBoyLeaveSubstitution[] @relation("AbsentDeliveryBoy")
+  coverSubstitutions  DeliveryBoyLeaveSubstitution[] @relation("SubstituteDeliveryBoy")
+  salaryStatements    DeliverySalaryStatement[]
+  codCollections      CodCashCollection[]
+  codHandovers        CodCashHandover[]
 
   @@index([isActive, deletedAt])
   @@map("delivery_boy_profiles")
@@ -155,8 +247,10 @@ model DeliveryZone {
   updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt             DateTime? @map("deleted_at") @db.Timestamptz(6)
 
-  assignedDeliveryBoy DeliveryBoyProfile? @relation(fields: [assignedDeliveryBoyId], references: [id], onDelete: SetNull)
+  assignedDeliveryBoy DeliveryBoyProfile?            @relation(fields: [assignedDeliveryBoyId], references: [id], onDelete: SetNull)
   customers           CustomerProfile[]
+  societyGroups       CustomerSocietyGroup[]
+  leaveSubstitutions  DeliveryBoyLeaveSubstitution[]
 
   @@index([isActive, deletedAt])
   @@index([assignedDeliveryBoyId])
@@ -179,17 +273,20 @@ model CustomerProfile {
   rejectionReason       String?                  @map("rejection_reason")
   zoneId                String?                  @map("zone_id")
   assignedDeliveryBoyId String?                  @map("assigned_delivery_boy_id")
+  societyGroupId        String?                  @map("society_group_id")
+  routeSequenceOrder    Int                      @default(0) @map("route_sequence_order")
   balanceMinor          Int                      @default(0) @map("balance_minor")
   notes                 String?
   createdAt             DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt             DateTime?                @map("deleted_at") @db.Timestamptz(6)
 
-  user                User                @relation("CustomerUser", fields: [userId], references: [id], onDelete: Restrict)
-  submittedByUser     User?               @relation("CustomerSubmittedBy", fields: [submittedByUserId], references: [id], onDelete: SetNull)
-  approvedByUser      User?               @relation("CustomerApprovedBy", fields: [approvedByUserId], references: [id], onDelete: SetNull)
-  zone                DeliveryZone?       @relation(fields: [zoneId], references: [id], onDelete: SetNull)
-  assignedDeliveryBoy DeliveryBoyProfile? @relation(fields: [assignedDeliveryBoyId], references: [id], onDelete: SetNull)
+  user                User                  @relation("CustomerUser", fields: [userId], references: [id], onDelete: Restrict)
+  submittedByUser     User?                 @relation("CustomerSubmittedBy", fields: [submittedByUserId], references: [id], onDelete: SetNull)
+  approvedByUser      User?                 @relation("CustomerApprovedBy", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  zone                DeliveryZone?         @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+  assignedDeliveryBoy DeliveryBoyProfile?   @relation(fields: [assignedDeliveryBoyId], references: [id], onDelete: SetNull)
+  societyGroup        CustomerSocietyGroup? @relation(fields: [societyGroupId], references: [id], onDelete: SetNull)
 
   milkPlans         CustomerMilkPlan[]
   calendarOverrides MilkCalendarOverride[]
@@ -197,10 +294,15 @@ model CustomerProfile {
   deliveryRecords   DailyDeliveryRecord[]
   p2pPayments       P2pPaymentSubmission[]
   ledgerEntries     LedgerEntry[]
-  addonOrders       AddonOrder[]
+  addonOrders         AddonOrder[]
+  codCollections      CodCashCollection[]
+  paymentTransactions PaymentTransaction[]
+  reviews             CustomerReview[]
+  supportTickets      SupportTicket[]
 
   @@index([approvalStatus, deletedAt, createdAt(sort: Desc)])
   @@index([assignedDeliveryBoyId, approvalStatus, deletedAt])
+  @@index([assignedDeliveryBoyId, societyGroupId, routeSequenceOrder])
   @@index([zoneId, deletedAt])
   @@index([submittedByUserId, createdAt(sort: Desc)])
   @@map("customer_profiles")
@@ -291,29 +393,32 @@ model CustomerLeaveRange {
 }
 
 model DailyDeliveryRecord {
-  id                String         @id @default(cuid())
-  deliveryDate      DateTime       @map("delivery_date") @db.Date
-  customerId        String         @map("customer_id")
-  deliveryBoyId     String         @map("delivery_boy_id")
-  milkPouchId       String         @map("milk_pouch_id")
-  pouchNameSnapshot String         @map("pouch_name_snapshot")
-  volumeMlSnapshot  Int            @map("volume_ml_snapshot")
-  quantity          Int
-  unitPriceMinor    Int            @map("unit_price_minor")
-  totalAmountMinor  Int            @map("total_amount_minor")
-  status            DeliveryStatus @default(SCHEDULED)
-  deliveredAt       DateTime?      @map("delivered_at") @db.Timestamptz(6)
-  isBilled          Boolean        @default(false) @map("is_billed")
-  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                     String         @id @default(cuid())
+  deliveryDate           DateTime       @map("delivery_date") @db.Date
+  customerId             String         @map("customer_id")
+  deliveryBoyId          String         @map("delivery_boy_id")
+  actualDeliveredByBoyId String?        @map("actual_delivered_by_boy_id")
+  milkPouchId            String         @map("milk_pouch_id")
+  pouchNameSnapshot      String         @map("pouch_name_snapshot")
+  volumeMlSnapshot       Int            @map("volume_ml_snapshot")
+  quantity               Int
+  unitPriceMinor         Int            @map("unit_price_minor")
+  totalAmountMinor       Int            @map("total_amount_minor")
+  status                 DeliveryStatus @default(SCHEDULED)
+  deliveredAt            DateTime?      @map("delivered_at") @db.Timestamptz(6)
+  isBilled               Boolean        @default(false) @map("is_billed")
+  createdAt              DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  customer      CustomerProfile    @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  deliveryBoy   DeliveryBoyProfile @relation(fields: [deliveryBoyId], references: [id], onDelete: Restrict)
-  milkPouch     MilkPouch          @relation(fields: [milkPouchId], references: [id], onDelete: Restrict)
-  ledgerEntries LedgerEntry[]
+  customer             CustomerProfile     @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  deliveryBoy          DeliveryBoyProfile  @relation("ScheduledDeliveryBoy", fields: [deliveryBoyId], references: [id], onDelete: Restrict)
+  actualDeliveredByBoy DeliveryBoyProfile? @relation("ActualDeliveredByBoy", fields: [actualDeliveredByBoyId], references: [id], onDelete: SetNull)
+  milkPouch            MilkPouch           @relation(fields: [milkPouchId], references: [id], onDelete: Restrict)
+  ledgerEntries        LedgerEntry[]
 
   @@unique([deliveryDate, customerId, milkPouchId])
   @@index([deliveryBoyId, deliveryDate, status])
+  @@index([actualDeliveredByBoyId, deliveryDate, status])
   @@index([customerId, deliveryDate])
   @@map("daily_delivery_records")
 }
@@ -394,23 +499,29 @@ model LedgerEntry {
 }
 
 model AddonProduct {
-  id          String    @id @default(cuid())
-  name        String
-  unitLabel   String    @map("unit_label")
-  description String?
-  priceMinor  Int       @map("price_minor")
-  stockQty    Int       @default(0) @map("stock_qty")
-  imageUrl    String?   @map("image_url")
-  isActive    Boolean   @default(true) @map("is_active")
-  sortOrder   Int       @default(0) @map("sort_order")
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+  id                  String          @id @default(cuid())
+  name                String
+  category            ProductCategory @default(DAIRY)
+  unitLabel           String          @map("unit_label")
+  description         String?
+  priceMinor          Int             @map("price_minor")
+  stockQty            Int             @default(0) @map("stock_qty")
+  allowCod            Boolean         @default(true) @map("allow_cod")
+  allowPartialCod     Boolean         @default(false) @map("allow_partial_cod")
+  partialCodBps       Int             @default(2000) @map("partial_cod_bps")
+  minOrderQty         Int             @default(1) @map("min_order_qty")
+  minOrderAmountMinor Int             @default(0) @map("min_order_amount_minor")
+  imageUrl            String?         @map("image_url")
+  isActive            Boolean         @default(true) @map("is_active")
+  sortOrder           Int             @default(0) @map("sort_order")
+  createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt           DateTime?       @map("deleted_at") @db.Timestamptz(6)
 
   promoBanners PromoBanner[]
   orderItems   AddonOrderItem[]
 
-  @@index([isActive, sortOrder, deletedAt])
+  @@index([isActive, category, sortOrder, deletedAt])
   @@map("addon_products")
 }
 
@@ -433,20 +544,30 @@ model PromoBanner {
 }
 
 model AddonOrder {
-  id               String           @id @default(cuid())
-  orderNumber      String           @unique @map("order_number")
-  customerId       String           @map("customer_id")
-  totalAmountMinor Int              @map("total_amount_minor")
-  deliveryAddress  String           @map("delivery_address")
-  deliveryNote     String?          @map("delivery_note")
-  status           AddonOrderStatus @default(PLACED)
-  idempotencyKey   String?          @unique @map("idempotency_key")
-  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                      String               @id @default(cuid())
+  orderNumber             String               @unique @map("order_number")
+  customerId              String               @map("customer_id")
+  subtotalMinor           Int                  @default(0) @map("subtotal_minor")
+  discountMinor           Int                  @default(0) @map("discount_minor")
+  couponCode              String?              @map("coupon_code")
+  totalAmountMinor        Int                  @map("total_amount_minor")
+  paymentMethod           PaymentMethod        @default(COD) @map("payment_method")
+  paymentGatewayStatus    PaymentGatewayStatus @default(PENDING) @map("payment_gateway_status")
+  onlinePayableMinor      Int                  @default(0) @map("online_payable_minor")
+  codPayableMinor         Int                  @default(0) @map("cod_payable_minor")
+  gatewayOrderId          String?              @unique @map("gateway_order_id")
+  gatewayPaymentSessionId String?              @map("gateway_payment_session_id")
+  deliveryAddress         String               @map("delivery_address")
+  deliveryNote            String?              @map("delivery_note")
+  status                  AddonOrderStatus     @default(PLACED)
+  idempotencyKey          String?              @unique @map("idempotency_key")
+  createdAt               DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  customer      CustomerProfile  @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  items         AddonOrderItem[]
-  ledgerEntries LedgerEntry[]
+  customer            CustomerProfile      @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  items               AddonOrderItem[]
+  ledgerEntries       LedgerEntry[]
+  paymentTransactions PaymentTransaction[]
 
   @@index([customerId, createdAt(sort: Desc)])
   @@index([status, createdAt(sort: Desc)])
@@ -493,4 +614,353 @@ model AuditLog {
   @@index([action, createdAt(sort: Desc)])
   @@index([createdAt(sort: Desc)])
   @@map("audit_logs")
+}
+
+model OperationalRule {
+  id              String   @id @default("default")
+  cutoffHourIst   Int      @default(19) @map("cutoff_hour_ist")
+  cutoffMinuteIst Int      @default(0) @map("cutoff_minute_ist")
+  cutoffEnabled   Boolean  @default(true) @map("cutoff_enabled")
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("operational_rules")
+}
+
+model VendorProfile {
+  id                String    @id @default(cuid())
+  userId            String    @unique @map("user_id")
+  companyName       String    @map("company_name")
+  contactPhone      String    @map("contact_phone")
+  ratePerLitreMinor Int       @default(5500) @map("rate_per_litre_minor")
+  notes             String?
+  isActive          Boolean   @default(true) @map("is_active")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt         DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  user    User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  batches VendorDailyBatch[]
+
+  @@index([isActive, deletedAt])
+  @@map("vendor_profiles")
+}
+
+model VendorDailyBatch {
+  id                    String   @id @default(cuid())
+  vendorId              String   @map("vendor_id")
+  supplyDate            DateTime @map("supply_date") @db.Date
+  totalImportedPouches  Int      @map("total_imported_pouches")
+  totalImportedVolumeMl Int      @map("total_imported_volume_ml")
+  notes                 String?
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  vendor      VendorProfile         @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  allocations VendorBoyAllocation[]
+
+  @@unique([vendorId, supplyDate])
+  @@index([supplyDate(sort: Desc)])
+  @@map("vendor_daily_batches")
+}
+
+model VendorBoyAllocation {
+  id               String   @id @default(cuid())
+  batchId          String   @map("batch_id")
+  deliveryBoyId    String   @map("delivery_boy_id")
+  supplyDate       DateTime @map("supply_date") @db.Date
+  allocatedPouches Int      @map("allocated_pouches")
+  returnedPouches  Int      @default(0) @map("returned_pouches")
+  notes            String?
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  batch         VendorDailyBatch   @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  deliveryBoy   DeliveryBoyProfile @relation(fields: [deliveryBoyId], references: [id], onDelete: Restrict)
+  leakageClaims LeakageClaim[]
+
+  @@unique([batchId, deliveryBoyId])
+  @@index([deliveryBoyId, supplyDate])
+  @@index([supplyDate])
+  @@map("vendor_boy_allocations")
+}
+
+model LeakageClaim {
+  id               String             @id @default(cuid())
+  allocationId     String             @map("allocation_id")
+  deliveryBoyId    String             @map("delivery_boy_id")
+  supplyDate       DateTime           @map("supply_date") @db.Date
+  wastedPouches    Int                @map("wasted_pouches")
+  photoStorageKey  String             @map("photo_storage_key")
+  photoMimeType    String             @map("photo_mime_type")
+  photoSizeBytes   Int                @map("photo_size_bytes")
+  capturedAt       DateTime           @map("captured_at") @db.Timestamptz(6)
+  captureLatitude  Float?             @map("capture_latitude")
+  captureLongitude Float?             @map("capture_longitude")
+  notes            String?
+  status           LeakageClaimStatus @default(PENDING_REVIEW)
+  reviewedByUserId String?            @map("reviewed_by_user_id")
+  reviewedAt       DateTime?          @map("reviewed_at") @db.Timestamptz(6)
+  reviewNote       String?            @map("review_note")
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  allocation     VendorBoyAllocation @relation(fields: [allocationId], references: [id], onDelete: Cascade)
+  deliveryBoy    DeliveryBoyProfile  @relation(fields: [deliveryBoyId], references: [id], onDelete: Restrict)
+  reviewedByUser User?               @relation("LeakageReviewedBy", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([allocationId, status])
+  @@index([deliveryBoyId, supplyDate])
+  @@index([status, createdAt(sort: Desc)])
+  @@map("leakage_claims")
+}
+
+model CustomerSocietyGroup {
+  id            String   @id @default(cuid())
+  deliveryBoyId String   @map("delivery_boy_id")
+  zoneId        String?  @map("zone_id")
+  name          String
+  sortOrder     Int      @default(0) @map("sort_order")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  deliveryBoy DeliveryBoyProfile @relation(fields: [deliveryBoyId], references: [id], onDelete: Cascade)
+  zone        DeliveryZone?      @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+  customers   CustomerProfile[]
+
+  @@index([deliveryBoyId, sortOrder])
+  @@map("customer_society_groups")
+}
+
+model DeliveryBoyLeaveSubstitution {
+  id                      String   @id @default(cuid())
+  absentDeliveryBoyId     String   @map("absent_delivery_boy_id")
+  substituteDeliveryBoyId String   @map("substitute_delivery_boy_id")
+  zoneId                  String?  @map("zone_id")
+  startDate               DateTime @map("start_date") @db.Date
+  endDate                 DateTime @map("end_date") @db.Date
+  reason                  String?
+  assignedByUserId        String?  @map("assigned_by_user_id")
+  isActive                Boolean  @default(true) @map("is_active")
+  createdAt               DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  absentDeliveryBoy     DeliveryBoyProfile @relation("AbsentDeliveryBoy", fields: [absentDeliveryBoyId], references: [id], onDelete: Restrict)
+  substituteDeliveryBoy DeliveryBoyProfile @relation("SubstituteDeliveryBoy", fields: [substituteDeliveryBoyId], references: [id], onDelete: Restrict)
+  zone                  DeliveryZone?      @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+  assignedByUser        User?              @relation("SubstitutionAssignedBy", fields: [assignedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([absentDeliveryBoyId, isActive, startDate, endDate])
+  @@index([substituteDeliveryBoyId, isActive, startDate, endDate])
+  @@map("delivery_boy_leave_substitutions")
+}
+
+model DeliverySalaryStatement {
+  id                  String                @id @default(cuid())
+  deliveryBoyId       String                @map("delivery_boy_id")
+  periodMonth         String                @map("period_month")
+  salaryMode          SalaryMode            @map("salary_mode")
+  ratePerLitreMinor   Int                   @map("rate_per_litre_minor")
+  commissionBps       Int                   @map("commission_bps")
+  ownVolumeMl         Int                   @map("own_volume_ml")
+  substituteVolumeMl  Int                   @map("substitute_volume_ml")
+  totalVolumeMl       Int                   @map("total_volume_ml")
+  deliveredValueMinor Int                   @map("delivered_value_minor")
+  grossSalaryMinor    Int                   @map("gross_salary_minor")
+  status              SalaryStatementStatus @default(DRAFT)
+  approvedByUserId    String?               @map("approved_by_user_id")
+  paidAt              DateTime?             @map("paid_at") @db.Timestamptz(6)
+  idempotencyKey      String?               @unique @map("idempotency_key")
+  notes               String?
+  createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  deliveryBoy    DeliveryBoyProfile @relation(fields: [deliveryBoyId], references: [id], onDelete: Restrict)
+  approvedByUser User?              @relation("SalaryApprovedBy", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([deliveryBoyId, periodMonth])
+  @@index([periodMonth, status])
+  @@map("delivery_salary_statements")
+}
+
+model CodCashCollection {
+  id             String        @id @default(cuid())
+  deliveryBoyId  String        @map("delivery_boy_id")
+  customerId     String        @map("customer_id")
+  sourceType     CodSourceType @map("source_type")
+  sourceId       String?       @map("source_id")
+  collectionDate DateTime      @map("collection_date") @db.Date
+  amountMinor    Int           @map("amount_minor")
+  notes          String?
+  collectedAt    DateTime      @default(now()) @map("collected_at") @db.Timestamptz(6)
+  handoverId     String?       @map("handover_id")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  deliveryBoy DeliveryBoyProfile @relation(fields: [deliveryBoyId], references: [id], onDelete: Restrict)
+  customer    CustomerProfile    @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  handover    CodCashHandover?   @relation(fields: [handoverId], references: [id], onDelete: SetNull)
+
+  @@index([deliveryBoyId, handoverId])
+  @@index([customerId, collectionDate])
+  @@map("cod_cash_collections")
+}
+
+model CodCashHandover {
+  id                String   @id @default(cuid())
+  deliveryBoyId     String   @map("delivery_boy_id")
+  amountMinor       Int      @map("amount_minor")
+  confirmedByUserId String   @map("confirmed_by_user_id")
+  confirmedAt       DateTime @default(now()) @map("confirmed_at") @db.Timestamptz(6)
+  notes             String?
+  idempotencyKey    String?  @unique @map("idempotency_key")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  deliveryBoy     DeliveryBoyProfile  @relation(fields: [deliveryBoyId], references: [id], onDelete: Restrict)
+  confirmedByUser User                @relation("CodHandoverConfirmedBy", fields: [confirmedByUserId], references: [id], onDelete: Restrict)
+  collections     CodCashCollection[]
+
+  @@index([deliveryBoyId, confirmedAt(sort: Desc)])
+  @@map("cod_cash_handovers")
+}
+
+model Coupon {
+  id               String     @id @default(cuid())
+  code             String     @unique
+  description      String?
+  type             CouponType
+  value            Int
+  minOrderMinor    Int        @default(0) @map("min_order_minor")
+  maxDiscountMinor Int?       @map("max_discount_minor")
+  usageLimit       Int?       @map("usage_limit")
+  usedCount        Int        @default(0) @map("used_count")
+  startsAt         DateTime?  @map("starts_at") @db.Timestamptz(6)
+  endsAt           DateTime?  @map("ends_at") @db.Timestamptz(6)
+  isActive         Boolean    @default(true) @map("is_active")
+  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([isActive, code])
+  @@map("coupons")
+}
+
+model OtpVerification {
+  id         String    @id @default(cuid())
+  phone      String
+  codeHash   String    @map("code_hash")
+  channel    String    @default("WHATSAPP")
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz(6)
+  attempts   Int       @default(0)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([phone, createdAt(sort: Desc)])
+  @@map("otp_verifications")
+}
+
+model PaymentTransaction {
+  id               String               @id @default(cuid())
+  orderId          String               @map("order_id")
+  customerId       String               @map("customer_id")
+  gateway          String               @default("CASHFREE")
+  gatewayOrderId   String               @unique @map("gateway_order_id")
+  gatewayPaymentId String?              @map("gateway_payment_id")
+  amountMinor      Int                  @map("amount_minor")
+  status           PaymentGatewayStatus @default(PENDING)
+  rawWebhookJson   Json?                @map("raw_webhook_json") @db.JsonB
+  createdAt        DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  order    AddonOrder      @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  customer CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([customerId, createdAt(sort: Desc)])
+  @@map("payment_transactions")
+}
+
+model StaffRole {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  permissions String[] @default([])
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  users User[]
+
+  @@map("staff_roles")
+}
+
+model CustomerReview {
+  id             String          @id @default(cuid())
+  customerId     String          @map("customer_id")
+  addonOrderId   String?         @map("addon_order_id")
+  addonProductId String?         @map("addon_product_id")
+  rating         Int
+  comment        String?
+  mediaFileKey   String?         @map("media_file_key")
+  mediaMimeType  String?         @map("media_mime_type")
+  mediaType      ReviewMediaType @default(NONE) @map("media_type")
+  isApproved     Boolean         @default(true) @map("is_approved")
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  customer CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  @@index([isApproved, createdAt(sort: Desc)])
+  @@index([customerId, createdAt(sort: Desc)])
+  @@map("customer_reviews")
+}
+
+model SupportTicket {
+  id               String         @id @default(cuid())
+  ticketNumber     String         @unique @map("ticket_number")
+  customerId       String         @map("customer_id")
+  subject          String
+  category         String         @default("GENERAL")
+  description      String
+  priority         TicketPriority @default(MEDIUM)
+  status           TicketStatus   @default(OPEN)
+  assignedToUserId String?        @map("assigned_to_user_id")
+  resolutionNote   String?        @map("resolution_note")
+  resolvedAt       DateTime?      @map("resolved_at") @db.Timestamptz(6)
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  customer       CustomerProfile        @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  assignedToUser User?                  @relation("TicketAssignedTo", fields: [assignedToUserId], references: [id], onDelete: SetNull)
+  messages       SupportTicketMessage[]
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([customerId, createdAt(sort: Desc)])
+  @@map("support_tickets")
+}
+
+model SupportTicketMessage {
+  id           String   @id @default(cuid())
+  ticketId     String   @map("ticket_id")
+  senderUserId String   @map("sender_user_id")
+  message      String
+  isInternal   Boolean  @default(false) @map("is_internal")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  ticket     SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  senderUser User          @relation(fields: [senderUserId], references: [id], onDelete: Restrict)
+
+  @@index([ticketId, createdAt(sort: Asc)])
+  @@map("support_ticket_messages")
+}
+
+model PolicyDocument {
+  id              String   @id @default(cuid())
+  key             String   @unique
+  title           String
+  contentMarkdown String   @map("content_markdown")
+  version         Int      @default(1)
+  updatedByUserId String?  @map("updated_by_user_id")
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  updatedByUser User? @relation("PolicyUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  @@map("policy_documents")
 }

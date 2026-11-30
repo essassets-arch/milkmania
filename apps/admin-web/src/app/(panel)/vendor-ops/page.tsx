@@ -1,0 +1,565 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  Camera,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Plus,
+  RefreshCw,
+  Scale,
+  XCircle,
+} from 'lucide-react';
+import { formatInrFromMinor as formatPaise, getTodayIst } from '@milkmania/shared';
+import { vendorOpsApi } from '@/lib/admin-api';
+import { ApiClientError } from '@/lib/api-client';
+import { formatIstDateTime } from '@/lib/format';
+import type { VendorProfileDto, VendorReconciliationDto } from '@/lib/types';
+import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import { useToast } from '@/components/ui/ToastProvider';
+import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
+
+export default function VendorOpsPage() {
+  const { showToast } = useToast();
+  const [date, setDate] = useState(() => getTodayIst());
+  const [vendors, setVendors] = useState<VendorProfileDto[]>([]);
+  const [recon, setRecon] = useState<VendorReconciliationDto | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [fullName, setFullName] = useState('');
+  const [companyName, setCompanyName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [rateRs, setRateRs] = useState('55');
+  const [savingVendor, setSavingVendor] = useState(false);
+
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [photoTitle, setPhotoTitle] = useState('');
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
+
+  const loadData = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      setErrorMsg(null);
+      try {
+        const [vRes, rRes] = await Promise.all([
+          vendorOpsApi.listVendors(signal),
+          vendorOpsApi.getReconciliation(date, signal),
+        ]);
+        setVendors(vRes.items);
+        setRecon(rRes);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setErrorMsg(
+          err instanceof ApiClientError
+            ? err.userMessage
+            : 'Could not load vendor reconciliation sheet.',
+        );
+      } finally {
+        setLoading(false);
+      }
+    },
+    [date],
+  );
+
+  useEffect(() => {
+    const c = new AbortController();
+    void loadData(c.signal);
+    return () => c.abort();
+  }, [loadData]);
+
+  useEffect(() => {
+    return () => {
+      if (photoUrl) URL.revokeObjectURL(photoUrl);
+    };
+  }, [photoUrl]);
+
+  const handleCreateVendor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingVendor) return;
+    if (password.length < 8) {
+      showToast('Please set a password with at least 8 characters.', 'error');
+      return;
+    }
+    setSavingVendor(true);
+    try {
+      await vendorOpsApi.createVendor({
+        fullName: fullName.trim(),
+        companyName: companyName.trim(),
+        phone: phone.trim(),
+        email: email.trim() || undefined,
+        password,
+        ratePerLitreMinor: Math.max(0, Math.round((Number(rateRs) || 0) * 100)),
+      });
+      showToast(`Added vendor "${companyName.trim()}".`);
+      setDrawerOpen(false);
+      setFullName('');
+      setCompanyName('');
+      setPhone('');
+      setEmail('');
+      setPassword('');
+      await loadData();
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError ? err.userMessage : 'Could not add vendor.',
+        'error',
+      );
+    } finally {
+      setSavingVendor(false);
+    }
+  };
+
+  const handleOpenPhoto = async (claimId: string, label: string) => {
+    try {
+      const blob = await vendorOpsApi.getLeakagePhotoBlob(claimId);
+      if (photoUrl) URL.revokeObjectURL(photoUrl);
+      setPhotoUrl(URL.createObjectURL(blob));
+      setPhotoTitle(label);
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError ? err.userMessage : 'Could not load camera proof photo.',
+        'error',
+      );
+    }
+  };
+
+  const handleReviewLeakage = async (claimId: string, decision: 'APPROVE' | 'REJECT') => {
+    if (reviewingId) return;
+    setReviewingId(claimId);
+    try {
+      await vendorOpsApi.reviewLeakage(
+        claimId,
+        decision,
+        decision === 'APPROVE'
+          ? 'Verified camera proof of damaged pouches'
+          : 'Proof unclear — rejected by Super Admin',
+      );
+      showToast(
+        decision === 'APPROVE'
+          ? 'Leakage approved — 0-0 sheet updated.'
+          : 'Leakage claim rejected.',
+      );
+      await loadData();
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError ? err.userMessage : 'Could not review leakage claim.',
+        'error',
+      );
+    } finally {
+      setReviewingId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-hills-text">
+            Vendor & 0-0 Reconciliation
+          </h1>
+          <p className="mt-0.5 text-sm text-hills-secondary">
+            Daily bulk milk batches, partner distribution, camera leakage checks, and 0-0 balance
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="date"
+            aria-label="Reconciliation date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            className="rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+          />
+          <button
+            type="button"
+            onClick={() => void loadData()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-white px-3 py-2 text-sm font-medium text-hills-text hover:bg-hills-subtle"
+          >
+            <RefreshCw className="h-4 w-4" />
+            Refresh
+          </button>
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-sm font-semibold text-white hover:bg-hills-green-hover"
+          >
+            <Plus className="h-4 w-4" />
+            Add Vendor
+          </button>
+        </div>
+      </div>
+
+      {errorMsg ? <ErrorBanner message={errorMsg} onRetry={() => void loadData()} /> : null}
+
+      {recon ? (
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+          <div className="rounded-2xl border border-hills-border bg-hills-surface p-4">
+            <p className="text-xs font-medium text-hills-muted">Imported Pouches</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-hills-text">
+              {recon.totals.totalImportedPouches}
+            </p>
+            <p className="text-xs text-hills-secondary">
+              {recon.totals.unallocatedPouches} unallocated
+            </p>
+          </div>
+          <div className="rounded-2xl border border-hills-border bg-hills-surface p-4">
+            <p className="text-xs font-medium text-hills-muted">Dispatched to Boys</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-hills-text">
+              {recon.totals.allocatedPouches}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-hills-border bg-hills-surface p-4">
+            <p className="text-xs font-medium text-hills-muted">Delivered</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-hills-green">
+              {recon.totals.deliveredPouches}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-hills-border bg-hills-surface p-4">
+            <p className="text-xs font-medium text-hills-muted">Approved Leakage + Return</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-hills-brown">
+              {recon.totals.approvedLeakagePouches + recon.totals.returnedPouches}
+            </p>
+            <p className="text-xs text-hills-secondary">
+              {recon.totals.approvedLeakagePouches} leaked · {recon.totals.returnedPouches} returned
+            </p>
+          </div>
+          <div
+            className={`rounded-2xl border p-4 ${
+              recon.totals.isBalanced
+                ? 'border-emerald-200 bg-hills-green-soft/60'
+                : 'border-amber-300 bg-amber-50'
+            }`}
+          >
+            <p className="text-xs font-medium text-hills-secondary">0-0 Variance</p>
+            <p className="mt-1 flex items-center gap-1.5 text-2xl font-bold tabular-nums text-hills-text">
+              <Scale className="h-5 w-5 text-hills-green" />
+              {recon.totals.variancePouches}
+            </p>
+            <p className="text-xs font-medium text-hills-secondary">
+              {recon.totals.isBalanced ? 'Exact 0-0 match' : 'Needs check'}
+            </p>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Pending Leakage Claims */}
+      {recon && recon.pendingClaims.length > 0 ? (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/50 p-5 space-y-4">
+          <div className="flex items-center gap-2">
+            <Camera className="h-5 w-5 text-amber-700" />
+            <h2 className="text-base font-semibold text-hills-text">
+              Pending Leakage Camera Proofs ({recon.pendingClaims.length})
+            </h2>
+          </div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {recon.pendingClaims.map((claim) => (
+              <div
+                key={claim.id}
+                className="flex flex-col justify-between gap-3 rounded-xl border border-hills-border bg-white p-4"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="font-semibold text-hills-text">{claim.deliveryBoyName}</p>
+                    <p className="text-xs text-hills-secondary">
+                      {claim.wastedPouches} wasted pouch(es) · Captured{' '}
+                      {formatIstDateTime(claim.capturedAt)}
+                    </p>
+                    {claim.notes ? (
+                      <p className="mt-1 text-xs text-hills-muted">{claim.notes}</p>
+                    ) : null}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleOpenPhoto(
+                        claim.id,
+                        `${claim.deliveryBoyName} — ${claim.wastedPouches} pouches`,
+                      )
+                    }
+                    className="rounded-lg border border-hills-border px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+                  >
+                    View Photo
+                  </button>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={reviewingId === claim.id}
+                    onClick={() => void handleReviewLeakage(claim.id, 'APPROVE')}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-hills-green px-3 py-2 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Approve Leakage
+                  </button>
+                  <button
+                    type="button"
+                    disabled={reviewingId === claim.id}
+                    onClick={() => void handleReviewLeakage(claim.id, 'REJECT')}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-hills-danger hover:bg-red-100 disabled:opacity-60"
+                  >
+                    <XCircle className="h-3.5 w-3.5" />
+                    Reject
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Per-Partner 0-0 Sheet */}
+      <div className="rounded-2xl border border-hills-border bg-hills-surface p-5 space-y-4">
+        <h2 className="text-base font-semibold text-hills-text">
+          Partner-Wise 0-0 Daily Sheet ({date})
+        </h2>
+        {loading ? (
+          <TableSkeleton rows={4} cols={6} />
+        ) : !recon || recon.boySheets.length === 0 ? (
+          <EmptyState
+            title="No vendor dispatches recorded for this date"
+            description="Once the vendor logs today's milk batch and assigns pouches to delivery partners, the 0-0 reconciliation sheet appears here."
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-hills-border text-xs uppercase tracking-wider text-hills-muted">
+                  <th className="py-2.5 pr-4">Delivery Partner</th>
+                  <th className="py-2.5 px-3 text-right">Dispatched</th>
+                  <th className="py-2.5 px-3 text-right">Delivered</th>
+                  <th className="py-2.5 px-3 text-right">Leakage</th>
+                  <th className="py-2.5 px-3 text-right">Returned</th>
+                  <th className="py-2.5 pl-3 text-right">0-0 Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-hills-border">
+                {recon.boySheets.map((row) => (
+                  <tr key={row.allocationId} className="hover:bg-hills-canvas/40">
+                    <td className="py-3 pr-4">
+                      <p className="font-semibold text-hills-text">{row.deliveryBoyName}</p>
+                      <p className="text-xs text-hills-muted">{row.vendorName}</p>
+                    </td>
+                    <td className="py-3 px-3 text-right tabular-nums font-medium">
+                      {row.allocatedPouches}
+                    </td>
+                    <td className="py-3 px-3 text-right tabular-nums text-hills-green font-medium">
+                      {row.deliveredPouches}
+                    </td>
+                    <td className="py-3 px-3 text-right tabular-nums">
+                      {row.approvedLeakagePouches}
+                      {row.pendingLeakagePouches > 0 ? (
+                        <span className="ml-1 text-xs text-amber-700">
+                          (+{row.pendingLeakagePouches} pending)
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className="py-3 px-3 text-right tabular-nums">{row.returnedPouches}</td>
+                    <td className="py-3 pl-3 text-right">
+                      <StatusBadge
+                        label={
+                          row.isBalanced
+                            ? '0-0 Balanced'
+                            : `${row.variancePouches > 0 ? '+' : ''}${row.variancePouches} gap`
+                        }
+                        tone={row.isBalanced ? 'green' : 'amber'}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Registered Milk Vendors */}
+      <div className="rounded-2xl border border-hills-border bg-hills-surface p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold text-hills-text">
+            Milk Vendors ({vendors.length})
+          </h2>
+          <span className="text-xs text-hills-muted">
+            Vendor portal URL: <code className="rounded bg-hills-subtle px-1.5 py-0.5">/vendor</code>
+          </span>
+        </div>
+        {vendors.length === 0 ? (
+          <EmptyState
+            title="No milk vendors added yet"
+            description="Add your milk supplier so they can enter daily milk batches and distribute pouches to your delivery partners."
+            actionLabel="Add Vendor"
+            onAction={() => setDrawerOpen(true)}
+          />
+        ) : (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {vendors.map((v) => (
+              <div
+                key={v.id}
+                className="flex items-center justify-between rounded-xl border border-hills-border bg-hills-canvas/40 p-4"
+              >
+                <div>
+                  <p className="font-semibold text-hills-text">{v.companyName}</p>
+                  <p className="text-xs text-hills-secondary">
+                    {v.fullName} · {v.phone} {v.email ? `· ${v.email}` : ''}
+                  </p>
+                  <p className="mt-1 text-xs text-hills-muted">
+                    Base rate: {formatPaise(v.ratePerLitreMinor)} / litre
+                  </p>
+                </div>
+                <StatusBadge
+                  label={v.isActive ? 'Active' : 'Inactive'}
+                  tone={v.isActive ? 'green' : 'neutral'}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Photo Preview Modal */}
+      {photoUrl ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-hills-text/60 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="max-w-lg w-full rounded-2xl bg-white p-4 shadow-2xl space-y-3">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-semibold text-hills-text">{photoTitle}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  URL.revokeObjectURL(photoUrl);
+                  setPhotoUrl(null);
+                }}
+                className="rounded-lg border border-hills-border px-2.5 py-1 text-xs font-medium"
+              >
+                Close
+              </button>
+            </div>
+            <img
+              src={photoUrl}
+              alt={photoTitle}
+              className="max-h-[70vh] w-full rounded-xl object-contain bg-hills-canvas"
+            />
+          </div>
+        </div>
+      ) : null}
+
+      {/* Add Vendor Drawer */}
+      <SlideOverDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        title="Add Milk Vendor"
+        subtitle="Vendors sign in on the Vendor Panel (/vendor) to import daily pouches and track 0-0 sheets"
+      >
+        <form onSubmit={handleCreateVendor} className="space-y-4">
+          <div>
+            <label htmlFor="v-company" className="block text-sm font-medium">
+              Dairy / Vendor Company Name *
+            </label>
+            <input
+              id="v-company"
+              type="text"
+              required
+              value={companyName}
+              onChange={(e) => setCompanyName(e.target.value)}
+              placeholder="Organic HILLS Dairy Farm"
+              className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label htmlFor="v-name" className="block text-sm font-medium">
+              Contact Person Name *
+            </label>
+            <input
+              id="v-name"
+              type="text"
+              required
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              placeholder="Ramesh Patel"
+              className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="v-phone" className="block text-sm font-medium">
+                Phone *
+              </label>
+              <input
+                id="v-phone"
+                type="tel"
+                required
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+919876543210"
+                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="v-email" className="block text-sm font-medium">
+                Email (optional)
+              </label>
+              <input
+                id="v-email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="v-rate" className="block text-sm font-medium">
+              Wholesale Rate per Litre (₹)
+            </label>
+            <input
+              id="v-rate"
+              type="number"
+              min="0"
+              step="0.5"
+              value={rateRs}
+              onChange={(e) => setRateRs(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label htmlFor="v-pass" className="block text-sm font-medium">
+              Portal Password * (min 8 chars)
+            </label>
+            <div className="relative mt-1">
+              <input
+                id="v-pass"
+                type={showPassword ? 'text' : 'password'}
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full rounded-xl border border-hills-border py-2 pl-3 pr-10 text-sm"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-hills-muted"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+          </div>
+          <button
+            type="submit"
+            disabled={savingVendor}
+            className="w-full rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
+          >
+            {savingVendor ? 'Saving...' : 'Create Vendor Account'}
+          </button>
+        </form>
+      </SlideOverDrawer>
+    </div>
+  );
+}

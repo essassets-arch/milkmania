@@ -15,16 +15,28 @@ import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { AddonsModule } from './modules/addons/addons.module';
 import { CalendarModule } from './modules/calendar/calendar.module';
+import { CodCashModule } from './modules/cod-cash/cod-cash.module';
+import { CouponsModule } from './modules/coupons/coupons.module';
 import { CustomersModule } from './modules/customers/customers.module';
 import { DeliveriesModule } from './modules/deliveries/deliveries.module';
 import { DeliveryBoysModule } from './modules/delivery-boys/delivery-boys.module';
 import { FinanceModule } from './modules/finance/finance.module';
 import { HealthModule } from './modules/health/health.module';
+import { InvoicesModule } from './modules/invoices/invoices.module';
 import { MilkCatalogModule } from './modules/milk-catalog/milk-catalog.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { P2pPaymentsModule } from './modules/p2p-payments/p2p-payments.module';
+import { PaymentsGatewayModule } from './modules/payments-gateway/payments-gateway.module';
+import { PoliciesModule } from './modules/policies/policies.module';
 import { PromoBannersModule } from './modules/promo-banners/promo-banners.module';
+import { PublicStoreModule } from './modules/public-store/public-store.module';
+import { ReviewsModule } from './modules/reviews/reviews.module';
+import { SalaryModule } from './modules/salary/salary.module';
+import { SettingsModule } from './modules/settings/settings.module';
 import { SupplyModule } from './modules/supply/supply.module';
+import { TeamRbacModule } from './modules/team-rbac/team-rbac.module';
+import { TicketsModule } from './modules/tickets/tickets.module';
+import { VendorModule } from './modules/vendor/vendor.module';
 import { ZonesModule } from './modules/zones/zones.module';
 
 @Module({
@@ -51,6 +63,18 @@ import { ZonesModule } from './modules/zones/zones.module';
     AddonsModule,
     PromoBannersModule,
     OrdersModule,
+    SettingsModule,
+    VendorModule,
+    SalaryModule,
+    CodCashModule,
+    CouponsModule,
+    PaymentsGatewayModule,
+    PublicStoreModule,
+    TeamRbacModule,
+    ReviewsModule,
+    TicketsModule,
+    InvoicesModule,
+    PoliciesModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

@@ -5,6 +5,8 @@ export const USER_ROLES = [
   'FINANCE',
   'DELIVERY_BOY',
   'CONSUMER',
+  'VENDOR',
+  'STAFF',
 ] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 export const UserRole = {
@@ -12,6 +14,8 @@ export const UserRole = {
   FINANCE: 'FINANCE',
   DELIVERY_BOY: 'DELIVERY_BOY',
   CONSUMER: 'CONSUMER',
+  VENDOR: 'VENDOR',
+  STAFF: 'STAFF',
 } as const satisfies Record<UserRole, UserRole>;
 export const userRoleSchema = z.enum(USER_ROLES);
 
@@ -121,3 +125,142 @@ export const ClientType = {
   WEB: 'web',
   MOBILE: 'mobile',
 } as const satisfies Record<'WEB' | 'MOBILE', ClientType>;
+
+export const SALARY_MODES = ['PER_LITRE', 'PERCENTAGE'] as const;
+export type SalaryMode = (typeof SALARY_MODES)[number];
+export const SalaryMode = {
+  PER_LITRE: 'PER_LITRE',
+  PERCENTAGE: 'PERCENTAGE',
+} as const satisfies Record<SalaryMode, SalaryMode>;
+export const salaryModeSchema = z.enum(SALARY_MODES);
+
+export const LEAKAGE_CLAIM_STATUSES = [
+  'PENDING_REVIEW',
+  'APPROVED',
+  'REJECTED',
+] as const;
+export type LeakageClaimStatus = (typeof LEAKAGE_CLAIM_STATUSES)[number];
+export const LeakageClaimStatus = {
+  PENDING_REVIEW: 'PENDING_REVIEW',
+  APPROVED: 'APPROVED',
+  REJECTED: 'REJECTED',
+} as const satisfies Record<LeakageClaimStatus, LeakageClaimStatus>;
+export const leakageClaimStatusSchema = z.enum(LEAKAGE_CLAIM_STATUSES);
+
+export const COD_SOURCE_TYPES = ['MILK_BILL', 'PRODUCT_ORDER'] as const;
+export type CodSourceType = (typeof COD_SOURCE_TYPES)[number];
+export const CodSourceType = {
+  MILK_BILL: 'MILK_BILL',
+  PRODUCT_ORDER: 'PRODUCT_ORDER',
+} as const satisfies Record<CodSourceType, CodSourceType>;
+export const codSourceTypeSchema = z.enum(COD_SOURCE_TYPES);
+
+export const SALARY_STATEMENT_STATUSES = ['DRAFT', 'APPROVED', 'PAID'] as const;
+export type SalaryStatementStatus = (typeof SALARY_STATEMENT_STATUSES)[number];
+export const SalaryStatementStatus = {
+  DRAFT: 'DRAFT',
+  APPROVED: 'APPROVED',
+  PAID: 'PAID',
+} as const satisfies Record<SalaryStatementStatus, SalaryStatementStatus>;
+export const salaryStatementStatusSchema = z.enum(SALARY_STATEMENT_STATUSES);
+
+export const PRODUCT_CATEGORIES = [
+  'MILK',
+  'DAIRY',
+  'VEGETABLES',
+  'FRUITS',
+  'SEASONAL',
+] as const;
+export type ProductCategory = (typeof PRODUCT_CATEGORIES)[number];
+export const ProductCategory = {
+  MILK: 'MILK',
+  DAIRY: 'DAIRY',
+  VEGETABLES: 'VEGETABLES',
+  FRUITS: 'FRUITS',
+  SEASONAL: 'SEASONAL',
+} as const satisfies Record<ProductCategory, ProductCategory>;
+export const productCategorySchema = z.enum(PRODUCT_CATEGORIES);
+
+export const PAYMENT_METHODS = [
+  'CASHFREE_ONLINE',
+  'COD',
+  'PARTIAL_COD',
+] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+export const PaymentMethod = {
+  CASHFREE_ONLINE: 'CASHFREE_ONLINE',
+  COD: 'COD',
+  PARTIAL_COD: 'PARTIAL_COD',
+} as const satisfies Record<PaymentMethod, PaymentMethod>;
+export const paymentMethodSchema = z.enum(PAYMENT_METHODS);
+
+export const PAYMENT_GATEWAY_STATUSES = [
+  'PENDING',
+  'PAID',
+  'PARTIALLY_PAID',
+  'FAILED',
+  'REFUNDED',
+] as const;
+export type PaymentGatewayStatus = (typeof PAYMENT_GATEWAY_STATUSES)[number];
+export const PaymentGatewayStatus = {
+  PENDING: 'PENDING',
+  PAID: 'PAID',
+  PARTIALLY_PAID: 'PARTIALLY_PAID',
+  FAILED: 'FAILED',
+  REFUNDED: 'REFUNDED',
+} as const satisfies Record<PaymentGatewayStatus, PaymentGatewayStatus>;
+export const paymentGatewayStatusSchema = z.enum(PAYMENT_GATEWAY_STATUSES);
+
+export const COUPON_TYPES = ['PERCENTAGE', 'FLAT_MINOR'] as const;
+export type CouponType = (typeof COUPON_TYPES)[number];
+export const CouponType = {
+  PERCENTAGE: 'PERCENTAGE',
+  FLAT_MINOR: 'FLAT_MINOR',
+} as const satisfies Record<CouponType, CouponType>;
+export const couponTypeSchema = z.enum(COUPON_TYPES);
+
+export const STAFF_PERMISSIONS = [
+  'MANAGE_CUSTOMERS',
+  'MANAGE_DELIVERY_BOYS',
+  'MANAGE_ZONES',
+  'MANAGE_CATALOG',
+  'MANAGE_ORDERS',
+  'MANAGE_COUPONS',
+  'MANAGE_VENDOR_OPS',
+  'MANAGE_COD_CASH',
+  'MANAGE_SALARIES',
+  'MANAGE_TICKETS',
+  'MANAGE_REVIEWS',
+  'MANAGE_POLICY_CMS',
+  'VIEW_FINANCE',
+  'MANAGE_TEAM_ROLES',
+] as const;
+export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
+export const staffPermissionSchema = z.enum(STAFF_PERMISSIONS);
+
+export const TICKET_STATUSES = ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'] as const;
+export type TicketStatus = (typeof TICKET_STATUSES)[number];
+export const TicketStatus = {
+  OPEN: 'OPEN',
+  IN_PROGRESS: 'IN_PROGRESS',
+  RESOLVED: 'RESOLVED',
+  CLOSED: 'CLOSED',
+} as const satisfies Record<TicketStatus, TicketStatus>;
+export const ticketStatusSchema = z.enum(TICKET_STATUSES);
+
+export const TICKET_PRIORITIES = ['LOW', 'MEDIUM', 'HIGH'] as const;
+export type TicketPriority = (typeof TICKET_PRIORITIES)[number];
+export const TicketPriority = {
+  LOW: 'LOW',
+  MEDIUM: 'MEDIUM',
+  HIGH: 'HIGH',
+} as const satisfies Record<TicketPriority, TicketPriority>;
+export const ticketPrioritySchema = z.enum(TICKET_PRIORITIES);
+
+export const POLICY_KEYS = [
+  'TERMS_AND_CONDITIONS',
+  'DELIVERY_RULES',
+  'REFUND_POLICY',
+] as const;
+export type PolicyKey = (typeof POLICY_KEYS)[number];
+export const policyKeySchema = z.enum(POLICY_KEYS);

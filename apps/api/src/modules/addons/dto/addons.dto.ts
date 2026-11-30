@@ -1,6 +1,7 @@
 import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
+  IsEnum,
   IsIn,
   IsInt,
   IsOptional,
@@ -12,6 +13,7 @@ import {
   MinLength,
   ValidateIf,
 } from 'class-validator';
+import { ProductCategory } from '@prisma/client';
 import { SAFE_IMAGE_URL_REGEX } from '@milkmania/shared';
 import { trimString } from '../../../common/dto/dto-transforms';
 import { PaginationQueryDto } from '../../../common/dto/pagination-query.dto';
@@ -66,6 +68,36 @@ export class CreateAddonDto {
   @Min(0)
   @Max(10000)
   sortOrder?: number = 0;
+
+  @IsOptional()
+  @IsEnum(ProductCategory)
+  category?: ProductCategory = ProductCategory.DAIRY;
+
+  @IsOptional()
+  @IsBoolean()
+  allowCod?: boolean = true;
+
+  @IsOptional()
+  @IsBoolean()
+  allowPartialCod?: boolean = false;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10000)
+  partialCodBps?: number = 2000;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(1000)
+  minOrderQty?: number = 1;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100000000)
+  minOrderAmountMinor?: number = 0;
 }
 
 export class UpdateAddonDto {
@@ -121,6 +153,36 @@ export class UpdateAddonDto {
   @Min(0)
   @Max(10000)
   sortOrder?: number;
+
+  @ValidateIf((_o, v) => v !== undefined)
+  @IsEnum(ProductCategory)
+  category?: ProductCategory;
+
+  @ValidateIf((_o, v) => v !== undefined)
+  @IsBoolean()
+  allowCod?: boolean;
+
+  @ValidateIf((_o, v) => v !== undefined)
+  @IsBoolean()
+  allowPartialCod?: boolean;
+
+  @ValidateIf((_o, v) => v !== undefined)
+  @IsInt()
+  @Min(0)
+  @Max(10000)
+  partialCodBps?: number;
+
+  @ValidateIf((_o, v) => v !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(1000)
+  minOrderQty?: number;
+
+  @ValidateIf((_o, v) => v !== undefined)
+  @IsInt()
+  @Min(0)
+  @Max(100000000)
+  minOrderAmountMinor?: number;
 }
 
 export class ListAddonsDto extends PaginationQueryDto {

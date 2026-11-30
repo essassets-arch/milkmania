@@ -1,6 +1,7 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { formatInrFromMinor } from '@milkmania/shared';
 import {
   BrandHeader,
   BrandHorizonFooter,
@@ -9,15 +10,34 @@ import {
   StatusPill,
 } from '../components/ui';
 import { useAuth } from '../lib/auth-context';
+import { deliveryApi } from '../lib/delivery-api';
+import type { MyCodCashResponse, MyEarningsResponse } from '../lib/types';
 import { colors, commonStyles } from '../theme';
 
 export function AccountScreen() {
   const { user, logout } = useAuth();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [earnings, setEarnings] = useState<MyEarningsResponse | null>(null);
+  const [codCash, setCodCash] = useState<MyCodCashResponse | null>(null);
   const logoutLockRef = useRef(false);
 
   const profile = user?.deliveryBoyProfile;
+
+  useEffect(() => {
+    let mounted = true;
+    Promise.all([
+      deliveryApi.getMyEarnings().catch(() => null),
+      deliveryApi.getMyCodCash().catch(() => null),
+    ]).then(([eRes, cRes]) => {
+      if (!mounted) return;
+      if (eRes) setEarnings(eRes);
+      if (cRes) setCodCash(cRes);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const handleConfirmLogout = async () => {
     if (logoutLockRef.current) return;
@@ -36,6 +56,26 @@ export function AccountScreen() {
     <SafeAreaView style={commonStyles.screen} edges={['top']}>
       <ScrollView contentContainerStyle={commonStyles.content}>
         <BrandHeader title={user?.fullName ?? 'Delivery Partner'} compact />
+
+        {/* Live Salary & COD Cash Meter */}
+        <View style={styles.meterRow}>
+          <View style={[commonStyles.card, styles.meterCard]}>
+            <Text style={commonStyles.muted}>This Month Salary</Text>
+            <Text testID="account-salary-meter" style={styles.meterValue}>
+              {formatInrFromMinor(earnings?.earnings?.grossSalaryMinor ?? 0)}
+            </Text>
+            <Text style={commonStyles.subtitle}>
+              {earnings?.earnings?.totalLitres ?? 0} L delivered
+            </Text>
+          </View>
+          <View style={[commonStyles.card, styles.meterCard]}>
+            <Text style={commonStyles.muted}>COD Cash in Hand</Text>
+            <Text testID="account-cod-cash" style={styles.meterValueAmber}>
+              {formatInrFromMinor(codCash?.summary?.cashInHandMinor ?? 0)}
+            </Text>
+            <Text style={commonStyles.subtitle}>To hand over to office</Text>
+          </View>
+        </View>
 
         <View style={commonStyles.card}>
           <View style={styles.headerRow}>
@@ -100,6 +140,24 @@ export function AccountScreen() {
 }
 
 const styles = StyleSheet.create({
+  meterRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  meterCard: {
+    flex: 1,
+    gap: 4,
+  },
+  meterValue: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: colors.primary,
+  },
+  meterValueAmber: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: colors.brown,
+  },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

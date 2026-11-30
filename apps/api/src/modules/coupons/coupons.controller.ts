@@ -1,0 +1,190 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Req,
+} from '@nestjs/common';
+import { CouponType, UserRole } from '@prisma/client';
+import { Type } from 'class-transformer';
+import {
+  IsBoolean,
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+  MinLength,
+} from 'class-validator';
+import {
+  CurrentUser,
+  type AuthenticatedUser,
+} from '../../common/decorators/current-user.decorator';
+import { Public } from '../../common/decorators/public.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { SkipCsrf } from '../../common/decorators/skip-csrf.decorator';
+import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
+import { ParseEntityIdPipe } from '../../common/pipes/parse-entity-id.pipe';
+import { CouponsService } from './coupons.service';
+
+class CreateCouponDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(32)
+  code!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  description?: string;
+
+  @IsEnum(CouponType)
+  type!: CouponType;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  value!: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  minOrderMinor?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  maxDiscountMinor?: number | null;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  usageLimit?: number | null;
+
+  @IsOptional()
+  @IsString()
+  startsAt?: string | null;
+
+  @IsOptional()
+  @IsString()
+  endsAt?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}
+
+class UpdateCouponDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  description?: string | null;
+
+  @IsOptional()
+  @IsEnum(CouponType)
+  type?: CouponType;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  value?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  minOrderMinor?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  maxDiscountMinor?: number | null;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  usageLimit?: number | null;
+
+  @IsOptional()
+  @IsString()
+  startsAt?: string | null;
+
+  @IsOptional()
+  @IsString()
+  endsAt?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}
+
+class ValidateCouponDto {
+  @IsString()
+  @MinLength(2)
+  @MaxLength(32)
+  code!: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  subtotalMinor!: number;
+}
+
+@Controller('coupons')
+export class CouponsController {
+  constructor(private readonly couponsService: CouponsService) {}
+
+  @Get()
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE)
+  list() {
+    return this.couponsService.list();
+  }
+
+  @Post()
+  @Roles(UserRole.SUPER_ADMIN)
+  create(
+    @Body() dto: CreateCouponDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.couponsService.create(dto, user, req);
+  }
+
+  @Patch(':id')
+  @Roles(UserRole.SUPER_ADMIN)
+  update(
+    @Param('id', ParseEntityIdPipe) id: string,
+    @Body() dto: UpdateCouponDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.couponsService.update(id, dto, user, req);
+  }
+
+  @Delete(':id')
+  @Roles(UserRole.SUPER_ADMIN)
+  remove(
+    @Param('id', ParseEntityIdPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.couponsService.deactivate(id, user, req);
+  }
+
+  @Post('validate')
+  @Public()
+  @SkipCsrf()
+  validate(@Body() dto: ValidateCouponDto) {
+    return this.couponsService.validateCode(dto.code, dto.subtotalMinor);
+  }
+}

@@ -61,6 +61,9 @@ function DeliveryBoysInner() {
   const [employeeCode, setEmployeeCode] = useState('');
   const [vehicleType, setVehicleType] = useState('');
   const [vehicleNumber, setVehicleNumber] = useState('');
+  const [salaryMode, setSalaryMode] = useState<'PER_LITRE' | 'PERCENTAGE'>('PER_LITRE');
+  const [ratePerLitreRs, setRatePerLitreRs] = useState('12');
+  const [commissionPct, setCommissionPct] = useState('10');
   const [isActive, setIsActive] = useState(true);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
@@ -117,6 +120,9 @@ function DeliveryBoysInner() {
     setEmployeeCode('');
     setVehicleType('');
     setVehicleNumber('');
+    setSalaryMode('PER_LITRE');
+    setRatePerLitreRs('12');
+    setCommissionPct('10');
     setIsActive(true);
     setDrawerOpen(true);
   };
@@ -131,6 +137,9 @@ function DeliveryBoysInner() {
     setEmployeeCode(boy.employeeCode ?? '');
     setVehicleType(boy.vehicleType ?? '');
     setVehicleNumber(boy.vehicleNumber ?? '');
+    setSalaryMode(boy.salaryMode ?? 'PER_LITRE');
+    setRatePerLitreRs(String(((boy.ratePerLitreMinor ?? 1200) / 100).toFixed(2).replace(/\.00$/, '')));
+    setCommissionPct(String(((boy.commissionBps ?? 1000) / 100).toFixed(2).replace(/\.00$/, '')));
     setIsActive(boy.isActive);
     setDrawerOpen(true);
   };
@@ -148,6 +157,9 @@ function DeliveryBoysInner() {
       return;
     }
 
+    const parsedRateMinor = Math.max(0, Math.round((Number(ratePerLitreRs) || 0) * 100));
+    const parsedCommissionBps = Math.min(10000, Math.max(0, Math.round((Number(commissionPct) || 0) * 100)));
+
     savingRef.current = true;
     setSaving(true);
     try {
@@ -160,6 +172,9 @@ function DeliveryBoysInner() {
           employeeCode: employeeCode.trim() || undefined,
           vehicleType: vehicleType.trim() || undefined,
           vehicleNumber: vehicleNumber.trim() || undefined,
+          salaryMode,
+          ratePerLitreMinor: parsedRateMinor,
+          commissionBps: parsedCommissionBps,
           isActive,
         });
         showToast(`Updated "${updated.fullName}".`);
@@ -172,6 +187,9 @@ function DeliveryBoysInner() {
           employeeCode: employeeCode.trim() || undefined,
           vehicleType: vehicleType.trim() || undefined,
           vehicleNumber: vehicleNumber.trim() || undefined,
+          salaryMode,
+          ratePerLitreMinor: parsedRateMinor,
+          commissionBps: parsedCommissionBps,
           isActive,
         });
         showToast(`Added delivery partner "${created.fullName}".`);
@@ -245,6 +263,17 @@ function DeliveryBoysInner() {
           <p className="text-sm text-hills-text">{row.vehicleType || '—'}</p>
           <p className="text-xs text-hills-muted">{row.vehicleNumber || '—'}</p>
         </div>
+      ),
+    },
+    {
+      key: 'salary',
+      header: 'Salary Rate',
+      render: (row) => (
+        <span className="text-xs font-medium text-hills-text">
+          {row.salaryMode === 'PERCENTAGE'
+            ? `${((row.commissionBps ?? 1000) / 100).toFixed(1)}% of sales`
+            : `₹${((row.ratePerLitreMinor ?? 1200) / 100).toFixed(0)} / litre`}
+        </span>
       ),
     },
     {
@@ -503,6 +532,62 @@ function DeliveryBoysInner() {
                 placeholder="MH-12-..."
                 className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
               />
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-hills-border bg-hills-canvas/60 p-3.5 space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-hills-secondary">
+              Partner Salary Rule
+            </p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="boy-sal-mode" className="block text-xs font-medium">
+                  Calculation Method
+                </label>
+                <select
+                  id="boy-sal-mode"
+                  value={salaryMode}
+                  onChange={(e) => setSalaryMode(e.target.value as 'PER_LITRE' | 'PERCENTAGE')}
+                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+                >
+                  <option value="PER_LITRE">Per Litre Delivered (e.g. ₹12/L)</option>
+                  <option value="PERCENTAGE">Percentage of Delivered Value</option>
+                </select>
+              </div>
+              {salaryMode === 'PER_LITRE' ? (
+                <div>
+                  <label htmlFor="boy-rate-ltr" className="block text-xs font-medium">
+                    Rate per Litre (₹)
+                  </label>
+                  <input
+                    id="boy-rate-ltr"
+                    type="number"
+                    min="0"
+                    step="0.5"
+                    value={ratePerLitreRs}
+                    onChange={(e) => setRatePerLitreRs(e.target.value)}
+                    placeholder="12"
+                    className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+                  />
+                </div>
+              ) : (
+                <div>
+                  <label htmlFor="boy-comm-pct" className="block text-xs font-medium">
+                    Commission (%)
+                  </label>
+                  <input
+                    id="boy-comm-pct"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.5"
+                    value={commissionPct}
+                    onChange={(e) => setCommissionPct(e.target.value)}
+                    placeholder="10"
+                    className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+                  />
+                </div>
+              )}
             </div>
           </div>
 

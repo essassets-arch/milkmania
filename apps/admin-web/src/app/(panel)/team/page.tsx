@@ -1,0 +1,375 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import { Eye, EyeOff, Plus, Shield, UserPlus } from 'lucide-react';
+import { STAFF_PERMISSION_LABELS, STAFF_PERMISSIONS } from '@milkmania/shared';
+import { teamApi, type StaffRoleDto, type StaffUserDto } from '@/lib/admin-api';
+import { ApiClientError } from '@/lib/api-client';
+import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import { useToast } from '@/components/ui/ToastProvider';
+import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
+
+export default function TeamPage() {
+  const { showToast } = useToast();
+  const [roles, setRoles] = useState<StaffRoleDto[]>([]);
+  const [staff, setStaff] = useState<StaffUserDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const [roleDrawer, setRoleDrawer] = useState(false);
+  const [rName, setRName] = useState('');
+  const [rDesc, setRDesc] = useState('');
+  const [rPerms, setRPerms] = useState<string[]>(['MANAGE_ORDERS', 'MANAGE_TICKETS']);
+
+  const [staffDrawer, setStaffDrawer] = useState(false);
+  const [sName, setSName] = useState('');
+  const [sPhone, setSPhone] = useState('');
+  const [sEmail, setSEmail] = useState('');
+  const [sPass, setSPass] = useState('');
+  const [showPass, setShowPass] = useState(false);
+  const [sRoleId, setSRoleId] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const loadAll = useCallback(async (signal?: AbortSignal) => {
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const [rRes, sRes] = await Promise.all([
+        teamApi.listRoles(signal),
+        teamApi.listStaff(signal),
+      ]);
+      setRoles(rRes.items);
+      setStaff(sRes.items);
+      if (rRes.items[0] && !sRoleId) setSRoleId(rRes.items[0].id);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      setErrorMsg(err instanceof ApiClientError ? err.userMessage : 'Could not load team roles.');
+    } finally {
+      setLoading(false);
+    }
+  }, [sRoleId]);
+
+  useEffect(() => {
+    const c = new AbortController();
+    void loadAll(c.signal);
+    return () => c.abort();
+  }, [loadAll]);
+
+  const togglePerm = (perm: string) => {
+    setRPerms((prev) =>
+      prev.includes(perm) ? prev.filter((p) => p !== perm) : [...prev, perm],
+    );
+  };
+
+  const handleCreateRole = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    try {
+      await teamApi.createRole({
+        name: rName.trim(),
+        description: rDesc.trim() || undefined,
+        permissions: rPerms,
+      });
+      showToast(`Created role "${rName.trim()}".`);
+      setRoleDrawer(false);
+      setRName('');
+      setRDesc('');
+      await loadAll();
+    } catch (err) {
+      showToast(err instanceof ApiClientError ? err.userMessage : 'Could not create role.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCreateStaff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    try {
+      await teamApi.createStaff({
+        fullName: sName.trim(),
+        phone: sPhone.trim(),
+        email: sEmail.trim() || undefined,
+        password: sPass,
+        staffRoleId: sRoleId,
+      });
+      showToast(`Added team member "${sName.trim()}".`);
+      setStaffDrawer(false);
+      setSName('');
+      setSPhone('');
+      setSEmail('');
+      setSPass('');
+      await loadAll();
+    } catch (err) {
+      showToast(err instanceof ApiClientError ? err.userMessage : 'Could not add staff user.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-hills-text">
+            Team &amp; Sub-User Permissions
+          </h1>
+          <p className="mt-0.5 text-sm text-hills-secondary">
+            Create custom roles with exact screen permissions and assign sub-users to help run daily operations
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setRoleDrawer(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-white px-4 py-2 text-sm font-semibold text-hills-text hover:bg-hills-subtle"
+          >
+            <Plus className="h-4 w-4" />
+            New Role
+          </button>
+          <button
+            type="button"
+            onClick={() => setStaffDrawer(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-sm font-semibold text-white hover:bg-hills-green-hover"
+          >
+            <UserPlus className="h-4 w-4" />
+            Add Sub-User
+          </button>
+        </div>
+      </div>
+
+      {errorMsg ? <ErrorBanner message={errorMsg} onRetry={() => void loadAll()} /> : null}
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {/* Custom Roles */}
+        <div className="rounded-2xl border border-hills-border bg-hills-surface p-5 space-y-4">
+          <div className="flex items-center gap-2">
+            <Shield className="h-5 w-5 text-hills-green" />
+            <h2 className="text-base font-semibold text-hills-text">Custom Roles ({roles.length})</h2>
+          </div>
+          {loading ? (
+            <TableSkeleton rows={3} cols={2} />
+          ) : roles.length === 0 ? (
+            <EmptyState
+              title="No custom roles yet"
+              description="Create roles like Operations Manager or Catalog Editor to delegate access safely."
+            />
+          ) : (
+            <div className="space-y-3">
+              {roles.map((r) => (
+                <div key={r.id} className="rounded-xl border border-hills-border bg-hills-canvas/40 p-3.5 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <p className="font-semibold text-hills-text">{r.name}</p>
+                    <span className="text-xs text-hills-muted">{r._count?.users ?? 0} users</span>
+                  </div>
+                  {r.description ? <p className="text-xs text-hills-secondary">{r.description}</p> : null}
+                  <div className="flex flex-wrap gap-1.5">
+                    {r.permissions.map((p) => (
+                      <span
+                        key={p}
+                        className="rounded-full bg-hills-green-soft px-2 py-0.5 text-[11px] font-medium text-hills-green"
+                      >
+                        {STAFF_PERMISSION_LABELS[p] ?? p}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Sub-Users */}
+        <div className="rounded-2xl border border-hills-border bg-hills-surface p-5 space-y-4">
+          <h2 className="text-base font-semibold text-hills-text">Sub-Users ({staff.length})</h2>
+          {loading ? (
+            <TableSkeleton rows={3} cols={3} />
+          ) : staff.length === 0 ? (
+            <EmptyState
+              title="No sub-users added yet"
+              description="Add team members and assign them a custom permission role."
+              actionLabel="Add Sub-User"
+              onAction={() => setStaffDrawer(true)}
+            />
+          ) : (
+            <div className="space-y-3">
+              {staff.map((u) => (
+                <div
+                  key={u.id}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-hills-border bg-hills-canvas/40 p-3.5"
+                >
+                  <div>
+                    <p className="font-semibold text-hills-text">{u.fullName}</p>
+                    <p className="text-xs text-hills-secondary">
+                      {u.phone} {u.email ? `· ${u.email}` : ''}
+                    </p>
+                    <p className="mt-1 text-xs font-medium text-hills-green">
+                      Role: {u.staffRole?.name ?? 'Unassigned'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <StatusBadge
+                      label={u.isActive ? 'Active' : 'Paused'}
+                      tone={u.isActive ? 'green' : 'neutral'}
+                    />
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await teamApi.toggleStaff(u.id, !u.isActive);
+                        await loadAll();
+                      }}
+                      className="rounded-lg border border-hills-border bg-white px-2.5 py-1 text-xs font-medium"
+                    >
+                      {u.isActive ? 'Pause' : 'Enable'}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Create Role Drawer */}
+      <SlideOverDrawer open={roleDrawer} onClose={() => setRoleDrawer(false)} title="Create Permission Role">
+        <form onSubmit={handleCreateRole} className="space-y-4">
+          <div>
+            <label htmlFor="r-name" className="block text-sm font-medium">Role Name *</label>
+            <input
+              id="r-name"
+              type="text"
+              required
+              value={rName}
+              onChange={(e) => setRName(e.target.value)}
+              placeholder="e.g. Support & Order Manager"
+              className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label htmlFor="r-desc" className="block text-sm font-medium">Description</label>
+            <input
+              id="r-desc"
+              type="text"
+              value={rDesc}
+              onChange={(e) => setRDesc(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-hills-muted">
+              Select Allowed Permissions
+            </p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {STAFF_PERMISSIONS.map((perm) => (
+                <label
+                  key={perm}
+                  className="flex items-center gap-2 rounded-lg border border-hills-border px-3 py-2 text-xs"
+                >
+                  <input
+                    type="checkbox"
+                    checked={rPerms.includes(perm)}
+                    onChange={() => togglePerm(perm)}
+                    className="h-4 w-4 rounded border-hills-border text-hills-green"
+                  />
+                  <span>{STAFF_PERMISSION_LABELS[perm] ?? perm}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+          <button
+            type="submit"
+            disabled={saving}
+            className="w-full rounded-xl bg-hills-green py-2.5 text-sm font-semibold text-white"
+          >
+            {saving ? 'Saving...' : 'Create Role'}
+          </button>
+        </form>
+      </SlideOverDrawer>
+
+      {/* Create Staff Drawer */}
+      <SlideOverDrawer open={staffDrawer} onClose={() => setStaffDrawer(false)} title="Add Sub-User">
+        <form onSubmit={handleCreateStaff} className="space-y-4">
+          <div>
+            <label htmlFor="s-name" className="block text-sm font-medium">Full Name *</label>
+            <input
+              id="s-name"
+              type="text"
+              required
+              value={sName}
+              onChange={(e) => setSName(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="s-phone" className="block text-sm font-medium">Phone *</label>
+              <input
+                id="s-phone"
+                type="tel"
+                required
+                value={sPhone}
+                onChange={(e) => setSPhone(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="s-email" className="block text-sm font-medium">Email</label>
+              <input
+                id="s-email"
+                type="email"
+                value={sEmail}
+                onChange={(e) => setSEmail(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="s-role" className="block text-sm font-medium">Assign Role *</label>
+            <select
+              id="s-role"
+              required
+              value={sRoleId}
+              onChange={(e) => setSRoleId(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+            >
+              {roles.map((r) => (
+                <option key={r.id} value={r.id}>{r.name}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="s-pass" className="block text-sm font-medium">Password * (min 8 chars)</label>
+            <div className="relative mt-1">
+              <input
+                id="s-pass"
+                type={showPass ? 'text' : 'password'}
+                required
+                value={sPass}
+                onChange={(e) => setSPass(e.target.value)}
+                className="w-full rounded-xl border border-hills-border py-2 pl-3 pr-10 text-sm"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPass((v) => !v)}
+                aria-label={showPass ? 'Hide password' : 'Show password'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-hills-muted"
+              >
+                {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+          </div>
+          <button
+            type="submit"
+            disabled={saving}
+            className="w-full rounded-xl bg-hills-green py-2.5 text-sm font-semibold text-white"
+          >
+            {saving ? 'Saving...' : 'Create Sub-User'}
+          </button>
+        </form>
+      </SlideOverDrawer>
+    </div>
+  );
+}

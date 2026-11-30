@@ -56,6 +56,9 @@ export interface DeliveryBoyDto {
   vehicleType: string | null;
   vehicleNumber: string | null;
   licenseNumber: string | null;
+  salaryMode?: 'PER_LITRE' | 'PERCENTAGE';
+  ratePerLitreMinor?: number;
+  commissionBps?: number;
   notes: string | null;
   isActive: boolean;
   lastLoginAt: string | null;
@@ -271,16 +274,38 @@ export interface SupplyReconciliationDto {
 export interface AddonProductDto {
   id: string;
   name: string;
+  category?: 'MILK' | 'DAIRY' | 'VEGETABLES' | 'FRUITS' | 'SEASONAL';
   unitLabel: string;
   description: string | null;
   priceMinor: number;
   priceFormatted: string;
   stockQty: number;
+  allowCod?: boolean;
+  allowPartialCod?: boolean;
+  partialCodBps?: number;
+  minOrderQty?: number;
+  minOrderAmountMinor?: number;
   imageUrl: string | null;
   isActive: boolean;
   sortOrder: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface CouponDto {
+  id: string;
+  code: string;
+  description: string | null;
+  type: 'PERCENTAGE' | 'FLAT_MINOR';
+  value: number;
+  minOrderMinor: number;
+  maxDiscountMinor: number | null;
+  usageLimit: number | null;
+  usedCount: number;
+  startsAt: string | null;
+  endsAt: string | null;
+  isActive: boolean;
+  createdAt: string;
 }
 
 export interface PromoBannerDto {
@@ -506,4 +531,161 @@ export interface AuditLogDto {
     phone: string;
     email: string | null;
   } | null;
+}
+
+export interface OperationalRulesDto {
+  cutoffHourIst: number;
+  cutoffMinuteIst: number;
+  cutoffEnabled: boolean;
+  cutoffLabel: string;
+  currentIstDate: string;
+  currentIstTime: string;
+  tomorrowDate: string;
+  tomorrowLocked: boolean;
+  updatedAt: string | null;
+}
+
+export interface VendorProfileDto {
+  id: string;
+  userId: string;
+  companyName: string;
+  contactPhone: string;
+  ratePerLitreMinor: number;
+  notes: string | null;
+  isActive: boolean;
+  fullName: string;
+  email: string | null;
+  phone: string;
+  createdAt: string;
+}
+
+export interface VendorReconciliationDto {
+  date: string;
+  batches: Array<{
+    id: string;
+    vendorId: string;
+    vendorName: string;
+    supplyDate: string;
+    totalImportedPouches: number;
+    totalImportedVolumeMl: number;
+    notes: string | null;
+  }>;
+  totals: {
+    totalImportedPouches: number;
+    unallocatedPouches: number;
+    allocatedPouches: number;
+    deliveredPouches: number;
+    approvedLeakagePouches: number;
+    pendingLeakagePouches: number;
+    returnedPouches: number;
+    accountedPouches: number;
+    variancePouches: number;
+    isBalanced: boolean;
+  };
+  boySheets: Array<{
+    allocationId: string;
+    batchId: string;
+    vendorName: string;
+    deliveryBoyId: string;
+    deliveryBoyName: string;
+    employeeCode: string | null;
+    allocatedPouches: number;
+    deliveredPouches: number;
+    approvedLeakagePouches: number;
+    pendingLeakagePouches: number;
+    returnedPouches: number;
+    accountedPouches: number;
+    variancePouches: number;
+    isBalanced: boolean;
+  }>;
+  pendingClaims: Array<{
+    id: string;
+    allocationId: string;
+    deliveryBoyId: string;
+    deliveryBoyName: string;
+    supplyDate: string;
+    wastedPouches: number;
+    capturedAt: string;
+    notes: string | null;
+    status: string;
+    photoUrl: string;
+  }>;
+}
+
+export interface LeaveSubstitutionDto {
+  id: string;
+  absentDeliveryBoyId: string;
+  absentDeliveryBoyName: string;
+  substituteDeliveryBoyId: string;
+  substituteDeliveryBoyName: string;
+  zoneId: string | null;
+  zoneName: string | null;
+  startDate: string;
+  endDate: string;
+  reason: string | null;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface SalarySummaryRowDto {
+  deliveryBoyId: string;
+  fullName: string;
+  phone: string;
+  employeeCode: string | null;
+  salaryMode: 'PER_LITRE' | 'PERCENTAGE';
+  ratePerLitreMinor: number;
+  commissionBps: number;
+  ownVolumeMl: number;
+  substituteVolumeMl: number;
+  totalVolumeMl: number;
+  totalLitres: number;
+  deliveredPouches: number;
+  deliveredValueMinor: number;
+  grossSalaryMinor: number;
+  statementId: string | null;
+  statementStatus: 'DRAFT' | 'APPROVED' | 'PAID' | null;
+  paidAt: string | null;
+}
+
+export interface SalarySummaryResponseDto {
+  periodMonth: string;
+  startDate: string;
+  endDate: string;
+  totalLitres: number;
+  totalSalaryMinor: number;
+  items: SalarySummaryRowDto[];
+}
+
+export interface CodCashBalancesResponseDto {
+  totalCashInHandMinor: number;
+  boyBalances: Array<{
+    deliveryBoyId: string;
+    fullName: string;
+    phone: string;
+    employeeCode: string | null;
+    totalCollectedMinor: number;
+    totalHandedOverMinor: number;
+    cashInHandMinor: number;
+  }>;
+  recentCollections: Array<{
+    id: string;
+    deliveryBoyId: string;
+    customerId: string;
+    customerName: string;
+    sourceType: 'MILK_BILL' | 'PRODUCT_ORDER';
+    collectionDate: string;
+    amountMinor: number;
+    notes: string | null;
+    collectedAt: string;
+    handoverId: string | null;
+  }>;
+  recentHandovers: Array<{
+    id: string;
+    deliveryBoyId: string;
+    deliveryBoyName: string;
+    amountMinor: number;
+    confirmedByName: string;
+    confirmedAt: string;
+    notes: string | null;
+  }>;
 }

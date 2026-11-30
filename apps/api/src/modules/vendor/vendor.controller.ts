@@ -1,0 +1,258 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  Res,
+} from '@nestjs/common';
+import { UserRole } from '@prisma/client';
+import { Type } from 'class-transformer';
+import {
+  IsArray,
+  IsEmail,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+  MinLength,
+  ValidateNested,
+} from 'class-validator';
+import type { Response } from 'express';
+import {
+  CurrentUser,
+  type AuthenticatedUser,
+} from '../../common/decorators/current-user.decorator';
+import { IsIstDateString } from '../../common/decorators/is-ist-date.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
+import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
+import { ParseEntityIdPipe } from '../../common/pipes/parse-entity-id.pipe';
+import { VendorService } from './vendor.service';
+
+class CreateVendorDto {
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  fullName!: string;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(140)
+  companyName!: string;
+
+  @IsString()
+  @MinLength(8)
+  @MaxLength(20)
+  phone!: string;
+
+  @IsOptional()
+  @IsEmail()
+  email?: string;
+
+  @IsString()
+  @MinLength(8)
+  @MaxLength(100)
+  password!: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  ratePerLitreMinor?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  notes?: string;
+}
+
+class UpsertVendorBatchDto {
+  @IsIstDateString()
+  supplyDate!: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  totalImportedPouches!: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  totalImportedVolumeMl?: number;
+
+  @IsOptional()
+  @IsString()
+  vendorId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  notes?: string;
+}
+
+class AllocationItemDto {
+  @IsString()
+  deliveryBoyId!: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  allocatedPouches!: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  notes?: string;
+}
+
+class SetBatchAllocationsDto {
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AllocationItemDto)
+  allocations!: AllocationItemDto[];
+}
+
+class UpdateReturnsDto {
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  returnedPouches!: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  notes?: string;
+}
+
+class ReviewLeakageDto {
+  @IsIn(['APPROVE', 'REJECT'])
+  decision!: 'APPROVE' | 'REJECT';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  reviewNote?: string;
+}
+
+class DateQueryDto {
+  @IsOptional()
+  @IsIstDateString()
+  date?: string;
+}
+
+@Controller('vendor')
+export class VendorController {
+  constructor(private readonly vendorService: VendorService) {}
+
+  @Get('vendors')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE)
+  listVendors() {
+    return this.vendorService.listVendors();
+  }
+
+  @Post('vendors')
+  @Roles(UserRole.SUPER_ADMIN)
+  createVendor(
+    @Body() dto: CreateVendorDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.vendorService.createVendor(dto, user, req);
+  }
+
+  @Get('demand')
+  @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN, UserRole.FINANCE)
+  getDemand(@Query() query: DateQueryDto) {
+    return this.vendorService.getDemandForDate(query.date);
+  }
+
+  @Post('batches')
+  @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN)
+  upsertBatch(
+    @Body() dto: UpsertVendorBatchDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.vendorService.upsertDailyBatch(dto, user, req);
+  }
+
+  @Post('batches/:id/allocations')
+  @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN)
+  setBatchAllocations(
+    @Param('id', ParseEntityIdPipe) id: string,
+    @Body() dto: SetBatchAllocationsDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.vendorService.setBatchAllocations(id, dto.allocations, user, req);
+  }
+
+  @Patch('allocations/:id/returns')
+  @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN)
+  updateReturns(
+    @Param('id', ParseEntityIdPipe) id: string,
+    @Body() dto: UpdateReturnsDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.vendorService.updateReturnedPouches(
+      id,
+      dto.returnedPouches,
+      dto.notes,
+      user,
+      req,
+    );
+  }
+
+  @Get('reconciliation')
+  @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN, UserRole.FINANCE)
+  getReconciliation(
+    @Query() query: DateQueryDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.vendorService.getReconciliation(query.date, user);
+  }
+
+  @Post('leakage/:id/review')
+  @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN)
+  reviewLeakage(
+    @Param('id', ParseEntityIdPipe) id: string,
+    @Body() dto: ReviewLeakageDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.vendorService.reviewLeakageClaim(
+      id,
+      dto.decision,
+      dto.reviewNote,
+      user,
+      req,
+    );
+  }
+
+  @Get('leakage/:id/photo')
+  @Roles(
+    UserRole.VENDOR,
+    UserRole.SUPER_ADMIN,
+    UserRole.FINANCE,
+    UserRole.DELIVERY_BOY,
+  )
+  async getLeakagePhoto(
+    @Param('id', ParseEntityIdPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Res() res: Response,
+  ) {
+    const file = await this.vendorService.getLeakagePhotoFile(id, user);
+    res.setHeader('Content-Type', file.mimeType);
+    res.setHeader('Content-Length', String(file.sizeBytes));
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    file.stream.pipe(res);
+  }
+}

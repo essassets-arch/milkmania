@@ -6,8 +6,9 @@
   - **Production (LIVE):** Contabo VPS (`95.111.242.173`, `/home/ubuntu/milkmania`) via `infra/docker-compose.prod.yml` + `milkmania-nginx` (`127.0.0.1:8101->80`) behind host Nginx + Let's Encrypt HTTPS:
     - Super Admin Web: `https://organic.emperorsmartsolutions.com/`
     - Dedicated Finance Web (`NEXT_PUBLIC_BASE_PATH=/finance-panel`): `https://organic.emperorsmartsolutions.com/finance-panel`
+    - Dedicated Vendor Web (`NEXT_PUBLIC_BASE_PATH=/vendor`, Phase 1): `https://organic.emperorsmartsolutions.com/vendor`
     - REST API: `https://organic.emperorsmartsolutions.com/api/v1` (health: `/api/v1/health/ready`)
-  - **Local Dev:** Docker Compose (`postgres:5433`, `redis:6379`, `api:4000`, `admin-web:3000`, `finance-web:3001`)
+  - **Local Dev:** Docker Compose (`postgres:5433`, `redis:6379`, `api:4000`, `admin-web:3000`, `finance-web:3001`, `vendor-web:3002`)
   - **Mobile Apps:** Direct Android APKs (`OrganicHILLS-DeliveryBoy.apk`, `OrganicHILLS-Consumer.apk`) + EAS Cloud Builds (iOS App Store without MacBook & Google Play)
 - **Last Updated:** `2026-11-30`
 
@@ -16,17 +17,19 @@
 | :--- | :--- | :--- |
 | `packages/shared/` | Enums, Zod schemas, Organic HILLS™ tokens/brand, plain-language copy, paise/IST/GeoJSON+PIP helpers | Prisma/DB clients, Express/Next/RN runtime code |
 | `apps/api/` | NestJS 11 REST API (`/api/v1/*`), Prisma 19-model `cuid()` schema/migrations/seed, Argon2id auth, RBAC, Redis rate limits, `AuditLog` | Frontend UI components |
-| `apps/admin-web/` | Super Admin Next.js web panel (`3000`) *(M4)* — App Router, Leaflet+Geoman OSM map, role-isolated `SUPER_ADMIN` auth | Direct DB queries, hardcoded secrets |
-| `apps/finance-web/` | Dedicated Finance Next.js web panel (`3001`) *(M4)* — App Router, receipt zoom/review, billing, ledger, role-isolated `FINANCE` auth | Direct DB queries, hardcoded secrets |
-| `apps/delivery-app/` | Delivery Boy React Native Expo app (EAS ready) *(M5)* | Direct DB queries, hardcoded secrets |
+| `apps/admin-web/` | Super Admin Next.js web panel (`3000`) — App Router, Leaflet+Geoman OSM map, Vendor & 0-0 Sheet, COD Cash, Salaries & Leave Cover, 7 PM Cutoff Settings, role-isolated `SUPER_ADMIN` auth | Direct DB queries, hardcoded secrets |
+| `apps/finance-web/` | Dedicated Finance Next.js web panel (`3001`) — App Router, receipt zoom/review, billing, ledger, Partner Salaries, COD Cash Handovers, role-isolated `FINANCE` auth | Direct DB queries, hardcoded secrets |
+| `apps/vendor-web/` | Dedicated Milk Vendor Next.js web panel (`3002`, `NEXT_PUBLIC_BASE_PATH=/vendor`) — Daily Demand, Bulk Batch Import & Partner Dispatch, 0-0 Reconciliation & Live-Camera Leakage Proof Review (`VENDOR` auth) | Direct DB queries, hardcoded secrets |
+| `apps/customer-web/` | Public Customer Website (`3003`, `NEXT_PUBLIC_BASE_PATH=/store` or `/`) — Open guest storefront (Milk, Ghee, Vegetables, Seasonal), order-time Mobile OTP + GPS pin onboarding, smart checkout (Cashfree / Partial COD / COD + Coupons), synced Daily Milk Calendar | Direct DB queries, hardcoded secrets |
+| `apps/delivery-app/` | Delivery Boy React Native Expo app (EAS ready) — Straight-line sequence reorder & society grouping, 1-tap Mark Delivered + COD cash, live-camera-only leakage proof, monthly salary & cash-in-hand meter | Direct DB queries, hardcoded secrets |
 | `apps/consumer-app/` | Consumer React Native Expo app (EAS ready) *(M5)* | Direct DB queries, hardcoded secrets |
-| `infra/` | `docker-compose.yml`, `docker-compose.prod.yml` (Postgres + Redis `--requirepass` + API + `admin-web` + `finance-web`), `Dockerfile.api`, `Dockerfile.web` (`HOSTNAME=0.0.0.0`, `NEXT_PUBLIC_*` build args) | Plaintext production secrets |
+| `infra/` | `docker-compose.yml`, `docker-compose.prod.yml` (Postgres + Redis `--requirepass` + API + `admin-web` + `finance-web` + `vendor-web` + `nginx`), `nginx.prod.conf`, `Dockerfile.api`, `Dockerfile.web` | Plaintext production secrets |
 | `tests/e2e/` | Independent Opaque-Box E2E Test Suite (201 specs across Tiers 1–5: `84 + 84 + 18 + 8 + 7`) | Edits by feature workers |
 
 ## 2. Critical Source-of-Truth Files
-- **Shared Contracts & Math:** `packages/shared/src/index.ts` (`enums.ts`, `brand.ts`, `copy.ts`, `contracts.ts`, `money.ts`, `date-ist.ts`, `geo.ts`)
+- **Shared Contracts & Math:** `packages/shared/src/index.ts` (`enums.ts`, `brand.ts`, `copy.ts`, `contracts.ts`, `money.ts`, `date-ist.ts`, `geo.ts`, `operations.ts`)
 - **Brand Assets Generator:** `scripts/prepare-brand-assets.mjs` -> `packages/shared/assets/organic-hills-logo.jpg` & `packages/shared/assets/brand/*`
-- **Database Schema & Seed:** `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/20261129073503_init_schema/migration.sql`, `apps/api/prisma/migrations/20261129140000_milk_pouch_price_history/migration.sql`, `apps/api/prisma/seed.ts` (19 models including `MilkPouchPriceHistory` for date-effective pouch pricing snapshots)
+- **Database Schema & Seed:** `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/{20261129073503_init_schema,20261129140000_milk_pouch_price_history,20261130120000_phase1_core_ops}/migration.sql`, `apps/api/prisma/seed.ts` (29 models adding `OperationalRule`, `VendorProfile`, `VendorDailyBatch`, `VendorBoyAllocation`, `LeakageClaim`, `CustomerSocietyGroup`, `DeliveryBoyLeaveSubstitution`, `DeliverySalaryStatement`, `CodCashCollection`, `CodCashHandover`)
 - **API Pipeline & Guards:** `apps/api/src/bootstrap.ts`, `apps/api/src/app.module.ts`, `apps/api/src/common/prisma/prisma.service.ts` (`runInTransaction` with `{ maxWait: 10000, timeout: 15000 }`), `apps/api/src/common/pipes/parse-entity-id.pipe.ts`, `apps/api/src/common/decorators/is-ist-date.decorator.ts`, `apps/api/src/common/uploads/receipt-storage.service.ts` (`file-type` magic bytes + `sharp` EXIF-stripping re-encode + UUID non-webroot storage), `apps/api/src/common/guards/{ip-rate-limit,jwt-auth,csrf,roles,user-rate-limit}.guard.ts`, `apps/api/src/common/filters/all-exceptions.filter.ts` (including `P2028` -> `503 SERVICE_UNAVAILABLE` and `MulterError` -> `413 UPLOAD_TOO_LARGE` / `400 VALIDATION_ERROR`)
 - **Authoritative Effective Daily Milk Resolver:** `apps/api/src/modules/calendar/effective-milk.resolver.ts` (shared by `calendar`, `deliveries`, `supply` reconciliation, and `finance` billing via `resolveForCustomersInDateRange`, resolving active `MilkPouchPriceHistory` unit prices by IST `dateYmd`)
 - **Web Panels (`M4`):**
@@ -62,7 +65,31 @@
 - **Consumer Calendar & Leaves (`/api/v1/calendar`, `@Roles('CONSUMER')`):**
   - `GET /api/v1/calendar/my-plan`, `PUT /api/v1/calendar/my-plan`, `GET /api/v1/calendar/month`, `PUT /api/v1/calendar/override`, `GET /api/v1/calendar/leaves`, `POST /api/v1/calendar/leaves` (`FOR UPDATE` + active overlap check -> `409 OVERLAPPING_LEAVE`), `DELETE /api/v1/calendar/leaves/:id`
 - **Delivery Boy Daily Route (`/api/v1/deliveries`, `@Roles('DELIVERY_BOY')`):**
-  - `GET /api/v1/deliveries/today`, `GET /api/v1/deliveries/route?date=YYYY-MM-DD`
+  - `GET /api/v1/deliveries/today`, `GET /api/v1/deliveries/route?date=YYYY-MM-DD` (leave-substitution aware, sorted `societyGroup.sortOrder -> routeSequenceOrder -> fullName`)
+  - `GET/POST /api/v1/deliveries/society-groups`, `PATCH/DELETE /api/v1/deliveries/society-groups/:id`
+  - `PATCH /api/v1/deliveries/sequence` (atomic straight-line sequence + society assignment)
+  - `POST /api/v1/deliveries/mark-delivered` (1-tap delivered setting `actualDeliveredByBoyId` + optional `codCollectedMinor`)
+  - `POST /api/v1/deliveries/leakage-claims` (multipart live-camera photo validated via `ReceiptStorageService`)
+- **Operational Cutoff Rules (`/api/v1/settings`):**
+  - `GET /api/v1/settings/operational-rules` (`@Authenticated()`), `PATCH /api/v1/settings/operational-rules` (`@Roles('SUPER_ADMIN')`, default `19:00 IST` enforced in `CalendarService`)
+- **Vendor & 0-0 Reconciliation (`/api/v1/vendor`):**
+  - `GET/POST /api/v1/vendor/vendors` (`SUPER_ADMIN` / `FINANCE` read), `GET /api/v1/vendor/demand`, `POST /api/v1/vendor/batches`, `POST /api/v1/vendor/batches/:id/allocations` (`FOR UPDATE`), `PATCH /api/v1/vendor/allocations/:id/returns`, `GET /api/v1/vendor/reconciliation`, `POST /api/v1/vendor/leakage/:id/review` (`FOR UPDATE`), `GET /api/v1/vendor/leakage/:id/photo` (IDOR-safe stream)
+- **Partner Salaries & Leave Substitutions (`/api/v1/salary`):**
+  - `GET/POST /api/v1/salary/substitutions`, `DELETE /api/v1/salary/substitutions/:id`
+  - `GET /api/v1/salary/summary`, `GET /api/v1/salary/my`, `POST /api/v1/salary/generate`, `POST /api/v1/salary/:id/mark-paid` (`FOR UPDATE` + `Idempotency-Key`)
+- **COD Cash-in-Hand Ledger (`/api/v1/cod-cash`):**
+  - `GET /api/v1/cod-cash/balances`, `GET /api/v1/cod-cash/my`, `POST /api/v1/cod-cash/collect` (credits customer balance + `LedgerEntry`), `POST /api/v1/cod-cash/handovers` (`FOR UPDATE` + `Idempotency-Key`)
+- **Public Storefront, OTP Auth & Checkout Quote (`/api/v1/public`):**
+  - `GET /api/v1/public/catalog` (`@Public()`), `POST /api/v1/public/otp/request` (`@Public()`), `POST /api/v1/public/otp/verify` (`@Public()`), `POST /api/v1/public/onboarding` (`@Roles('CONSUMER')`, auto-assigns zone), `POST /api/v1/public/checkout-quote` (`@Public()`)
+- **Coupons (`/api/v1/coupons`) & Payment Gateway Webhooks (`/api/v1/payments/webhooks`):**
+  - `GET/POST/PATCH/DELETE /api/v1/coupons` (`SUPER_ADMIN`), `POST /api/v1/coupons/validate` (`@Public()`)
+  - `POST /api/v1/payments/webhooks/cashfree` (`@Public()`, `@SkipCsrf()`, HMAC-SHA256 verified + `FOR UPDATE` idempotent ledger settlement)
+- **Phase 3 — Sub-User RBAC, Reviews, Tickets, PDF Invoices & Policy CMS:**
+  - `GET/POST/PATCH /api/v1/team/roles`, `GET/POST/PATCH /api/v1/team/staff` (`SUPER_ADMIN`)
+  - `GET /api/v1/reviews/public` (`@Public()`), `GET /api/v1/reviews`, `POST /api/v1/reviews` (`CONSUMER`, multipart photo/video <= 25 MB), `PATCH /api/v1/reviews/:id/moderate`, `GET /api/v1/reviews/:id/media`
+  - `POST /api/v1/tickets`, `GET /api/v1/tickets/my`, `GET /api/v1/tickets`, `POST /api/v1/tickets/:id/reply`, `PATCH /api/v1/tickets/:id/status`
+  - `GET /api/v1/invoices/order/:orderId/pdf`, `GET /api/v1/invoices/monthly/:month/pdf` (real PDF 1.4 binary downloads)
+  - `GET /api/v1/policies/public` (`@Public()`), `GET /api/v1/policies`, `PUT /api/v1/policies/:key` (`SUPER_ADMIN`)
 - **Incoming Milk Supply (`/api/v1/supply`):**
   - `GET /api/v1/supply`, `GET /api/v1/supply/reconciliation?date=YYYY-MM-DD`, `GET /api/v1/supply/:id` (`@Roles('SUPER_ADMIN', 'FINANCE')`)
   - `POST /api/v1/supply`, `PATCH /api/v1/supply/:id`, `DELETE /api/v1/supply/:id` (`@Roles('SUPER_ADMIN')`, soft-delete)

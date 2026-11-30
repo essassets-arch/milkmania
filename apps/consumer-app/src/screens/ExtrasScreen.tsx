@@ -42,6 +42,8 @@ export function ExtrasScreen() {
   const [orders, setOrders] = useState<AddonOrder[]>([]);
   const [cart, setCart] = useState<Record<string, number>>({});
   const [deliveryNote, setDeliveryNote] = useState('');
+  const [couponCode, setCouponCode] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<'COD' | 'CASHFREE_ONLINE' | 'PARTIAL_COD'>('COD');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -138,12 +140,15 @@ export function ExtrasScreen() {
         {
           items: cartSummary.selected,
           deliveryNote: deliveryNote.trim() || null,
+          ...(paymentMethod !== 'COD' ? { paymentMethod } : {}),
+          ...(couponCode.trim() ? { couponCode: couponCode.trim().toUpperCase() } : {}),
         },
         idempotencyKeyRef.current,
       );
       idempotencyKeyRef.current = generateIdempotencyKey('ord');
       setCart({});
       setDeliveryNote('');
+      setCouponCode('');
       setNotice(`Order ${created.orderNumber} placed.`);
       setTab('orders');
       await loadData(true);
@@ -314,6 +319,46 @@ export function ExtrasScreen() {
             )}
 
             <View style={commonStyles.card}>
+              <Text style={commonStyles.label}>Coupon Code (Optional)</Text>
+              <TextInput
+                testID="order-coupon-input"
+                value={couponCode}
+                onChangeText={(t) => setCouponCode(t.toUpperCase())}
+                autoCapitalize="characters"
+                placeholder="e.g. FRESH10"
+                placeholderTextColor={colors.textMuted}
+                style={commonStyles.input}
+              />
+              <Text style={[commonStyles.label, { marginTop: 8 }]}>Payment Method</Text>
+              <View style={{ flexDirection: 'row', gap: 6, marginBottom: 8 }}>
+                {(
+                  [
+                    { id: 'CASHFREE_ONLINE', label: 'Online' },
+                    { id: 'PARTIAL_COD', label: 'Partial COD' },
+                    { id: 'COD', label: 'Cash (COD)' },
+                  ] as const
+                ).map((opt) => (
+                  <Pressable
+                    key={opt.id}
+                    testID={`pay-method-${opt.id}`}
+                    style={[
+                      styles.segmentBtn,
+                      { borderWidth: 1, borderColor: colors.border, borderRadius: radii.md },
+                      paymentMethod === opt.id && styles.segmentActive,
+                    ]}
+                    onPress={() => setPaymentMethod(opt.id)}
+                  >
+                    <Text
+                      style={[
+                        styles.segmentText,
+                        paymentMethod === opt.id && styles.segmentTextActive,
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
               <Text style={commonStyles.label}>Delivery Note (Optional)</Text>
               <TextInput
                 testID="order-note-input"

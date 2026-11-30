@@ -15,6 +15,7 @@ import { istDateBoundsToIso } from './format';
 import type {
   AuditLogDto,
   AuthUser,
+  CodCashBalancesResponseDto,
   CustomerCalendarMonthDto,
   CustomerDto,
   FinanceAccountDto,
@@ -23,6 +24,7 @@ import type {
   LedgerEntryDto,
   P2pPaymentDto,
   PaginatedResponse,
+  SalarySummaryResponseDto,
   SupplyReconciliationDto,
   SupplyRecordDto,
 } from './types';
@@ -243,5 +245,37 @@ export const auditApi = {
       })}`,
       { signal },
     );
+  },
+};
+
+export const salaryApi = {
+  getSummary(month?: string, signal?: AbortSignal) {
+    return apiRequest<SalarySummaryResponseDto>(
+      `/salary/summary${buildQueryString({ month })}`,
+      { signal },
+    );
+  },
+  generateStatements(month?: string) {
+    return apiRequest('/salary/generate', { method: 'POST', body: { month } });
+  },
+  markPaid(statementId: string, notes?: string) {
+    return apiRequest(`/salary/${statementId}/mark-paid`, {
+      method: 'POST',
+      body: { notes },
+      idempotencyKey: generateIdempotencyKey('fin_sal'),
+    });
+  },
+};
+
+export const codCashApi = {
+  getBalances(signal?: AbortSignal) {
+    return apiRequest<CodCashBalancesResponseDto>('/cod-cash/balances', { signal });
+  },
+  confirmHandover(body: { deliveryBoyId: string; amountMinor: number; notes?: string }) {
+    return apiRequest('/cod-cash/handovers', {
+      method: 'POST',
+      body,
+      idempotencyKey: generateIdempotencyKey('fin_cod'),
+    });
   },
 };

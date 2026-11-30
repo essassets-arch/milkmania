@@ -1,0 +1,385 @@
+import { createHash, randomBytes, randomInt } from 'node:crypto';
+import {
+  BadRequestException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import {
+  CustomerApprovalStatus,
+  CustomerSubmissionSource,
+  PaymentMethod,
+  UserRole,
+} from '@prisma/client';
+import * as argon2 from 'argon2';
+import type { Response } from 'express';
+import {
+  computeCheckoutQuote,
+  formatInrFromMinor,
+  getPlainErrorMessage,
+  PRODUCT_CATEGORY_LABELS,
+} from '@milkmania/shared';
+import { ARGON2_OPTIONS } from '../../common/constants/auth.constants';
+import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
+import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
+import { PrismaService } from '../../common/prisma/prisma.service';
+import { normalizePhone } from '../../common/utils/phone.util';
+import { AuthService } from '../auth/auth.service';
+import { SettingsService } from '../settings/settings.service';
+import { ZonesService } from '../zones/zones.service';
+
+@Injectable()
+export class PublicStoreService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly authService: AuthService,
+    private readonly zonesService: ZonesService,
+    private readonly settingsService: SettingsService,
+  ) {}
+
+  async getPublicCatalog() {
+    const [milkPouches, products, banners, operationalRules] = await Promise.all([
+      this.prisma.milkPouch.findMany({
+        where: { isActive: true, deletedAt: null },
+        orderBy: [{ sortOrder: 'asc' }, { volumeMl: 'asc' }],
+      }),
+      this.prisma.addonProduct.findMany({
+        where: { isActive: true, deletedAt: null },
+        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+      }),
+      this.prisma.promoBanner.findMany({
+        where: { isActive: true, deletedAt: null },
+        orderBy: [{ displayOrder: 'asc' }, { createdAt: 'desc' }],
+        include: {
+          targetProduct: {
+            select: { id: true, name: true, priceMinor: true, unitLabel: true },
+          },
+        },
+      }),
+      this.settingsService.getOperationalRules(),
+    ]);
+
+    return {
+      operationalRules,
+      milkPouches: milkPouches.map((p) => ({
+        id: p.id,
+        name: p.name,
+        volumeMl: p.volumeMl,
+        priceMinor: p.priceMinor,
+        priceFormatted: formatInrFromMinor(p.priceMinor),
+        description: p.description,
+      })),
+      products: products.map((p) => ({
+        id: p.id,
+        name: p.name,
+        category: p.category,
+        categoryLabel: PRODUCT_CATEGORY_LABELS[p.category] ?? p.category,
+        unitLabel: p.unitLabel,
+        description: p.description,
+        priceMinor: p.priceMinor,
+        priceFormatted: formatInrFromMinor(p.priceMinor),
+        stockQty: p.stockQty,
+        allowCod: p.allowCod,
+        allowPartialCod: p.allowPartialCod,
+        partialCodBps: p.partialCodBps,
+        minOrderQty: p.minOrderQty,
+        minOrderAmountMinor: p.minOrderAmountMinor,
+        imageUrl: p.imageUrl,
+      })),
+      banners: banners.map((b) => ({
+        id: b.id,
+        title: b.title,
+        subtitle: b.subtitle,
+        imageUrl: b.imageUrl,
+        targetProductId: b.targetProductId,
+        targetProduct: b.targetProduct,
+      })),
+    };
+  }
+
+  async requestOtp(phoneRaw: string, channel = 'WHATSAPP') {
+    const phone = normalizePhone(phoneRaw);
+    if (!phone || phone.replace(/[^\d]/g, '').length < 10) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Please enter a valid 10-digit mobile number.',
+        userMessage: 'Please enter a valid 10-digit mobile number.',
+      });
+    }
+
+    const code = String(randomInt(100000, 999999));
+    const codeHash = createHash('sha256').update(`${phone}:${code}`).digest('hex');
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    await this.prisma.otpVerification.create({
+      data: {
+        phone,
+        codeHash,
+        channel: channel.toUpperCase(),
+        expiresAt,
+      },
+    });
+
+    // Optional live WhatsApp Cloud API dispatch when credentials are configured
+    const waToken = process.env.WHATSAPP_CLOUD_TOKEN;
+    const waPhoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+    if (waToken && waPhoneId) {
+      await fetch(`https://graph.facebook.com/v20.0/${waPhoneId}/messages`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${waToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          to: phone.replace(/[^\d]/g, ''),
+          type: 'text',
+          text: { body: `Your Organic HILLS verification code is ${code}. Valid for 10 minutes.` },
+        }),
+      }).catch(() => undefined);
+    }
+
+    return {
+      ok: true,
+      phone,
+      expiresInSeconds: 600,
+      ...(process.env.NODE_ENV !== 'production' ? { devOtp: code } : {}),
+    };
+  }
+
+  async verifyOtp(
+    dto: { phone: string; code: string; clientType?: 'web' | 'mobile' },
+    req: RequestWithContext,
+    res: Response,
+  ) {
+    const phone = normalizePhone(dto.phone);
+    const code = dto.code.trim();
+    const clientType = dto.clientType ?? 'web';
+
+    const latest = await this.prisma.otpVerification.findFirst({
+      where: { phone, consumedAt: null },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (!latest) {
+      throw new BadRequestException({
+        code: 'OTP_INVALID',
+        message: getPlainErrorMessage('OTP_INVALID'),
+        userMessage: getPlainErrorMessage('OTP_INVALID'),
+      });
+    }
+
+    if (latest.expiresAt < new Date()) {
+      throw new BadRequestException({
+        code: 'OTP_EXPIRED',
+        message: getPlainErrorMessage('OTP_EXPIRED'),
+        userMessage: getPlainErrorMessage('OTP_EXPIRED'),
+      });
+    }
+
+    if (latest.attempts >= 5) {
+      throw new BadRequestException({
+        code: 'OTP_ATTEMPTS_EXCEEDED',
+        message: getPlainErrorMessage('OTP_ATTEMPTS_EXCEEDED'),
+        userMessage: getPlainErrorMessage('OTP_ATTEMPTS_EXCEEDED'),
+      });
+    }
+
+    const expectedHash = createHash('sha256').update(`${phone}:${code}`).digest('hex');
+    if (expectedHash !== latest.codeHash) {
+      await this.prisma.otpVerification.update({
+        where: { id: latest.id },
+        data: { attempts: { increment: 1 } },
+      });
+      throw new BadRequestException({
+        code: 'OTP_INVALID',
+        message: getPlainErrorMessage('OTP_INVALID'),
+        userMessage: getPlainErrorMessage('OTP_INVALID'),
+      });
+    }
+
+    await this.prisma.otpVerification.update({
+      where: { id: latest.id },
+      data: { consumedAt: new Date() },
+    });
+
+    let existingUser = await this.prisma.user.findFirst({
+      where: { phone, deletedAt: null },
+      include: { customerProfile: { select: { id: true, addressLine: true } } },
+    });
+
+    let isNewCustomer = false;
+
+    if (!existingUser) {
+      isNewCustomer = true;
+      const randomPwdHash = await argon2.hash(
+        randomBytes(24).toString('base64url'),
+        ARGON2_OPTIONS,
+      );
+      existingUser = await this.prisma.runInTransaction(async (tx) => {
+        const u = await tx.user.create({
+          data: {
+            role: UserRole.CONSUMER,
+            fullName: 'Organic HILLS Customer',
+            phone,
+            passwordHash: randomPwdHash,
+            isActive: true,
+          },
+        });
+        const cp = await tx.customerProfile.create({
+          data: {
+            userId: u.id,
+            addressLine: '',
+            approvalStatus: CustomerApprovalStatus.PENDING_APPROVAL,
+            submissionSource: CustomerSubmissionSource.SELF_REGISTERED,
+          },
+          select: { id: true, addressLine: true },
+        });
+        return { ...u, customerProfile: cp };
+      });
+    }
+
+    const sessionResult = await this.authService.issueSessionForUserId(
+      existingUser.id,
+      clientType,
+      req,
+      res,
+    );
+
+    const needsProfileOnboarding =
+      isNewCustomer ||
+      !existingUser.customerProfile?.addressLine ||
+      existingUser.fullName === 'Organic HILLS Customer';
+
+    return {
+      ...sessionResult,
+      isNewCustomer,
+      needsProfileOnboarding,
+    };
+  }
+
+  async completeOnboarding(
+    dto: {
+      fullName: string;
+      addressLine: string;
+      landmark?: string;
+      latitude?: number;
+      longitude?: number;
+    },
+    actor: AuthenticatedUser,
+  ) {
+    if (!actor.customerProfileId) {
+      throw new UnauthorizedException({
+        code: 'ACCOUNT_INACTIVE',
+        message: getPlainErrorMessage('ACCOUNT_INACTIVE'),
+        userMessage: getPlainErrorMessage('ACCOUNT_INACTIVE'),
+      });
+    }
+
+    let matchedZoneId: string | null = null;
+    let matchedBoyId: string | null = null;
+    let matchedZoneName: string | null = null;
+
+    if (typeof dto.latitude === 'number' && typeof dto.longitude === 'number') {
+      const zoneMatch = await this.zonesService.findZoneForCoordinates(
+        dto.latitude,
+        dto.longitude,
+      );
+      if (zoneMatch) {
+        matchedZoneId = zoneMatch.zoneId;
+        matchedBoyId = zoneMatch.assignedDeliveryBoyId;
+        matchedZoneName = zoneMatch.zoneName;
+      }
+    }
+
+    const updated = await this.prisma.runInTransaction(async (tx) => {
+      await tx.user.update({
+        where: { id: actor.userId },
+        data: { fullName: dto.fullName.trim() },
+      });
+
+      return tx.customerProfile.update({
+        where: { id: actor.customerProfileId! },
+        data: {
+          addressLine: dto.addressLine.trim(),
+          landmark: dto.landmark?.trim() || null,
+          latitude: dto.latitude ?? null,
+          longitude: dto.longitude ?? null,
+          ...(matchedZoneId ? { zoneId: matchedZoneId } : {}),
+          ...(matchedBoyId ? { assignedDeliveryBoyId: matchedBoyId } : {}),
+          approvalStatus: CustomerApprovalStatus.APPROVED,
+          approvedAt: new Date(),
+        },
+        select: {
+          id: true,
+          addressLine: true,
+          landmark: true,
+          latitude: true,
+          longitude: true,
+          approvalStatus: true,
+          zoneId: true,
+          assignedDeliveryBoyId: true,
+        },
+      });
+    });
+
+    return {
+      ok: true,
+      customerProfile: updated,
+      matchedZoneName,
+    };
+  }
+
+  async computeQuote(dto: {
+    items: Array<{ addonProductId: string; quantity: number }>;
+    paymentMethod?: PaymentMethod;
+    couponCode?: string;
+  }) {
+    const productIds = Array.from(new Set(dto.items.map((i) => i.addonProductId)));
+    const products = await this.prisma.addonProduct.findMany({
+      where: { id: { in: productIds }, isActive: true, deletedAt: null },
+    });
+    const productMap = new Map(products.map((p) => [p.id, p]));
+
+    const rules = dto.items.map((item) => {
+      const p = productMap.get(item.addonProductId);
+      if (!p) {
+        throw new BadRequestException({
+          code: 'PRODUCT_UNAVAILABLE',
+          message: getPlainErrorMessage('PRODUCT_UNAVAILABLE'),
+          userMessage: getPlainErrorMessage('PRODUCT_UNAVAILABLE'),
+        });
+      }
+      return {
+        productId: p.id,
+        productName: p.name,
+        unitPriceMinor: p.priceMinor,
+        quantity: item.quantity,
+        allowCod: p.allowCod,
+        allowPartialCod: p.allowPartialCod,
+        partialCodBps: p.partialCodBps,
+        minOrderQty: p.minOrderQty,
+        minOrderAmountMinor: p.minOrderAmountMinor,
+      };
+    });
+
+    const coupon = dto.couponCode?.trim()
+      ? await this.prisma.coupon.findUnique({
+          where: { code: dto.couponCode.trim().toUpperCase() },
+        })
+      : null;
+
+    if (dto.couponCode?.trim() && !coupon) {
+      throw new BadRequestException({
+        code: 'COUPON_INVALID',
+        message: getPlainErrorMessage('COUPON_INVALID'),
+        userMessage: getPlainErrorMessage('COUPON_INVALID'),
+      });
+    }
+
+    return computeCheckoutQuote({
+      items: rules,
+      paymentMethod: dto.paymentMethod ?? PaymentMethod.CASHFREE_ONLINE,
+      coupon,
+    });
+  }
+}

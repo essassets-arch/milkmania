@@ -105,6 +105,8 @@ export const consumerApi = {
       items: Array<{ addonProductId: string; quantity: number }>;
       deliveryAddress?: string;
       deliveryNote?: string | null;
+      paymentMethod?: 'CASHFREE_ONLINE' | 'COD' | 'PARTIAL_COD';
+      couponCode?: string | null;
     },
     idempotencyKey: string,
   ) =>
@@ -112,6 +114,18 @@ export const consumerApi = {
       method: 'POST',
       idempotencyKey,
       body: input,
+    }),
+
+  validateCoupon: (code: string, subtotalMinor: number) =>
+    apiRequest<{
+      valid: boolean;
+      code: string;
+      discountMinor: number;
+      finalAmountMinor: number;
+    }>('/coupons/validate', {
+      method: 'POST',
+      skipAuth: true,
+      body: { code, subtotalMinor },
     }),
 
   getMyOrders: (params?: { page?: number; limit?: number }) =>

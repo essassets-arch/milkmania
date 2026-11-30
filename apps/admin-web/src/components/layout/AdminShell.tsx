@@ -5,12 +5,16 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Activity,
+  Banknote,
   ChevronLeft,
   ChevronRight,
+  ClipboardCheck,
   CreditCard,
   Droplets,
+  FileText,
   IndianRupee,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   MapPin,
   Menu,
@@ -18,9 +22,13 @@ import {
   Package,
   Search,
   Settings,
+  Shield,
   ShoppingBag,
+  Star,
+  Tag,
   Truck,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import { customersApi, ordersApi, p2pApi } from '@/lib/admin-api';
@@ -43,8 +51,11 @@ const TOP_GROUPS: NavGroup[] = [
     title: 'Core',
     items: [
       { href: '/', label: 'Overview', icon: LayoutDashboard },
+      { href: '/vendor-ops', label: 'Vendor & 0-0 Sheet', icon: ClipboardCheck },
       { href: '/supply', label: 'Incoming Supply', icon: Droplets },
       { href: '/orders', label: 'Extra Orders', icon: ShoppingBag, badgeKey: 'placedOrders' },
+      { href: '/tickets', label: 'Support Tickets', icon: LifeBuoy },
+      { href: '/reviews', label: 'Customer Reviews', icon: Star },
       { href: '/payments', label: 'Payment Checks', icon: CreditCard, badgeKey: 'pendingPayments' },
     ],
   },
@@ -53,9 +64,12 @@ const TOP_GROUPS: NavGroup[] = [
     items: [
       { href: '/customers', label: 'Customers', icon: Users, badgeKey: 'pendingCustomers' },
       { href: '/delivery-boys', label: 'Delivery Partners', icon: Truck },
+      { href: '/salaries', label: 'Salaries & Leave', icon: Wallet },
+      { href: '/cod-cash', label: 'COD Cash', icon: Banknote },
       { href: '/zones', label: 'Delivery Areas', icon: MapPin },
       { href: '/milk-pouches', label: 'Milk Pouches', icon: Milk },
       { href: '/catalog', label: 'Products & Banners', icon: Package },
+      { href: '/coupons', label: 'Coupons & Offers', icon: Tag },
     ],
   },
   {
@@ -67,6 +81,8 @@ const TOP_GROUPS: NavGroup[] = [
 const SYSTEM_GROUP: NavGroup = {
   title: 'System',
   items: [
+    { href: '/team', label: 'Team & Roles', icon: Shield },
+    { href: '/policies', label: 'Terms & Rules CMS', icon: FileText },
     { href: '/activity', label: 'Activity Log', icon: Activity },
     { href: '/settings', label: 'Account & Settings', icon: Settings },
   ],

@@ -1,0 +1,117 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
+import { TicketPriority, TicketStatus, UserRole } from '@prisma/client';
+import {
+  IsBoolean,
+  IsEnum,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
+import {
+  CurrentUser,
+  type AuthenticatedUser,
+} from '../../common/decorators/current-user.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
+import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
+import { ParseEntityIdPipe } from '../../common/pipes/parse-entity-id.pipe';
+import { TicketsService } from './tickets.service';
+
+class CreateTicketDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(140)
+  subject!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  category?: string;
+
+  @IsString()
+  @MinLength(5)
+  @MaxLength(2000)
+  description!: string;
+
+  @IsOptional()
+  @IsEnum(TicketPriority)
+  priority?: TicketPriority;
+}
+
+class ReplyTicketDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(2000)
+  message!: string;
+
+  @IsOptional()
+  @IsBoolean()
+  isInternal?: boolean;
+}
+
+class UpdateTicketStatusDto {
+  @IsEnum(TicketStatus)
+  status!: TicketStatus;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  resolutionNote?: string;
+}
+
+@Controller('tickets')
+export class TicketsController {
+  constructor(private readonly ticketsService: TicketsService) {}
+
+  @Post()
+  @Roles(UserRole.CONSUMER)
+  create(
+    @Body() dto: CreateTicketDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.ticketsService.createTicket(dto, user, req);
+  }
+
+  @Get('my')
+  @Roles(UserRole.CONSUMER)
+  listMy(@CurrentUser() user: AuthenticatedUser) {
+    return this.ticketsService.listMyTickets(user);
+  }
+
+  @Get()
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  listAll(@Query('status') status?: TicketStatus) {
+    return this.ticketsService.listAllTickets(status);
+  }
+
+  @Post(':id/reply')
+  @Roles(UserRole.CONSUMER, UserRole.SUPER_ADMIN, UserRole.STAFF)
+  reply(
+    @Param('id', ParseEntityIdPipe) id: string,
+    @Body() dto: ReplyTicketDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.ticketsService.replyToTicket(id, dto, user);
+  }
+
+  @Patch(':id/status')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  updateStatus(
+    @Param('id', ParseEntityIdPipe) id: string,
+    @Body() dto: UpdateTicketStatusDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.ticketsService.updateStatus(id, dto, user, req);
+  }
+}

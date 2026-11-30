@@ -1,11 +1,16 @@
-import { Transform } from 'class-transformer';
+import { SalaryMode } from '@prisma/client';
+import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
   IsEmail,
+  IsEnum,
+  IsInt,
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
+  Min,
   MinLength,
   ValidateIf,
 } from 'class-validator';
@@ -73,4 +78,22 @@ export class CreateDeliveryBoyDto {
   @ValidateIf((_obj, value) => value !== undefined)
   @IsBoolean()
   isActive?: boolean;
+
+  @IsOptional()
+  @IsEnum(SalaryMode)
+  salaryMode?: SalaryMode;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(100000)
+  ratePerLitreMinor?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(10000)
+  commissionBps?: number;
 }

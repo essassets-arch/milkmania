@@ -7,6 +7,7 @@ export interface AuthenticatedUser {
   sessionId: string;
   deliveryBoyProfileId?: string | null;
   customerProfileId?: string | null;
+  vendorProfileId?: string | null;
 }
 
 export const CurrentUser = createParamDecorator(

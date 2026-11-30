@@ -27,6 +27,9 @@ const SEED_IDS = {
   pouch5L: 'pouch_5l',
   addonGhee: 'addon_ghee_01',
   promoGhee: 'promo_ghee_01',
+  vendorUser: 'usr_vendor_01',
+  vendorProfile: 'vendor_profile_01',
+  societyTowerA: 'soc_green_valley_a',
 } as const;
 
 async function hashPassword(password: string): Promise<string> {
@@ -459,6 +462,146 @@ async function main() {
       displayOrder: 1,
     },
   });
+
+  // Phase 1 Core Ops seed: default 7:00 PM IST cutoff rule, main Vendor, and society group
+  await prisma.operationalRule.upsert({
+    where: { id: 'default' },
+    update: {},
+    create: {
+      id: 'default',
+      cutoffHourIst: 19,
+      cutoffMinuteIst: 0,
+      cutoffEnabled: true,
+    },
+  });
+
+  const vendorUser = await upsertSeedUser({
+    id: SEED_IDS.vendorUser,
+    role: UserRole.VENDOR,
+    fullName: 'Organic HILLS Dairy Vendor',
+    email: process.env.SEED_VENDOR_EMAIL || 'vendor@organichills.in',
+    phone: '+919000000005',
+    password: process.env.SEED_VENDOR_PASSWORD || 'Vendor@12345',
+  });
+
+  await prisma.vendorProfile.upsert({
+    where: { userId: vendorUser.id },
+    update: {
+      companyName: 'Organic HILLS Gir Dairy Farm',
+      contactPhone: '+919000000005',
+      ratePerLitreMinor: 5500,
+      isActive: true,
+      deletedAt: null,
+    },
+    create: {
+      id: SEED_IDS.vendorProfile,
+      userId: vendorUser.id,
+      companyName: 'Organic HILLS Gir Dairy Farm',
+      contactPhone: '+919000000005',
+      ratePerLitreMinor: 5500,
+      notes: 'Primary farm milk supplier',
+      isActive: true,
+    },
+  });
+
+  const towerA = await prisma.customerSocietyGroup.upsert({
+    where: { id: SEED_IDS.societyTowerA },
+    update: {
+      deliveryBoyId: rameshProfile.id,
+      zoneId: greenValleyZone.id,
+      name: 'Green Valley Apartments',
+      sortOrder: 1,
+    },
+    create: {
+      id: SEED_IDS.societyTowerA,
+      deliveryBoyId: rameshProfile.id,
+      zoneId: greenValleyZone.id,
+      name: 'Green Valley Apartments',
+      sortOrder: 1,
+    },
+  });
+
+  await prisma.customerProfile.update({
+    where: { id: anitaProfile.id },
+    data: {
+      societyGroupId: towerA.id,
+      routeSequenceOrder: 1,
+    },
+  });
+
+  // Phase 2 default coupon & seasonal product examples
+  await prisma.coupon.upsert({
+    where: { code: 'FRESH10' },
+    update: {
+      description: '10% off on orders above ₹500 (max ₹150 discount)',
+      type: 'PERCENTAGE',
+      value: 10,
+      minOrderMinor: 50000,
+      maxDiscountMinor: 15000,
+      usageLimit: 500,
+      isActive: true,
+    },
+    create: {
+      code: 'FRESH10',
+      description: '10% off on orders above ₹500 (max ₹150 discount)',
+      type: 'PERCENTAGE',
+      value: 10,
+      minOrderMinor: 50000,
+      maxDiscountMinor: 15000,
+      usageLimit: 500,
+      isActive: true,
+    },
+  });
+
+  // Phase 3 default StaffRole & Policy Documents (T&C / Delivery Rules / Refund Policy)
+  await prisma.staffRole.upsert({
+    where: { name: 'Operations Manager' },
+    update: {
+      description: 'Manages daily customers, extra orders, tickets, and reviews',
+      permissions: ['MANAGE_CUSTOMERS', 'MANAGE_ORDERS', 'MANAGE_TICKETS', 'MANAGE_REVIEWS'],
+      isActive: true,
+    },
+    create: {
+      name: 'Operations Manager',
+      description: 'Manages daily customers, extra orders, tickets, and reviews',
+      permissions: ['MANAGE_CUSTOMERS', 'MANAGE_ORDERS', 'MANAGE_TICKETS', 'MANAGE_REVIEWS'],
+      isActive: true,
+    },
+  });
+
+  const defaultPolicies = [
+    {
+      key: 'TERMS_AND_CONDITIONS',
+      title: 'Terms & Conditions',
+      contentMarkdown:
+        '1. Daily milk delivery quantities must be updated before 7:00 PM IST for the next morning.\n2. Monthly postpaid milk bills are generated on the 1st of every month and payable via Online Payment or Cash on Delivery.\n3. Organic HILLS reserves the right to adjust seasonal produce availability based on farm harvest.',
+    },
+    {
+      key: 'DELIVERY_RULES',
+      title: 'Daily Milk & Produce Delivery Rules',
+      contentMarkdown:
+        '• Morning deliveries run between 5:30 AM and 8:00 AM.\n• Please mark out-of-town leave dates before 7:00 PM the previous evening.\n• Keep a clean insulated bag or basket outside your door for contactless drop-off.',
+    },
+    {
+      key: 'REFUND_POLICY',
+      title: 'Freshness & Replacement Policy',
+      contentMarkdown:
+        'If any milk pouch is leaked or damaged upon delivery, please raise a Support Ticket within 4 hours of delivery. Verified issues are credited directly to your monthly account.',
+    },
+  ];
+
+  for (const pol of defaultPolicies) {
+    await prisma.policyDocument.upsert({
+      where: { key: pol.key },
+      update: { title: pol.title, contentMarkdown: pol.contentMarkdown },
+      create: {
+        key: pol.key,
+        title: pol.title,
+        contentMarkdown: pol.contentMarkdown,
+        updatedByUserId: adminUser.id,
+      },
+    });
+  }
 
   console.log('Seed completed cleanly for Organic HILLS (Milk Mania).');
 }

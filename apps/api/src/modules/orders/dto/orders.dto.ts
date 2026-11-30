@@ -16,7 +16,7 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
-import { AddonOrderStatus } from '@prisma/client';
+import { AddonOrderStatus, PaymentMethod } from '@prisma/client';
 import { ENTITY_ID_REGEX } from '@milkmania/shared';
 import { IsIstDateString } from '../../../common/decorators/is-ist-date.decorator';
 import { trimString } from '../../../common/dto/dto-transforms';
@@ -55,6 +55,17 @@ export class CreateOrderDto {
   @IsString()
   @MaxLength(300)
   deliveryNote?: string | null;
+
+  @IsOptional()
+  @IsEnum(PaymentMethod)
+  paymentMethod?: PaymentMethod;
+
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== undefined && v !== null)
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(32)
+  couponCode?: string | null;
 }
 
 export class ListMyOrdersDto extends PaginationQueryDto {

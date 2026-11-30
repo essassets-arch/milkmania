@@ -1,0 +1,893 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import {
+  CustomerApprovalStatus,
+  DeliveryStatus,
+  LeakageClaimStatus,
+  UserRole,
+} from '@prisma/client';
+import * as argon2 from 'argon2';
+import {
+  computeZeroZeroReconciliation,
+  dbDateToIstString,
+  getPlainErrorMessage,
+  getTodayIst,
+  istDateToDbDate,
+} from '@milkmania/shared';
+import { ARGON2_OPTIONS } from '../../common/constants/auth.constants';
+import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
+import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
+import { PrismaService } from '../../common/prisma/prisma.service';
+import { ReceiptStorageService } from '../../common/uploads/receipt-storage.service';
+import { getTrustedClientIp } from '../../common/utils/ip.util';
+import { normalizePhone } from '../../common/utils/phone.util';
+import { AuditService } from '../audit/audit.service';
+import { EffectiveMilkResolver } from '../calendar/effective-milk.resolver';
+
+@Injectable()
+export class VendorService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+    private readonly resolver: EffectiveMilkResolver,
+    private readonly storage: ReceiptStorageService,
+  ) {}
+
+  private async resolveActiveVendorId(
+    actor: AuthenticatedUser,
+    explicitVendorId?: string,
+  ): Promise<string> {
+    if (actor.role === UserRole.VENDOR) {
+      if (!actor.vendorProfileId) {
+        throw new UnauthorizedException({
+          code: 'ACCOUNT_INACTIVE',
+          message: getPlainErrorMessage('ACCOUNT_INACTIVE'),
+          userMessage: getPlainErrorMessage('ACCOUNT_INACTIVE'),
+        });
+      }
+      return actor.vendorProfileId;
+    }
+
+    if (explicitVendorId) {
+      const found = await this.prisma.vendorProfile.findFirst({
+        where: { id: explicitVendorId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!found) {
+        throw new NotFoundException({
+          code: 'NOT_FOUND',
+          message: getPlainErrorMessage('NOT_FOUND'),
+          userMessage: getPlainErrorMessage('NOT_FOUND'),
+        });
+      }
+      return found.id;
+    }
+
+    const first = await this.prisma.vendorProfile.findFirst({
+      where: { isActive: true, deletedAt: null },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+    });
+    if (!first) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'No active milk vendor is configured yet.',
+        userMessage: 'No active milk vendor is configured yet.',
+      });
+    }
+    return first.id;
+  }
+
+  async listVendors() {
+    const vendors = await this.prisma.vendorProfile.findMany({
+      where: { deletedAt: null, user: { deletedAt: null } },
+      orderBy: { createdAt: 'asc' },
+      include: {
+        user: {
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            phone: true,
+            isActive: true,
+          },
+        },
+      },
+    });
+    return {
+      items: vendors.map((v) => ({
+        id: v.id,
+        userId: v.userId,
+        companyName: v.companyName,
+        contactPhone: v.contactPhone,
+        ratePerLitreMinor: v.ratePerLitreMinor,
+        notes: v.notes,
+        isActive: v.isActive && v.user.isActive,
+        fullName: v.user.fullName,
+        email: v.user.email,
+        phone: v.user.phone,
+        createdAt: v.createdAt,
+      })),
+    };
+  }
+
+  async createVendor(
+    dto: {
+      fullName: string;
+      companyName: string;
+      phone: string;
+      email?: string;
+      password: string;
+      ratePerLitreMinor?: number;
+      notes?: string;
+    },
+    actor: AuthenticatedUser,
+    req: RequestWithContext,
+  ) {
+    const phone = normalizePhone(dto.phone);
+    const email = dto.email?.trim().toLowerCase() || null;
+
+    const existing = await this.prisma.user.findFirst({
+      where: {
+        deletedAt: null,
+        OR: [{ phone }, ...(email ? [{ email }] : [])],
+      },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new ConflictException({
+        code: 'CONFLICT',
+        message: getPlainErrorMessage('CONFLICT'),
+        userMessage: getPlainErrorMessage('CONFLICT'),
+      });
+    }
+
+    const passwordHash = await argon2.hash(dto.password, ARGON2_OPTIONS);
+    const created = await this.prisma.runInTransaction(async (tx) => {
+      const user = await tx.user.create({
+        data: {
+          role: UserRole.VENDOR,
+          fullName: dto.fullName.trim(),
+          phone,
+          email,
+          passwordHash,
+          isActive: true,
+        },
+      });
+      const profile = await tx.vendorProfile.create({
+        data: {
+          userId: user.id,
+          companyName: dto.companyName.trim(),
+          contactPhone: phone,
+          ratePerLitreMinor: dto.ratePerLitreMinor ?? 5500,
+          notes: dto.notes?.trim() || null,
+          isActive: true,
+        },
+      });
+      await this.audit.log(
+        {
+          actorUserId: actor.userId,
+          actorRole: actor.role,
+          action: 'VENDOR_CREATED',
+          entityType: 'VendorProfile',
+          entityId: profile.id,
+          after: { companyName: profile.companyName, phone, email },
+          ipAddress: getTrustedClientIp(req),
+          userAgent: req.header('user-agent') ?? null,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+      return { user, profile };
+    });
+
+    return {
+      id: created.profile.id,
+      userId: created.user.id,
+      companyName: created.profile.companyName,
+      fullName: created.user.fullName,
+      phone: created.user.phone,
+      email: created.user.email,
+      ratePerLitreMinor: created.profile.ratePerLitreMinor,
+      isActive: true,
+    };
+  }
+
+  /**
+   * Computes exact morning route demand per active delivery boy for `dateYmd`
+   * (reflecting consumer calendar overrides, leaves, and admin leave substitutions).
+   */
+  async getDemandForDate(dateYmd?: string) {
+    const targetDate = dateYmd ?? getTodayIst();
+    const dbDate = istDateToDbDate(targetDate);
+
+    const [boys, substitutions, customers] = await Promise.all([
+      this.prisma.deliveryBoyProfile.findMany({
+        where: { isActive: true, deletedAt: null, user: { isActive: true, deletedAt: null } },
+        orderBy: { user: { fullName: 'asc' } },
+        select: {
+          id: true,
+          employeeCode: true,
+          user: { select: { fullName: true, phone: true } },
+        },
+      }),
+      this.prisma.deliveryBoyLeaveSubstitution.findMany({
+        where: {
+          isActive: true,
+          startDate: { lte: dbDate },
+          endDate: { gte: dbDate },
+        },
+        select: {
+          absentDeliveryBoyId: true,
+          substituteDeliveryBoyId: true,
+        },
+      }),
+      this.prisma.customerProfile.findMany({
+        where: {
+          approvalStatus: CustomerApprovalStatus.APPROVED,
+          deletedAt: null,
+          assignedDeliveryBoyId: { not: null },
+          user: { isActive: true, deletedAt: null },
+        },
+        select: {
+          id: true,
+          assignedDeliveryBoyId: true,
+          approvalStatus: true,
+          deletedAt: true,
+        },
+      }),
+    ]);
+
+    const subMap = new Map<string, string>();
+    for (const s of substitutions) {
+      subMap.set(s.absentDeliveryBoyId, s.substituteDeliveryBoyId);
+    }
+
+    const resolvedMap = await this.resolver.resolveForCustomersOnDate(
+      targetDate,
+      customers.map((c) => ({
+        id: c.id,
+        approvalStatus: c.approvalStatus,
+        deletedAt: c.deletedAt,
+      })),
+    );
+
+    const perBoy = new Map<
+      string,
+      {
+        deliveryBoyId: string;
+        fullName: string;
+        phone: string;
+        employeeCode: string | null;
+        activeCustomerCount: number;
+        requiredPouches: number;
+        requiredVolumeMl: number;
+        coveringForAbsentBoy: boolean;
+      }
+    >();
+
+    for (const b of boys) {
+      perBoy.set(b.id, {
+        deliveryBoyId: b.id,
+        fullName: b.user.fullName,
+        phone: b.user.phone,
+        employeeCode: b.employeeCode,
+        activeCustomerCount: 0,
+        requiredPouches: 0,
+        requiredVolumeMl: 0,
+        coveringForAbsentBoy: substitutions.some(
+          (s) => s.substituteDeliveryBoyId === b.id,
+        ),
+      });
+    }
+
+    for (const c of customers) {
+      const resolved = resolvedMap.get(c.id);
+      if (!resolved || resolved.onLeave || !resolved.isDeliverable || resolved.totalLitresMl <= 0) {
+        continue;
+      }
+      const primaryBoyId = c.assignedDeliveryBoyId!;
+      const effectiveBoyId = subMap.get(primaryBoyId) ?? primaryBoyId;
+      const bucket = perBoy.get(effectiveBoyId);
+      if (!bucket) continue;
+      bucket.activeCustomerCount += 1;
+      bucket.requiredPouches += resolved.totalPouches;
+      bucket.requiredVolumeMl += resolved.totalLitresMl;
+    }
+
+    const items = Array.from(perBoy.values());
+    const totalPouches = items.reduce((s, i) => s + i.requiredPouches, 0);
+    const totalVolumeMl = items.reduce((s, i) => s + i.requiredVolumeMl, 0);
+
+    return {
+      date: targetDate,
+      totalPouches,
+      totalVolumeMl,
+      totalLitres: Number((totalVolumeMl / 1000).toFixed(2)),
+      deliveryBoys: items,
+    };
+  }
+
+  async upsertDailyBatch(
+    dto: {
+      supplyDate: string;
+      totalImportedPouches: number;
+      totalImportedVolumeMl?: number;
+      vendorId?: string;
+      notes?: string;
+    },
+    actor: AuthenticatedUser,
+    req: RequestWithContext,
+  ) {
+    const vendorId = await this.resolveActiveVendorId(actor, dto.vendorId);
+    const dbDate = istDateToDbDate(dto.supplyDate);
+    const volumeMl = dto.totalImportedVolumeMl ?? dto.totalImportedPouches * 1000;
+
+    const batch = await this.prisma.runInTransaction(async (tx) => {
+      const existing = await tx.vendorDailyBatch.findUnique({
+        where: { vendorId_supplyDate: { vendorId, supplyDate: dbDate } },
+        include: { allocations: { select: { allocatedPouches: true } } },
+      });
+
+      if (existing) {
+        const allocatedSum = existing.allocations.reduce(
+          (s, a) => s + a.allocatedPouches,
+          0,
+        );
+        if (dto.totalImportedPouches < allocatedSum) {
+          throw new BadRequestException({
+            code: 'ALLOCATION_EXCEEDS_BATCH',
+            message: getPlainErrorMessage('ALLOCATION_EXCEEDS_BATCH'),
+            userMessage: getPlainErrorMessage('ALLOCATION_EXCEEDS_BATCH'),
+          });
+        }
+      }
+
+      const saved = await tx.vendorDailyBatch.upsert({
+        where: { vendorId_supplyDate: { vendorId, supplyDate: dbDate } },
+        update: {
+          totalImportedPouches: dto.totalImportedPouches,
+          totalImportedVolumeMl: volumeMl,
+          notes: dto.notes?.trim() || null,
+        },
+        create: {
+          vendorId,
+          supplyDate: dbDate,
+          totalImportedPouches: dto.totalImportedPouches,
+          totalImportedVolumeMl: volumeMl,
+          notes: dto.notes?.trim() || null,
+        },
+      });
+
+      await this.audit.log(
+        {
+          actorUserId: actor.userId,
+          actorRole: actor.role,
+          action: 'VENDOR_DAILY_BATCH_UPSERTED',
+          entityType: 'VendorDailyBatch',
+          entityId: saved.id,
+          after: {
+            supplyDate: dto.supplyDate,
+            totalImportedPouches: saved.totalImportedPouches,
+            totalImportedVolumeMl: saved.totalImportedVolumeMl,
+          },
+          ipAddress: getTrustedClientIp(req),
+          userAgent: req.header('user-agent') ?? null,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+
+      return saved;
+    });
+
+    return {
+      id: batch.id,
+      vendorId: batch.vendorId,
+      supplyDate: dbDateToIstString(batch.supplyDate),
+      totalImportedPouches: batch.totalImportedPouches,
+      totalImportedVolumeMl: batch.totalImportedVolumeMl,
+      notes: batch.notes,
+    };
+  }
+
+  async setBatchAllocations(
+    batchId: string,
+    allocations: Array<{
+      deliveryBoyId: string;
+      allocatedPouches: number;
+      notes?: string;
+    }>,
+    actor: AuthenticatedUser,
+    req: RequestWithContext,
+  ) {
+    const result = await this.prisma.runInTransaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT id FROM vendor_daily_batches WHERE id = ${batchId} FOR UPDATE
+      `;
+
+      const batch = await tx.vendorDailyBatch.findUnique({
+        where: { id: batchId },
+      });
+      if (!batch) {
+        throw new NotFoundException({
+          code: 'NOT_FOUND',
+          message: getPlainErrorMessage('NOT_FOUND'),
+          userMessage: getPlainErrorMessage('NOT_FOUND'),
+        });
+      }
+
+      if (
+        actor.role === UserRole.VENDOR &&
+        actor.vendorProfileId !== batch.vendorId
+      ) {
+        throw new ForbiddenException({
+          code: 'FORBIDDEN',
+          message: getPlainErrorMessage('FORBIDDEN'),
+          userMessage: getPlainErrorMessage('FORBIDDEN'),
+        });
+      }
+
+      const seen = new Set<string>();
+      let totalRequested = 0;
+      for (const item of allocations) {
+        if (seen.has(item.deliveryBoyId)) {
+          throw new BadRequestException({
+            code: 'VALIDATION_ERROR',
+            message: 'Each delivery partner can only appear once.',
+            userMessage: 'Each delivery partner can only appear once.',
+          });
+        }
+        seen.add(item.deliveryBoyId);
+        totalRequested += item.allocatedPouches;
+      }
+
+      if (totalRequested > batch.totalImportedPouches) {
+        throw new BadRequestException({
+          code: 'ALLOCATION_EXCEEDS_BATCH',
+          message: getPlainErrorMessage('ALLOCATION_EXCEEDS_BATCH'),
+          userMessage: getPlainErrorMessage('ALLOCATION_EXCEEDS_BATCH'),
+        });
+      }
+
+      const boyIds = Array.from(seen);
+      if (boyIds.length > 0) {
+        const validBoys = await tx.deliveryBoyProfile.findMany({
+          where: { id: { in: boyIds }, deletedAt: null },
+          select: { id: true },
+        });
+        if (validBoys.length !== boyIds.length) {
+          throw new BadRequestException({
+            code: 'INVALID_REFERENCE',
+            message: getPlainErrorMessage('INVALID_REFERENCE'),
+            userMessage: getPlainErrorMessage('INVALID_REFERENCE'),
+          });
+        }
+      }
+
+      const savedRows = [];
+      for (const item of allocations) {
+        const row = await tx.vendorBoyAllocation.upsert({
+          where: {
+            batchId_deliveryBoyId: {
+              batchId: batch.id,
+              deliveryBoyId: item.deliveryBoyId,
+            },
+          },
+          update: {
+            allocatedPouches: item.allocatedPouches,
+            notes: item.notes?.trim() || null,
+          },
+          create: {
+            batchId: batch.id,
+            deliveryBoyId: item.deliveryBoyId,
+            supplyDate: batch.supplyDate,
+            allocatedPouches: item.allocatedPouches,
+            notes: item.notes?.trim() || null,
+          },
+        });
+        savedRows.push(row);
+      }
+
+      await this.audit.log(
+        {
+          actorUserId: actor.userId,
+          actorRole: actor.role,
+          action: 'VENDOR_ALLOCATIONS_SAVED',
+          entityType: 'VendorDailyBatch',
+          entityId: batch.id,
+          after: {
+            totalAllocatedPouches: totalRequested,
+            unallocatedPouches: batch.totalImportedPouches - totalRequested,
+            boyCount: savedRows.length,
+          },
+          ipAddress: getTrustedClientIp(req),
+          userAgent: req.header('user-agent') ?? null,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+
+      return {
+        batchId: batch.id,
+        supplyDate: dbDateToIstString(batch.supplyDate),
+        totalImportedPouches: batch.totalImportedPouches,
+        totalAllocatedPouches: totalRequested,
+        unallocatedPouches: batch.totalImportedPouches - totalRequested,
+        allocations: savedRows,
+      };
+    });
+
+    return result;
+  }
+
+  async updateReturnedPouches(
+    allocationId: string,
+    returnedPouches: number,
+    notes: string | undefined,
+    actor: AuthenticatedUser,
+    req: RequestWithContext,
+  ) {
+    const updated = await this.prisma.runInTransaction(async (tx) => {
+      const alloc = await tx.vendorBoyAllocation.findUnique({
+        where: { id: allocationId },
+        include: { batch: true },
+      });
+      if (!alloc) {
+        throw new NotFoundException({
+          code: 'NOT_FOUND',
+          message: getPlainErrorMessage('NOT_FOUND'),
+          userMessage: getPlainErrorMessage('NOT_FOUND'),
+        });
+      }
+      if (
+        actor.role === UserRole.VENDOR &&
+        actor.vendorProfileId !== alloc.batch.vendorId
+      ) {
+        throw new ForbiddenException({
+          code: 'FORBIDDEN',
+          message: getPlainErrorMessage('FORBIDDEN'),
+          userMessage: getPlainErrorMessage('FORBIDDEN'),
+        });
+      }
+      if (returnedPouches > alloc.allocatedPouches) {
+        throw new BadRequestException({
+          code: 'VALIDATION_ERROR',
+          message: 'Returned pouches cannot exceed assigned pouches.',
+          userMessage: 'Returned pouches cannot exceed assigned pouches.',
+        });
+      }
+
+      const row = await tx.vendorBoyAllocation.update({
+        where: { id: allocationId },
+        data: {
+          returnedPouches,
+          ...(notes !== undefined ? { notes: notes.trim() || null } : {}),
+        },
+      });
+
+      await this.audit.log(
+        {
+          actorUserId: actor.userId,
+          actorRole: actor.role,
+          action: 'VENDOR_RETURNED_POUCHES_UPDATED',
+          entityType: 'VendorBoyAllocation',
+          entityId: allocationId,
+          before: { returnedPouches: alloc.returnedPouches },
+          after: { returnedPouches },
+          ipAddress: getTrustedClientIp(req),
+          userAgent: req.header('user-agent') ?? null,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+
+      return row;
+    });
+
+    return updated;
+  }
+
+  /**
+   * Exact 0-0 Daily Reconciliation Sheet across Vendor batches, Delivery Boy allocations,
+   * actual delivered pouches, camera-verified leakage claims, and returned pouches.
+   */
+  async getReconciliation(dateYmd: string | undefined, actor: AuthenticatedUser) {
+    const targetDate = dateYmd ?? getTodayIst();
+    const dbDate = istDateToDbDate(targetDate);
+
+    const batchWhere =
+      actor.role === UserRole.VENDOR && actor.vendorProfileId
+        ? { supplyDate: dbDate, vendorId: actor.vendorProfileId }
+        : { supplyDate: dbDate };
+
+    const [batches, deliveredRecords] = await Promise.all([
+      this.prisma.vendorDailyBatch.findMany({
+        where: batchWhere,
+        include: {
+          vendor: {
+            select: { id: true, companyName: true, contactPhone: true },
+          },
+          allocations: {
+            include: {
+              deliveryBoy: {
+                select: {
+                  id: true,
+                  employeeCode: true,
+                  user: { select: { fullName: true, phone: true } },
+                },
+              },
+              leakageClaims: {
+                orderBy: { createdAt: 'desc' },
+                include: {
+                  reviewedByUser: { select: { id: true, fullName: true } },
+                },
+              },
+            },
+            orderBy: { deliveryBoy: { user: { fullName: 'asc' } } },
+          },
+        },
+      }),
+      this.prisma.dailyDeliveryRecord.findMany({
+        where: {
+          deliveryDate: dbDate,
+          status: DeliveryStatus.DELIVERED,
+        },
+        select: {
+          deliveryBoyId: true,
+          actualDeliveredByBoyId: true,
+          quantity: true,
+          volumeMlSnapshot: true,
+        },
+      }),
+    ]);
+
+    const deliveredPouchesByBoy = new Map<string, number>();
+    for (const rec of deliveredRecords) {
+      const boyId = rec.actualDeliveredByBoyId ?? rec.deliveryBoyId;
+      deliveredPouchesByBoy.set(
+        boyId,
+        (deliveredPouchesByBoy.get(boyId) ?? 0) + rec.quantity,
+      );
+    }
+
+    let totalImportedPouches = 0;
+    let totalAllocatedPouches = 0;
+    let totalDeliveredPouches = 0;
+    let totalApprovedLeakage = 0;
+    let totalPendingLeakage = 0;
+    let totalReturnedPouches = 0;
+
+    const boySheets = [];
+    const pendingClaims = [];
+
+    for (const batch of batches) {
+      totalImportedPouches += batch.totalImportedPouches;
+      for (const alloc of batch.allocations) {
+        const deliveredPouches =
+          deliveredPouchesByBoy.get(alloc.deliveryBoyId) ?? 0;
+        let approvedLeakage = 0;
+        let pendingLeakage = 0;
+
+        for (const claim of alloc.leakageClaims) {
+          if (claim.status === LeakageClaimStatus.APPROVED) {
+            approvedLeakage += claim.wastedPouches;
+          } else if (claim.status === LeakageClaimStatus.PENDING_REVIEW) {
+            pendingLeakage += claim.wastedPouches;
+            pendingClaims.push({
+              id: claim.id,
+              allocationId: alloc.id,
+              deliveryBoyId: alloc.deliveryBoyId,
+              deliveryBoyName: alloc.deliveryBoy.user.fullName,
+              supplyDate: dbDateToIstString(claim.supplyDate),
+              wastedPouches: claim.wastedPouches,
+              capturedAt: claim.capturedAt,
+              captureLatitude: claim.captureLatitude,
+              captureLongitude: claim.captureLongitude,
+              notes: claim.notes,
+              status: claim.status,
+              photoUrl: `/api/v1/vendor/leakage/${claim.id}/photo`,
+              createdAt: claim.createdAt,
+            });
+          }
+        }
+
+        const recon = computeZeroZeroReconciliation({
+          allocatedPouches: alloc.allocatedPouches,
+          deliveredPouches,
+          approvedLeakagePouches: approvedLeakage,
+          pendingLeakagePouches: pendingLeakage,
+          returnedPouches: alloc.returnedPouches,
+        });
+
+        totalAllocatedPouches += recon.allocatedPouches;
+        totalDeliveredPouches += recon.deliveredPouches;
+        totalApprovedLeakage += recon.approvedLeakagePouches;
+        totalPendingLeakage += recon.pendingLeakagePouches;
+        totalReturnedPouches += recon.returnedPouches;
+
+        boySheets.push({
+          allocationId: alloc.id,
+          batchId: batch.id,
+          vendorName: batch.vendor.companyName,
+          deliveryBoyId: alloc.deliveryBoyId,
+          deliveryBoyName: alloc.deliveryBoy.user.fullName,
+          employeeCode: alloc.deliveryBoy.employeeCode,
+          ...recon,
+          claims: alloc.leakageClaims.map((c) => ({
+            id: c.id,
+            wastedPouches: c.wastedPouches,
+            status: c.status,
+            capturedAt: c.capturedAt,
+            notes: c.notes,
+            reviewNote: c.reviewNote,
+            reviewedByName: c.reviewedByUser?.fullName ?? null,
+            reviewedAt: c.reviewedAt,
+            photoUrl: `/api/v1/vendor/leakage/${c.id}/photo`,
+          })),
+        });
+      }
+    }
+
+    const overall = computeZeroZeroReconciliation({
+      allocatedPouches: totalAllocatedPouches,
+      deliveredPouches: totalDeliveredPouches,
+      approvedLeakagePouches: totalApprovedLeakage,
+      pendingLeakagePouches: totalPendingLeakage,
+      returnedPouches: totalReturnedPouches,
+    });
+
+    return {
+      date: targetDate,
+      batches: batches.map((b) => ({
+        id: b.id,
+        vendorId: b.vendorId,
+        vendorName: b.vendor.companyName,
+        supplyDate: dbDateToIstString(b.supplyDate),
+        totalImportedPouches: b.totalImportedPouches,
+        totalImportedVolumeMl: b.totalImportedVolumeMl,
+        notes: b.notes,
+      })),
+      totals: {
+        totalImportedPouches,
+        unallocatedPouches: Math.max(0, totalImportedPouches - totalAllocatedPouches),
+        ...overall,
+      },
+      boySheets,
+      pendingClaims,
+    };
+  }
+
+  async reviewLeakageClaim(
+    claimId: string,
+    decision: 'APPROVE' | 'REJECT',
+    reviewNote: string | undefined,
+    actor: AuthenticatedUser,
+    req: RequestWithContext,
+  ) {
+    const updated = await this.prisma.runInTransaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT id FROM leakage_claims WHERE id = ${claimId} FOR UPDATE
+      `;
+      const claim = await tx.leakageClaim.findUnique({
+        where: { id: claimId },
+        include: { allocation: { include: { batch: true } } },
+      });
+      if (!claim) {
+        throw new NotFoundException({
+          code: 'NOT_FOUND',
+          message: getPlainErrorMessage('NOT_FOUND'),
+          userMessage: getPlainErrorMessage('NOT_FOUND'),
+        });
+      }
+      if (
+        actor.role === UserRole.VENDOR &&
+        actor.vendorProfileId !== claim.allocation.batch.vendorId
+      ) {
+        throw new ForbiddenException({
+          code: 'FORBIDDEN',
+          message: getPlainErrorMessage('FORBIDDEN'),
+          userMessage: getPlainErrorMessage('FORBIDDEN'),
+        });
+      }
+      if (claim.status !== LeakageClaimStatus.PENDING_REVIEW) {
+        throw new ConflictException({
+          code: 'LEAKAGE_ALREADY_REVIEWED',
+          message: getPlainErrorMessage('LEAKAGE_ALREADY_REVIEWED'),
+          userMessage: getPlainErrorMessage('LEAKAGE_ALREADY_REVIEWED'),
+        });
+      }
+
+      const nextStatus =
+        decision === 'APPROVE'
+          ? LeakageClaimStatus.APPROVED
+          : LeakageClaimStatus.REJECTED;
+
+      const saved = await tx.leakageClaim.update({
+        where: { id: claimId },
+        data: {
+          status: nextStatus,
+          reviewedByUserId: actor.userId,
+          reviewedAt: new Date(),
+          reviewNote: reviewNote?.trim() || null,
+        },
+      });
+
+      await this.audit.log(
+        {
+          actorUserId: actor.userId,
+          actorRole: actor.role,
+          action:
+            decision === 'APPROVE'
+              ? 'LEAKAGE_CLAIM_APPROVED'
+              : 'LEAKAGE_CLAIM_REJECTED',
+          entityType: 'LeakageClaim',
+          entityId: claimId,
+          before: { status: claim.status },
+          after: {
+            status: saved.status,
+            wastedPouches: saved.wastedPouches,
+            reviewNote: saved.reviewNote,
+          },
+          ipAddress: getTrustedClientIp(req),
+          userAgent: req.header('user-agent') ?? null,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+
+      return saved;
+    });
+
+    return updated;
+  }
+
+  async getLeakagePhotoFile(claimId: string, actor: AuthenticatedUser) {
+    const claim = await this.prisma.leakageClaim.findUnique({
+      where: { id: claimId },
+      include: { allocation: { include: { batch: true } } },
+    });
+    if (!claim) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: getPlainErrorMessage('NOT_FOUND'),
+        userMessage: getPlainErrorMessage('NOT_FOUND'),
+      });
+    }
+    if (
+      actor.role === UserRole.DELIVERY_BOY &&
+      actor.deliveryBoyProfileId !== claim.deliveryBoyId
+    ) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: getPlainErrorMessage('FORBIDDEN'),
+        userMessage: getPlainErrorMessage('FORBIDDEN'),
+      });
+    }
+    if (
+      actor.role === UserRole.VENDOR &&
+      actor.vendorProfileId !== claim.allocation.batch.vendorId
+    ) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: getPlainErrorMessage('FORBIDDEN'),
+        userMessage: getPlainErrorMessage('FORBIDDEN'),
+      });
+    }
+
+    const { stream, sizeBytes } = await this.storage.openReadStream(
+      claim.photoStorageKey,
+    );
+    return {
+      stream,
+      sizeBytes,
+      mimeType: claim.photoMimeType,
+    };
+  }
+}

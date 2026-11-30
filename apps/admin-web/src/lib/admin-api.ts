@@ -20,6 +20,8 @@ import type {
   AddonProductDto,
   AuditLogDto,
   AuthUser,
+  CodCashBalancesResponseDto,
+  CouponDto,
   CustomerCalendarMonthDto,
   CustomerDto,
   DeliveryBoyDto,
@@ -27,14 +29,19 @@ import type {
   FinanceAccountDto,
   FinanceBillingResponseDto,
   FinanceSummaryDto,
+  LeaveSubstitutionDto,
   LedgerEntryDto,
   MilkPouchDto,
+  OperationalRulesDto,
   P2pPaymentDto,
   PaginatedResponse,
   PromoBannerDto,
+  SalarySummaryResponseDto,
   SupplyReconciliationDto,
   SupplyRecordDto,
   TestPointResultDto,
+  VendorProfileDto,
+  VendorReconciliationDto,
 } from './types';
 
 export const authApi = {
@@ -90,6 +97,9 @@ export const deliveryBoysApi = {
     vehicleType?: string;
     vehicleNumber?: string;
     licenseNumber?: string;
+    salaryMode?: 'PER_LITRE' | 'PERCENTAGE';
+    ratePerLitreMinor?: number;
+    commissionBps?: number;
     notes?: string;
     isActive?: boolean;
   }) {
@@ -106,6 +116,9 @@ export const deliveryBoysApi = {
       vehicleType: string;
       vehicleNumber: string;
       licenseNumber: string;
+      salaryMode: 'PER_LITRE' | 'PERCENTAGE';
+      ratePerLitreMinor: number;
+      commissionBps: number;
       notes: string;
       isActive: boolean;
     }>,
@@ -392,10 +405,16 @@ export const addonsApi = {
   },
   create(body: {
     name: string;
+    category?: 'MILK' | 'DAIRY' | 'VEGETABLES' | 'FRUITS' | 'SEASONAL';
     unitLabel: string;
     description?: string | null;
     priceMinor: number;
     stockQty?: number;
+    allowCod?: boolean;
+    allowPartialCod?: boolean;
+    partialCodBps?: number;
+    minOrderQty?: number;
+    minOrderAmountMinor?: number;
     imageUrl?: string | null;
     isActive?: boolean;
     sortOrder?: number;
@@ -406,10 +425,16 @@ export const addonsApi = {
     id: string,
     body: Partial<{
       name: string;
+      category: 'MILK' | 'DAIRY' | 'VEGETABLES' | 'FRUITS' | 'SEASONAL';
       unitLabel: string;
       description: string | null;
       priceMinor: number;
       stockQty: number;
+      allowCod: boolean;
+      allowPartialCod: boolean;
+      partialCodBps: number;
+      minOrderQty: number;
+      minOrderAmountMinor: number;
       imageUrl: string | null;
       isActive: boolean;
       sortOrder: number;
@@ -648,5 +673,249 @@ export const auditApi = {
       })}`,
       { signal },
     );
+  },
+};
+
+export const settingsApi = {
+  getOperationalRules(signal?: AbortSignal) {
+    return apiRequest<OperationalRulesDto>('/settings/operational-rules', { signal });
+  },
+  updateOperationalRules(body: {
+    cutoffHourIst?: number;
+    cutoffMinuteIst?: number;
+    cutoffEnabled?: boolean;
+  }) {
+    return apiRequest<OperationalRulesDto>('/settings/operational-rules', {
+      method: 'PATCH',
+      body,
+    });
+  },
+};
+
+export const vendorOpsApi = {
+  listVendors(signal?: AbortSignal) {
+    return apiRequest<{ items: VendorProfileDto[] }>('/vendor/vendors', { signal });
+  },
+  createVendor(body: {
+    fullName: string;
+    companyName: string;
+    phone: string;
+    email?: string;
+    password: string;
+    ratePerLitreMinor?: number;
+    notes?: string;
+  }) {
+    return apiRequest<VendorProfileDto>('/vendor/vendors', { method: 'POST', body });
+  },
+  getReconciliation(date?: string, signal?: AbortSignal) {
+    return apiRequest<VendorReconciliationDto>(
+      `/vendor/reconciliation${buildQueryString({ date })}`,
+      { signal },
+    );
+  },
+  reviewLeakage(claimId: string, decision: 'APPROVE' | 'REJECT', reviewNote?: string) {
+    return apiRequest(`/vendor/leakage/${claimId}/review`, {
+      method: 'POST',
+      body: { decision, reviewNote },
+    });
+  },
+  getLeakagePhotoBlob(claimId: string, signal?: AbortSignal) {
+    return apiFetchBlob(`/vendor/leakage/${claimId}/photo`, signal);
+  },
+};
+
+export const salaryApi = {
+  listSubstitutions(signal?: AbortSignal) {
+    return apiRequest<{ items: LeaveSubstitutionDto[] }>('/salary/substitutions', { signal });
+  },
+  createSubstitution(body: {
+    absentDeliveryBoyId: string;
+    substituteDeliveryBoyId: string;
+    zoneId?: string;
+    startDate: string;
+    endDate: string;
+    reason?: string;
+  }) {
+    return apiRequest('/salary/substitutions', { method: 'POST', body });
+  },
+  cancelSubstitution(id: string) {
+    return apiRequest(`/salary/substitutions/${id}`, { method: 'DELETE' });
+  },
+  getSummary(month?: string, signal?: AbortSignal) {
+    return apiRequest<SalarySummaryResponseDto>(
+      `/salary/summary${buildQueryString({ month })}`,
+      { signal },
+    );
+  },
+  generateStatements(month?: string) {
+    return apiRequest('/salary/generate', { method: 'POST', body: { month } });
+  },
+  markPaid(statementId: string, notes?: string) {
+    return apiRequest(`/salary/${statementId}/mark-paid`, {
+      method: 'POST',
+      body: { notes },
+      idempotencyKey: generateIdempotencyKey('adm_sal'),
+    });
+  },
+};
+
+export const codCashApi = {
+  getBalances(signal?: AbortSignal) {
+    return apiRequest<CodCashBalancesResponseDto>('/cod-cash/balances', { signal });
+  },
+  confirmHandover(body: { deliveryBoyId: string; amountMinor: number; notes?: string }) {
+    return apiRequest('/cod-cash/handovers', {
+      method: 'POST',
+      body,
+      idempotencyKey: generateIdempotencyKey('adm_cod'),
+    });
+  },
+};
+
+export const couponsApi = {
+  list(signal?: AbortSignal) {
+    return apiRequest<{ items: CouponDto[] }>('/coupons', { signal });
+  },
+  create(body: {
+    code: string;
+    description?: string;
+    type: 'PERCENTAGE' | 'FLAT_MINOR';
+    value: number;
+    minOrderMinor?: number;
+    maxDiscountMinor?: number | null;
+    usageLimit?: number | null;
+    isActive?: boolean;
+  }) {
+    return apiRequest<CouponDto>('/coupons', { method: 'POST', body });
+  },
+  update(id: string, body: Partial<{ isActive: boolean; value: number; minOrderMinor: number }>) {
+    return apiRequest<CouponDto>(`/coupons/${id}`, { method: 'PATCH', body });
+  },
+  deactivate(id: string) {
+    return apiRequest<CouponDto>(`/coupons/${id}`, { method: 'DELETE' });
+  },
+};
+
+export interface StaffRoleDto {
+  id: string;
+  name: string;
+  description: string | null;
+  permissions: string[];
+  isActive: boolean;
+  _count?: { users: number };
+}
+
+export interface StaffUserDto {
+  id: string;
+  fullName: string;
+  email: string | null;
+  phone: string;
+  isActive: boolean;
+  staffRole: { id: string; name: string; permissions: string[] } | null;
+}
+
+export const teamApi = {
+  listRoles(signal?: AbortSignal) {
+    return apiRequest<{ items: StaffRoleDto[] }>('/team/roles', { signal });
+  },
+  createRole(body: { name: string; description?: string; permissions: string[] }) {
+    return apiRequest<StaffRoleDto>('/team/roles', { method: 'POST', body });
+  },
+  listStaff(signal?: AbortSignal) {
+    return apiRequest<{ items: StaffUserDto[] }>('/team/staff', { signal });
+  },
+  createStaff(body: {
+    fullName: string;
+    phone: string;
+    email?: string;
+    password: string;
+    staffRoleId: string;
+  }) {
+    return apiRequest<StaffUserDto>('/team/staff', { method: 'POST', body });
+  },
+  toggleStaff(id: string, isActive: boolean) {
+    return apiRequest(`/team/staff/${id}`, { method: 'PATCH', body: { isActive } });
+  },
+};
+
+export interface SupportTicketDto {
+  id: string;
+  ticketNumber: string;
+  customerName: string;
+  customerPhone: string;
+  subject: string;
+  category: string;
+  description: string;
+  priority: 'LOW' | 'MEDIUM' | 'HIGH';
+  status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED';
+  statusLabel: string;
+  resolutionNote: string | null;
+  createdAt: string;
+  messages: Array<{
+    id: string;
+    message: string;
+    senderName: string;
+    senderRole: string;
+    createdAt: string;
+  }>;
+}
+
+export const ticketsApi = {
+  list(status?: string, signal?: AbortSignal) {
+    return apiRequest<{ items: SupportTicketDto[] }>(
+      `/tickets${buildQueryString({ status })}`,
+      { signal },
+    );
+  },
+  reply(id: string, message: string) {
+    return apiRequest(`/tickets/${id}/reply`, { method: 'POST', body: { message } });
+  },
+  updateStatus(id: string, status: string, resolutionNote?: string) {
+    return apiRequest(`/tickets/${id}/status`, {
+      method: 'PATCH',
+      body: { status, resolutionNote },
+    });
+  },
+};
+
+export interface AdminReviewDto {
+  id: string;
+  customerName: string;
+  customerPhone: string;
+  rating: number;
+  comment: string | null;
+  mediaType: 'NONE' | 'PHOTO' | 'VIDEO';
+  mediaUrl: string | null;
+  isApproved: boolean;
+  createdAt: string;
+}
+
+export const reviewsApi = {
+  list(signal?: AbortSignal) {
+    return apiRequest<{ items: AdminReviewDto[] }>('/reviews', { signal });
+  },
+  moderate(id: string, isApproved: boolean) {
+    return apiRequest(`/reviews/${id}/moderate`, {
+      method: 'PATCH',
+      body: { isApproved },
+    });
+  },
+};
+
+export interface PolicyDocumentDto {
+  id: string;
+  key: string;
+  title: string;
+  contentMarkdown: string;
+  version: number;
+  updatedAt: string;
+}
+
+export const policiesApi = {
+  list(signal?: AbortSignal) {
+    return apiRequest<{ items: PolicyDocumentDto[] }>('/policies', { signal });
+  },
+  save(key: string, body: { title: string; contentMarkdown: string }) {
+    return apiRequest<PolicyDocumentDto>(`/policies/${key}`, { method: 'PUT', body });
   },
 };

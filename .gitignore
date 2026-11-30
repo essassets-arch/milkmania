@@ -27,3 +27,4 @@ releases/*.apk
 *.aab
 *.keystore
 *.jks
+client-share/

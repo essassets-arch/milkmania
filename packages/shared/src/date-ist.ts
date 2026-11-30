@@ -140,3 +140,68 @@ export function dbDateToIstString(date: Date): string {
   }
   return date.toISOString().slice(0, 10);
 }
+
+const istTimeFormatter = new Intl.DateTimeFormat('en-GB', {
+  timeZone: IST_TIMEZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
+export interface IstDateTimeParts {
+  dateYmd: string;
+  hour: number;
+  minute: number;
+}
+
+export function getIstDateTimeParts(now: Date = new Date()): IstDateTimeParts {
+  if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
+    throw new Error('Invalid Date passed to getIstDateTimeParts.');
+  }
+  const parts = istTimeFormatter.formatToParts(now);
+  const map: Record<string, string> = {};
+  for (const part of parts) {
+    if (part.type !== 'literal') {
+      map[part.type] = part.value;
+    }
+  }
+  const rawHour = Number(map.hour ?? '0');
+  const hour = rawHour === 24 ? 0 : rawHour;
+  const minute = Number(map.minute ?? '0');
+  return {
+    dateYmd: `${map.year}-${map.month}-${map.day}`,
+    hour,
+    minute,
+  };
+}
+
+/**
+ * Enforces the daily cutoff rule (default 7:00 PM IST / 19:00):
+ * - Today or past dates are never editable.
+ * - Tomorrow is editable strictly BEFORE cutoffHourIst:cutoffMinuteIst today.
+ * - Day+2 and further future dates are always editable.
+ */
+export function isBeforeCutoffForDeliveryDate(
+  targetDateYmd: string,
+  cutoffHourIst = 19,
+  cutoffMinuteIst = 0,
+  now: Date = new Date(),
+): boolean {
+  parseIstDateParts(targetDateYmd);
+  const { dateYmd: todayIst, hour, minute } = getIstDateTimeParts(now);
+  const tomorrowIst = addDaysIst(todayIst, 1);
+
+  if (compareIstDates(targetDateYmd, todayIst) <= 0) {
+    return false;
+  }
+  if (compareIstDates(targetDateYmd, tomorrowIst) === 0) {
+    return (
+      hour < cutoffHourIst ||
+      (hour === cutoffHourIst && minute < cutoffMinuteIst)
+    );
+  }
+  return true;
+}

@@ -293,3 +293,66 @@ export interface AuditLogDto {
     email: string | null;
   } | null;
 }
+
+export interface SalarySummaryRowDto {
+  deliveryBoyId: string;
+  fullName: string;
+  phone: string;
+  employeeCode: string | null;
+  salaryMode: 'PER_LITRE' | 'PERCENTAGE';
+  ratePerLitreMinor: number;
+  commissionBps: number;
+  ownVolumeMl: number;
+  substituteVolumeMl: number;
+  totalVolumeMl: number;
+  totalLitres: number;
+  deliveredPouches: number;
+  deliveredValueMinor: number;
+  grossSalaryMinor: number;
+  statementId: string | null;
+  statementStatus: 'DRAFT' | 'APPROVED' | 'PAID' | null;
+  paidAt: string | null;
+}
+
+export interface SalarySummaryResponseDto {
+  periodMonth: string;
+  startDate: string;
+  endDate: string;
+  totalLitres: number;
+  totalSalaryMinor: number;
+  items: SalarySummaryRowDto[];
+}
+
+export interface CodCashBalancesResponseDto {
+  totalCashInHandMinor: number;
+  boyBalances: Array<{
+    deliveryBoyId: string;
+    fullName: string;
+    phone: string;
+    employeeCode: string | null;
+    totalCollectedMinor: number;
+    totalHandedOverMinor: number;
+    cashInHandMinor: number;
+  }>;
+  recentCollections: Array<{
+    id: string;
+    deliveryBoyId: string;
+    customerId: string;
+    customerName: string;
+    sourceType: 'MILK_BILL' | 'PRODUCT_ORDER';
+    collectionDate: string;
+    amountMinor: number;
+    notes: string | null;
+    collectedAt: string;
+    handoverId: string | null;
+  }>;
+  recentHandovers: Array<{
+    id: string;
+    deliveryBoyId: string;
+    deliveryBoyName: string;
+    amountMinor: number;
+    confirmedByName: string;
+    confirmedAt: string;
+    notes: string | null;
+  }>;
+}
