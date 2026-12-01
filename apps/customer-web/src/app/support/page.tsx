@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ArrowLeft, Download, FileText, LifeBuoy, Send } from 'lucide-react';
 import { getTodayIst } from '@milkmania/shared';
 import { storeApi, type StoreUser } from '@/lib/store-api';
+import { MobileBottomNav, StoreHeader } from '@/components/StoreChrome';
 
 export default function SupportAndPoliciesPage() {
   const [user, setUser] = useState<StoreUser | null>(null);
@@ -66,25 +67,17 @@ export default function SupportAndPoliciesPage() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 space-y-8">
-      <div className="flex items-center justify-between">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-hills-green hover:underline"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back to Organic HILLS Store
-        </Link>
-      </div>
-
-      <div>
-        <h1 className="text-2xl font-bold text-hills-text">
-          Help Desk, Monthly PDF Bills &amp; Rules
-        </h1>
-        <p className="mt-0.5 text-sm text-hills-secondary">
-          Download your monthly milk statement PDF, raise support tickets, or review delivery rules
-        </p>
-      </div>
+    <div className="min-h-screen flex flex-col pb-20 md:pb-0">
+      <StoreHeader user={user} />
+      <main className="mx-auto w-full max-w-4xl flex-1 px-3 py-5 sm:px-4 sm:py-8 space-y-6 sm:space-y-8">
+        <div>
+          <h1 className="text-xl font-bold text-hills-text sm:text-2xl">
+            Help Desk, Monthly PDF Bills &amp; Rules
+          </h1>
+          <p className="mt-0.5 text-xs text-hills-secondary sm:text-sm">
+            Download your monthly milk statement PDF, raise support tickets, or review delivery rules
+          </p>
+        </div>
 
       {/* Downloadable Monthly Milk Statement PDF */}
       <section className="rounded-2xl border border-hills-border bg-white p-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -222,6 +215,8 @@ export default function SupportAndPoliciesPage() {
           ))}
         </div>
       </section>
+      </main>
+      <MobileBottomNav />
     </div>
   );
 }

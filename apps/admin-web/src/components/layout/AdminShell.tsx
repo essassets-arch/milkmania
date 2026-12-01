@@ -334,7 +334,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="flex min-h-screen bg-hills-canvas text-hills-text">
+    <div className="flex min-h-screen overflow-x-clip bg-hills-canvas text-hills-text">
       {/* Desktop Sidebar */}
       <aside
         className={`hidden shrink-0 border-r border-hills-border bg-hills-surface transition-all duration-200 lg:block ${
@@ -352,7 +352,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
-          <div className="relative z-10 h-full w-72 border-r border-hills-border bg-hills-surface shadow-2xl">
+          <div className="relative z-10 h-full w-72 max-w-[85vw] border-r border-hills-border bg-hills-surface shadow-2xl">
             <button
               type="button"
               onClick={() => setMobileOpen(false)}
@@ -368,16 +368,21 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Content Column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-hills-border bg-hills-surface/95 px-4 backdrop-blur sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-hills-border bg-hills-surface/95 px-3 backdrop-blur sm:gap-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open navigation menu"
-              className="inline-flex rounded-lg border border-hills-border p-1.5 text-hills-text hover:bg-hills-subtle lg:hidden"
+              className="inline-flex shrink-0 rounded-lg border border-hills-border p-1.5 text-hills-text hover:bg-hills-subtle lg:hidden"
             >
               <Menu className="h-5 w-5" />
             </button>
+            <img
+              src="/brand/organic-hills-emblem-square-512.png"
+              alt="Organic HILLS"
+              className="h-7 w-7 shrink-0 rounded-lg border border-hills-border bg-white object-contain p-0.5 lg:hidden"
+            />
             <div className="flex min-w-0 items-center gap-2 text-sm">
               <span className="hidden text-hills-muted sm:inline">Super Admin</span>
               <span className="hidden text-hills-muted sm:inline">/</span>
@@ -387,14 +392,15 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={() => {
                 setQuickQuery('');
                 setQuickJumpOpen(true);
               }}
-              className="inline-flex items-center gap-2 rounded-lg border border-hills-border bg-hills-canvas/70 px-3 py-1.5 text-xs text-hills-secondary transition hover:bg-hills-subtle"
+              aria-label="Quick page jump"
+              className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-hills-border bg-hills-canvas/70 px-2.5 py-1.5 text-xs text-hills-secondary transition hover:bg-hills-subtle sm:px-3"
             >
               <Search className="h-3.5 w-3.5 text-hills-muted" />
               <span className="hidden sm:inline">Quick jump...</span>
@@ -405,7 +411,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6">
+        <main className="mx-auto w-full max-w-[1400px] min-w-0 flex-1 px-3 py-4 sm:px-6 sm:py-6">
           {children}
         </main>
       </div>

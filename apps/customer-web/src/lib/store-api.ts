@@ -6,6 +6,60 @@ import {
 } from '@milkmania/shared';
 import { env } from './env';
 
+export interface CalendarDayEntry {
+  date: string;
+  isDeliverable: boolean;
+  onLeave: boolean;
+  leaveRangeId: string | null;
+  leaveReason: string | null;
+  source: 'NOT_APPROVED' | 'LEAVE' | 'OVERRIDE' | 'DEFAULT_PLAN';
+  items: Array<{
+    milkPouchId: string;
+    pouchName: string;
+    volumeMl: number;
+    priceMinor: number;
+    quantity: number;
+    totalVolumeMl: number;
+    lineAmountMinor: number;
+  }>;
+  totalPouches: number;
+  totalLitresMl: number;
+  estimatedAmountMinor: number;
+}
+
+export interface CalendarMonthResponse {
+  customerId: string;
+  customerName: string;
+  approvalStatus: string;
+  year: number;
+  month: number;
+  startDate: string;
+  endDate: string;
+  daysInMonth: number;
+  defaultPlan: Array<{
+    milkPouchId: string;
+    pouchName: string;
+    volumeMl: number;
+    priceMinor: number;
+    quantity: number;
+  }>;
+  leaves: Array<{
+    id: string;
+    startDate: string;
+    endDate: string;
+    reason: string | null;
+    isCancelled: boolean;
+  }>;
+  days: CalendarDayEntry[];
+  summary: {
+    totalLitresMl: number;
+    totalEstimatedAmountMinor: number;
+    activeDeliveryDays: number;
+    leaveDaysCount: number;
+    overrideDaysCount: number;
+  };
+}
+
 export interface StoreUser {
   id: string;
   role: string;
@@ -214,8 +268,20 @@ export const storeApi = {
   saveMyMilkPlan(items: Array<{ milkPouchId: string; quantity: number }>) {
     return storeFetch('/calendar/my-plan', { method: 'PUT', body: { items } });
   },
+  getMyMonth(year: number, month: number) {
+    return storeFetch<CalendarMonthResponse>(`/calendar/month?year=${year}&month=${month}`);
+  },
+  upsertOverride(body: {
+    date: string;
+    items: Array<{ milkPouchId: string; quantity: number }>;
+  }) {
+    return storeFetch('/calendar/override', { method: 'PUT', body });
+  },
   createLeave(body: { startDate: string; endDate: string; reason?: string }) {
     return storeFetch('/calendar/leaves', { method: 'POST', body });
+  },
+  cancelLeave(id: string) {
+    return storeFetch(`/calendar/leaves/${id}`, { method: 'DELETE' });
   },
   getPublicPolicies() {
     return storeFetch<{

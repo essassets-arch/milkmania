@@ -26,6 +26,7 @@ import {
   type PublicCatalogResponse,
   type StoreUser,
 } from '@/lib/store-api';
+import { MobileBottomNav, StoreHeader } from '@/components/StoreChrome';
 
 export default function CustomerStorefrontPage() {
   const [catalog, setCatalog] = useState<PublicCatalogResponse | null>(null);
@@ -259,76 +260,18 @@ export default function CustomerStorefrontPage() {
   ];
 
   return (
-    <div className="min-h-screen flex flex-col">
-      {/* Top Storefront Navbar */}
-      <header className="sticky top-0 z-30 border-b border-hills-border bg-white/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
-          <Link href="/" className="flex items-center gap-2.5">
-            <img
-              src="/brand/organic-hills-emblem-square-512.png"
-              alt="Organic HILLS"
-              className="h-10 w-10 rounded-xl border border-hills-border bg-white object-contain p-0.5"
-            />
-            <div>
-              <p className="text-base font-extrabold text-hills-brown">Organic HILLS™</p>
-              <p className="text-[10px] font-semibold text-hills-green">
-                || सर्वे संतु निरामया ||
-              </p>
-            </div>
-          </Link>
+    <div className="min-h-screen flex flex-col pb-16 md:pb-0">
+      <StoreHeader
+        user={user}
+        cartCount={totalCartCount}
+        onOpenCart={() => setCartOpen(true)}
+        onOpenAuth={() => {
+          setAuthStep('PHONE');
+          setAuthModalOpen(true);
+        }}
+      />
 
-          <nav className="hidden items-center gap-6 text-sm font-medium text-hills-secondary md:flex">
-            <Link href="/" className="text-hills-green font-semibold">
-              Farm Store
-            </Link>
-            <Link href="/milk-plan" className="hover:text-hills-green">
-              Daily Milk Calendar
-            </Link>
-            <Link href="/support" className="hover:text-hills-green">
-              Help, Bills &amp; Rules
-            </Link>
-          </nav>
-
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setCartOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl border border-hills-border bg-hills-canvas px-3.5 py-2 text-sm font-semibold text-hills-text hover:bg-hills-subtle"
-            >
-              <ShoppingBag className="h-4 w-4 text-hills-green" />
-              <span>Cart</span>
-              {totalCartCount > 0 ? (
-                <span className="rounded-full bg-hills-green px-2 py-0.5 text-xs font-bold text-white">
-                  {totalCartCount}
-                </span>
-              ) : null}
-            </button>
-
-            {user ? (
-              <Link
-                href="/milk-plan"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green-soft px-3.5 py-2 text-sm font-semibold text-hills-green"
-              >
-                <User className="h-4 w-4" />
-                <span className="max-w-[110px] truncate">{user.fullName}</span>
-              </Link>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthStep('PHONE');
-                  setAuthModalOpen(true);
-                }}
-                className="rounded-xl bg-hills-green px-4 py-2 text-sm font-semibold text-white hover:bg-hills-green-hover"
-              >
-                Sign In (OTP)
-              </button>
-            )}
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 space-y-8">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-3 py-5 sm:px-4 sm:py-6 space-y-7 sm:space-y-8">
         {/* Hero Banner + 7:00 PM Cutoff Card */}
         <section className="rounded-3xl bg-gradient-to-r from-hills-green via-emerald-800 to-hills-brown p-6 text-white shadow-lg sm:p-8">
           <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
@@ -385,16 +328,16 @@ export default function CustomerStorefrontPage() {
         {/* Daily Milk Pouches */}
         {catalog && catalog.milkPouches.length > 0 ? (
           <section className="space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="text-xl font-bold text-hills-text">Daily Milk Pouches</h2>
-                <p className="text-sm text-hills-secondary">
+                <h2 className="text-lg font-bold text-hills-text sm:text-xl">Daily Milk Pouches</h2>
+                <p className="text-xs text-hills-secondary sm:text-sm">
                   Choose your daily litres on the calendar — monthly postpaid billing
                 </p>
               </div>
               <Link
                 href="/milk-plan"
-                className="text-sm font-semibold text-hills-green hover:underline"
+                className="shrink-0 text-sm font-semibold text-hills-green hover:underline"
               >
                 Open Milk Calendar →
               </Link>
@@ -871,6 +814,7 @@ export default function CustomerStorefrontPage() {
           </div>
         </div>
       ) : null}
+      <MobileBottomNav />
     </div>
   );
 }

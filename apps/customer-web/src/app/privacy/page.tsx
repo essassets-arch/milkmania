@@ -1,26 +1,21 @@
 import React from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Cookie, Lock, MapPin, ShieldCheck } from 'lucide-react';
+import { Cookie, Lock, MapPin, ShieldCheck } from 'lucide-react';
+import { MobileBottomNav, StoreHeader } from '@/components/StoreChrome';
 
 export default function PrivacyPolicyPage() {
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8 space-y-6">
-      <Link
-        href="/"
-        className="inline-flex items-center gap-1.5 text-sm font-semibold text-hills-green hover:underline"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        Back to Organic HILLS Store
-      </Link>
-
-      <div>
-        <h1 className="text-2xl font-bold text-hills-text">
-          Privacy Policy, Cookies &amp; Permissions
-        </h1>
-        <p className="mt-1 text-sm text-hills-secondary">
-          How Organic HILLS™ collects, protects, and uses your information in plain language
-        </p>
-      </div>
+    <div className="min-h-screen flex flex-col pb-20 md:pb-0">
+      <StoreHeader />
+      <main className="mx-auto w-full max-w-3xl flex-1 px-3 py-5 sm:px-4 sm:py-8 space-y-5 sm:space-y-6">
+        <div>
+          <h1 className="text-xl font-bold text-hills-text sm:text-2xl">
+            Privacy Policy, Cookies &amp; Permissions
+          </h1>
+          <p className="mt-1 text-xs text-hills-secondary sm:text-sm">
+            How Organic HILLS™ collects, protects, and uses your information in plain language
+          </p>
+        </div>
 
       <div className="space-y-4 rounded-2xl border border-hills-border bg-white p-6 text-sm leading-relaxed text-hills-secondary">
         <section className="space-y-1.5">
@@ -78,6 +73,8 @@ export default function PrivacyPolicyPage() {
           </p>
         </section>
       </div>
+      </main>
+      <MobileBottomNav />
     </div>
   );
 }
