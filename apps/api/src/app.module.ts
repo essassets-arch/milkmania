@@ -2,10 +2,13 @@ import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { validateEnv } from './common/config/env';
+import { CaptchaModule } from './common/captcha/captcha.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { CsrfGuard } from './common/guards/csrf.guard';
 import { IpRateLimitGuard } from './common/guards/ip-rate-limit.guard';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { MaintenanceGuard } from './common/guards/maintenance.guard';
+import { PermissionsGuard } from './common/guards/permissions.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { UserRateLimitGuard } from './common/guards/user-rate-limit.guard';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
@@ -49,6 +52,7 @@ import { ZonesModule } from './modules/zones/zones.module';
     }),
     PrismaModule,
     RedisModule,
+    CaptchaModule,
     AuditModule,
     HealthModule,
     AuthModule,
@@ -82,8 +86,10 @@ import { ZonesModule } from './modules/zones/zones.module';
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
     { provide: APP_GUARD, useClass: IpRateLimitGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: MaintenanceGuard },
     { provide: APP_GUARD, useClass: CsrfGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: PermissionsGuard },
     { provide: APP_GUARD, useClass: UserRateLimitGuard },
   ],
 })

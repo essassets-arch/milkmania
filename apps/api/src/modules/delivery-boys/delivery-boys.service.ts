@@ -35,6 +35,10 @@ export class DeliveryBoysService {
     salaryMode?: SalaryMode;
     ratePerLitreMinor?: number;
     commissionBps?: number;
+    accountStatus?: string;
+    cashLimitMinor?: number;
+    payPlanType?: string;
+    baseSalaryMinor?: number;
     notes: string | null;
     isActive: boolean;
     createdAt: Date;
@@ -67,6 +71,10 @@ export class DeliveryBoysService {
       salaryMode: profile.salaryMode ?? SalaryMode.PER_LITRE,
       ratePerLitreMinor: profile.ratePerLitreMinor ?? 1200,
       commissionBps: profile.commissionBps ?? 0,
+      accountStatus: profile.accountStatus ?? 'ACTIVE',
+      cashLimitMinor: profile.cashLimitMinor ?? 500000,
+      payPlanType: profile.payPlanType ?? 'PER_DELIVERY',
+      baseSalaryMinor: profile.baseSalaryMinor ?? 0,
       notes: profile.notes,
       isActive: profile.isActive && profile.user.isActive,
       lastLoginAt: profile.user.lastLoginAt,
@@ -291,6 +299,12 @@ export class DeliveryBoysService {
           salaryMode: dto.salaryMode ?? SalaryMode.PER_LITRE,
           ratePerLitreMinor: dto.ratePerLitreMinor ?? 1200,
           commissionBps: dto.commissionBps ?? 0,
+          accountStatus: dto.accountStatus ?? 'ACTIVE',
+          ...(dto.cashLimitMinor !== undefined
+            ? { cashLimitMinor: dto.cashLimitMinor }
+            : {}),
+          payPlanType: dto.payPlanType ?? 'PER_DELIVERY',
+          baseSalaryMinor: dto.baseSalaryMinor ?? 0,
           notes: dto.notes?.trim() || null,
           isActive,
         },
@@ -489,6 +503,18 @@ export class DeliveryBoysService {
             : {}),
           ...(dto.commissionBps !== undefined
             ? { commissionBps: dto.commissionBps }
+            : {}),
+          ...(dto.accountStatus !== undefined
+            ? { accountStatus: dto.accountStatus }
+            : {}),
+          ...(dto.cashLimitMinor !== undefined
+            ? { cashLimitMinor: dto.cashLimitMinor }
+            : {}),
+          ...(dto.payPlanType !== undefined
+            ? { payPlanType: dto.payPlanType }
+            : {}),
+          ...(dto.baseSalaryMinor !== undefined
+            ? { baseSalaryMinor: dto.baseSalaryMinor }
             : {}),
           ...(dto.notes !== undefined
             ? { notes: dto.notes?.trim() || null }

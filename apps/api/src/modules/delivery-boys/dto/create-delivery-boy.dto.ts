@@ -4,6 +4,7 @@ import {
   IsBoolean,
   IsEmail,
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -96,4 +97,26 @@ export class CreateDeliveryBoyDto {
   @Min(0)
   @Max(10000)
   commissionBps?: number;
+
+  @IsOptional()
+  @IsIn(['ACTIVE', 'INACTIVE', 'ON_LEAVE', 'SUSPENDED'])
+  accountStatus?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(100000000)
+  cashLimitMinor?: number;
+
+  @IsOptional()
+  @IsIn(['PER_DELIVERY', 'SALARIED'])
+  payPlanType?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(100000000)
+  baseSalaryMinor?: number;
 }

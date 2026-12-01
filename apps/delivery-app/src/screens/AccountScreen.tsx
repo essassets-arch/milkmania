@@ -77,6 +77,55 @@ export function AccountScreen() {
           </View>
         </View>
 
+        {/* Earnings Breakdown */}
+        {earnings?.earnings ? (
+          <View style={commonStyles.card}>
+            <View style={styles.headerRow}>
+              <Text style={commonStyles.sectionTitle}>Earnings Breakdown</Text>
+              <StatusPill
+                label={
+                  earnings.earnings.payPlanType === 'SALARIED'
+                    ? 'Salaried Plan'
+                    : earnings.earnings.salaryMode === 'PERCENTAGE'
+                      ? `${(earnings.earnings.commissionBps / 100).toFixed(1)}% Commission`
+                      : `${formatInrFromMinor(earnings.earnings.ratePerLitreMinor)}/L`
+                }
+                tone="info"
+              />
+            </View>
+            <View style={styles.row}>
+              <Text style={commonStyles.muted}>Own Route Litres</Text>
+              <Text style={styles.value}>
+                {(earnings.earnings.ownVolumeMl / 1000).toFixed(2)} L
+              </Text>
+            </View>
+            <View style={styles.row}>
+              <Text style={commonStyles.muted}>Leave Cover Litres</Text>
+              <Text style={styles.value}>
+                {(earnings.earnings.substituteVolumeMl / 1000).toFixed(2)} L
+              </Text>
+            </View>
+            {earnings.earnings.payPlanType === 'SALARIED' ? (
+              <View style={styles.row}>
+                <Text style={commonStyles.muted}>Payable Days</Text>
+                <Text style={styles.value}>
+                  {earnings.earnings.payableDays ?? 26} / {earnings.earnings.workingDays ?? 26} days
+                </Text>
+              </View>
+            ) : null}
+            <View style={styles.row}>
+              <Text style={commonStyles.muted}>Statement Status</Text>
+              <Text style={styles.value}>
+                {earnings.earnings.statementStatus === 'PAID'
+                  ? 'Paid'
+                  : earnings.earnings.statementStatus === 'APPROVED'
+                    ? 'Approved'
+                    : 'Running Estimate'}
+              </Text>
+            </View>
+          </View>
+        ) : null}
+
         <View style={commonStyles.card}>
           <View style={styles.headerRow}>
             <Text style={commonStyles.sectionTitle}>Partner Details</Text>

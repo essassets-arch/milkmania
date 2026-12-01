@@ -48,6 +48,9 @@ export function CalendarScreen() {
   const [month, setMonth] = useState(initialMonth);
   const [pouches, setPouches] = useState<MilkPouch[]>([]);
   const [planQty, setPlanQty] = useState<Record<string, number>>({});
+  const [frequency, setFrequency] = useState<
+    'DAILY' | 'ALTERNATE_DAYS' | 'WEEKDAYS' | 'EVERY_N_DAYS'
+  >('DAILY');
   const [monthData, setMonthData] = useState<CalendarMonthResponse | null>(null);
   const [leaves, setLeaves] = useState<LeaveRange[]>([]);
   const [loading, setLoading] = useState(true);
@@ -143,8 +146,18 @@ export function CalendarScreen() {
           quantity: planQty[p.id] ?? 0,
         }))
         .filter((item) => item.quantity > 0);
-      await consumerApi.updateMyPlan(items);
-      setNotice('Daily milk plan saved.');
+      await consumerApi.updateMyPlan(
+        items,
+        frequency,
+        frequency === 'EVERY_N_DAYS'
+          ? { intervalDays: 3, anchorDate: todayIst }
+          : frequency === 'ALTERNATE_DAYS'
+            ? { anchorDate: todayIst }
+            : frequency === 'WEEKDAYS'
+              ? { weekdays: [1, 2, 3, 4, 5] }
+              : null,
+      );
+      setNotice('Milk subscription plan saved.');
       await loadCalendar(year, month, true);
     } catch (err) {
       setError(
@@ -340,10 +353,43 @@ export function CalendarScreen() {
             ) : null}
 
             <View style={commonStyles.card}>
-              <Text style={commonStyles.sectionTitle}>Daily Milk Plan</Text>
+              <Text style={commonStyles.sectionTitle}>Milk Subscription Plan</Text>
               <Text style={[commonStyles.subtitle, styles.subSpacing]}>
-                Choose how many pouches you want delivered every day.
+                Choose your delivery frequency and pouch quantities.
               </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+                {(
+                  [
+                    { key: 'DAILY', label: 'Daily' },
+                    { key: 'ALTERNATE_DAYS', label: 'Alternate Days' },
+                    { key: 'WEEKDAYS', label: 'Mon–Fri' },
+                    { key: 'EVERY_N_DAYS', label: 'Every 3 Days' },
+                  ] as const
+                ).map((opt) => (
+                  <Pressable
+                    key={opt.key}
+                    onPress={() => setFrequency(opt.key)}
+                    style={{
+                      paddingHorizontal: 10,
+                      paddingVertical: 6,
+                      borderRadius: radii.pill,
+                      borderWidth: 1,
+                      borderColor: frequency === opt.key ? colors.primary : colors.border,
+                      backgroundColor: frequency === opt.key ? colors.primary : colors.canvas,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontWeight: '700',
+                        color: frequency === opt.key ? '#fff' : colors.textPrimary,
+                      }}
+                    >
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
 
               {pouches.length === 0 ? (
                 <Text style={commonStyles.muted}>

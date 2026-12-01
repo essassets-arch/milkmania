@@ -27,10 +27,13 @@ export class IpRateLimitGuard implements CanActivate {
     const ip = getTrustedClientIp(req);
 
     if (tier === 'login') {
+      const body = req.body as Record<string, unknown> | undefined;
       const rawIdentifier =
-        typeof (req.body as Record<string, unknown> | undefined)?.identifier === 'string'
-          ? ((req.body as Record<string, unknown>).identifier as string)
-          : undefined;
+        typeof body?.identifier === 'string'
+          ? body.identifier
+          : typeof body?.phone === 'string'
+            ? body.phone
+            : undefined;
       if (rawIdentifier && rawIdentifier.trim().length > 0) {
         const normIdent = normalizeIdentifier(rawIdentifier).value;
         await this.redis.checkBlockedOrThrow(

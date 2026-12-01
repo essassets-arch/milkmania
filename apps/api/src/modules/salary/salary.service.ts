@@ -9,6 +9,7 @@ import { DeliveryStatus, SalaryStatementStatus } from '@prisma/client';
 import {
   compareIstDates,
   computeDeliverySalaryMinor,
+  computeSalariedPayrollMinor,
   dbDateToIstString,
   getIstMonthBounds,
   getPlainErrorMessage,
@@ -243,6 +244,8 @@ export class SalaryService {
           id: true,
           employeeCode: true,
           salaryMode: true,
+          payPlanType: true,
+          baseSalaryMinor: true,
           ratePerLitreMinor: true,
           commissionBps: true,
           isActive: true,
@@ -306,20 +309,45 @@ export class SalaryService {
         deliveredPouches: 0,
       };
       const totalVolumeMl = st.ownVolumeMl + st.substituteVolumeMl;
-      const grossSalaryMinor = computeDeliverySalaryMinor({
-        salaryMode: boy.salaryMode,
-        deliveredVolumeMl: totalVolumeMl,
-        deliveredValueMinor: st.deliveredValueMinor,
-        ratePerLitreMinor: boy.ratePerLitreMinor,
-        commissionBps: boy.commissionBps,
-      });
       const statement = statementMap.get(boy.id);
+      const payableDays = statement?.payableDays ?? 26;
+      const workingDays = statement?.workingDays ?? 26;
+      const bonusMinor = statement?.bonusMinor ?? 0;
+      const advanceRecoveryMinor = statement?.advanceRecoveryMinor ?? 0;
+      const shortageDeductionMinor = statement?.shortageDeductionMinor ?? 0;
+
+      const grossSalaryMinor =
+        boy.payPlanType === 'SALARIED'
+          ? computeSalariedPayrollMinor({
+              baseSalaryMinor: boy.baseSalaryMinor,
+              payableDays,
+              workingDays,
+              bonusMinor,
+              advanceRecoveryMinor,
+              shortageDeductionMinor,
+            })
+          : Math.max(
+              0,
+              computeDeliverySalaryMinor({
+                salaryMode: boy.salaryMode,
+                deliveredVolumeMl: totalVolumeMl,
+                deliveredValueMinor: st.deliveredValueMinor,
+                ratePerLitreMinor: boy.ratePerLitreMinor,
+                commissionBps: boy.commissionBps,
+              }) +
+                bonusMinor -
+                advanceRecoveryMinor -
+                shortageDeductionMinor,
+            );
+
       return {
         deliveryBoyId: boy.id,
         fullName: boy.user.fullName,
         phone: boy.user.phone,
         employeeCode: boy.employeeCode,
         salaryMode: boy.salaryMode,
+        payPlanType: boy.payPlanType,
+        baseSalaryMinor: boy.baseSalaryMinor,
         ratePerLitreMinor: boy.ratePerLitreMinor,
         commissionBps: boy.commissionBps,
         ownVolumeMl: st.ownVolumeMl,
@@ -328,6 +356,11 @@ export class SalaryService {
         totalLitres: Number((totalVolumeMl / 1000).toFixed(2)),
         deliveredPouches: st.deliveredPouches,
         deliveredValueMinor: st.deliveredValueMinor,
+        payableDays,
+        workingDays,
+        bonusMinor,
+        advanceRecoveryMinor,
+        shortageDeductionMinor,
         grossSalaryMinor,
         statementId: statement?.id ?? null,
         statementStatus: statement?.status ?? null,

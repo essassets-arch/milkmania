@@ -28,6 +28,10 @@ const envSchema = z
     UPLOAD_DIR: z.string().default('./uploads/receipts'),
     MAX_UPLOAD_BYTES: z.coerce.number().int().min(1024).default(5242880),
     RATE_LIMIT_FAIL_MODE: z.enum(['closed_auth', 'open', 'closed']).default('closed_auth'),
+    CAPTCHA_PROVIDER: z.enum(['none', 'turnstile', 'recaptcha']).default('none'),
+    CAPTCHA_SECRET_KEY: z.string().optional(),
+    CAPTCHA_SITE_KEY: z.string().optional(),
+    CAPTCHA_MIN_SCORE: z.coerce.number().min(0).max(1).default(0.5),
   })
   .superRefine((val, ctx) => {
     if (!val.CSRF_SECRET && !val.CSRF_HMAC_SECRET) {

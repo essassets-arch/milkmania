@@ -35,6 +35,11 @@ class RequestOtpDto {
   @IsOptional()
   @IsIn(['WHATSAPP', 'SMS', 'FIREBASE'])
   channel?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(4096)
+  captchaToken?: string;
 }
 
 class VerifyOtpDto {
@@ -120,8 +125,8 @@ export class PublicStoreController {
   @Public()
   @SkipCsrf()
   @RateLimit('login')
-  requestOtp(@Body() dto: RequestOtpDto) {
-    return this.publicStoreService.requestOtp(dto.phone, dto.channel);
+  requestOtp(@Body() dto: RequestOtpDto, @Req() req: RequestWithContext) {
+    return this.publicStoreService.requestOtp(dto.phone, dto.channel, dto.captchaToken, req);
   }
 
   @Post('otp/verify')

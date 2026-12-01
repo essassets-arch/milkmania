@@ -120,6 +120,16 @@ class MarkDeliveredDto {
   codCollectedMinor?: number;
 
   @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  deliveryLatitude?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  deliveryLongitude?: number;
+
+  @IsOptional()
   @IsString()
   @MaxLength(250)
   notes?: string;
@@ -234,5 +244,27 @@ export class DeliveriesController {
     @Req() req: RequestWithContext,
   ) {
     return this.deliveriesService.submitLeakageClaim(file, dto, user, req);
+  }
+
+  @Post('optimize-sequence')
+  @Roles(UserRole.DELIVERY_BOY)
+  optimizeSequence(@CurrentUser() user: AuthenticatedUser) {
+    return this.deliveriesService.optimizeSequenceByProximity(user);
+  }
+
+  @Post('auto-assign/:customerId')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  autoAssignRider(
+    @Param('customerId', ParseEntityIdPipe) customerId: string,
+    @Body() body: { apply?: boolean },
+    @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.deliveriesService.autoAssignRiderForCustomer(
+      customerId,
+      Boolean(body?.apply),
+      actor,
+      req,
+    );
   }
 }

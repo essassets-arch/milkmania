@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Alert,
+  Linking,
   Modal,
   Pressable,
   RefreshControl,
@@ -10,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import * as Location from 'expo-location';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PrimaryButton, StateView, StatusPill } from '../components/ui';
 import { ApiClientError } from '../lib/api-client';
@@ -108,24 +111,57 @@ export function TodayRouteScreen() {
     });
   }, [route, orderedStops, reorderMode, search]);
 
-  const handleMarkDelivered = async (stop: DeliveryStop) => {
-    if (markingId) return;
+  const openGoogleMapsNavigation = (stop: DeliveryStop) => {
+    if (stop.latitude != null && stop.longitude != null) {
+      const url = `https://www.google.com/maps/dir/?api=1&destination=${stop.latitude},${stop.longitude}&travelmode=driving`;
+      void Linking.openURL(url);
+    } else {
+      const query = encodeURIComponent(stop.addressLine);
+      void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${query}`);
+    }
+  };
+
+  const computeDistanceMeters = (
+    lat1: number,
+    lon1: number,
+    lat2: number,
+    lon2: number,
+  ): number => {
+    const toRad = (deg: number) => (deg * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+    return Math.round(6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+  };
+
+  const submitMarkDelivered = async (
+    stop: DeliveryStop,
+    coords?: { latitude: number; longitude: number },
+  ) => {
     setMarkingId(stop.customerId);
     setBannerMsg(null);
     try {
       const codRs = Number(codInputs[stop.customerId] ?? '0') || 0;
       const codCollectedMinor = codRs > 0 ? Math.round(codRs * 100) : undefined;
-      await deliveryApi.markDelivered({
+      const res = await deliveryApi.markDelivered({
         customerId: stop.customerId,
         date: selectedDate,
         codCollectedMinor,
+        deliveryLatitude: coords?.latitude,
+        deliveryLongitude: coords?.longitude,
       });
       setCodOpenFor(null);
       setCodInputs((prev) => ({ ...prev, [stop.customerId]: '' }));
+      const distNote =
+        res.tooFarWarning && res.distanceMeters != null
+          ? ` (Note: ${res.distanceMeters}m from pinned address)`
+          : '';
       setBannerMsg(
         codCollectedMinor
-          ? `Delivered to ${stop.fullName} (₹${codRs} cash recorded).`
-          : `Delivered to ${stop.fullName}.`,
+          ? `Delivered to ${stop.fullName} (₹${codRs} cash recorded).${distNote}`
+          : `Delivered to ${stop.fullName}.${distNote}`,
       );
       await loadRoute(selectedDate, true);
     } catch (err) {
@@ -137,6 +173,54 @@ export function TodayRouteScreen() {
     } finally {
       setMarkingId(null);
     }
+  };
+
+  const handleMarkDelivered = async (stop: DeliveryStop) => {
+    if (markingId) return;
+    let currentCoords: { latitude: number; longitude: number } | undefined;
+    try {
+      const perm = await Location.getForegroundPermissionsAsync();
+      if (perm.status === 'granted') {
+        const pos = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+        });
+        currentCoords = {
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+        };
+      }
+    } catch {
+      currentCoords = undefined;
+    }
+
+    if (
+      currentCoords &&
+      stop.latitude != null &&
+      stop.longitude != null
+    ) {
+      const dist = computeDistanceMeters(
+        currentCoords.latitude,
+        currentCoords.longitude,
+        stop.latitude,
+        stop.longitude,
+      );
+      if (dist > 200) {
+        Alert.alert(
+          'Far From Customer Address',
+          `You appear to be ${dist}m away from ${stop.fullName}'s pinned location. Mark as delivered anyway?`,
+          [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Mark Delivered',
+              onPress: () => void submitMarkDelivered(stop, currentCoords),
+            },
+          ],
+        );
+        return;
+      }
+    }
+
+    await submitMarkDelivered(stop, currentCoords);
   };
 
   const moveStop = (index: number, delta: -1 | 1) => {
@@ -649,6 +733,13 @@ export function TodayRouteScreen() {
                       </View>
                     ) : (
                       <View style={styles.deliverActionRow}>
+                        <Pressable
+                          testID={`navigate-stop-${stop.customerId}`}
+                          style={styles.moveBtn}
+                          onPress={() => openGoogleMapsNavigation(stop)}
+                        >
+                          <Text style={styles.moveBtnText}>Maps</Text>
+                        </Pressable>
                         {isDelivered ? (
                           <StatusPill label="✓ Delivered" tone="success" />
                         ) : (

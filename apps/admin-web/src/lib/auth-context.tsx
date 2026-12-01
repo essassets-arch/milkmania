@@ -182,6 +182,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setStatus('unauthenticated');
   }, []);
 
+  useEffect(() => {
+    let lastCheck = Date.now();
+    const onFocus = () => {
+      if (status !== 'authenticated') return;
+      const now = Date.now();
+      if (now - lastCheck < 10_000) return;
+      lastCheck = now;
+      void refreshUser();
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [status, refreshUser]);
+
   return (
     <AuthContext.Provider
       value={{ user, status, authError, login, logout, refreshUser }}

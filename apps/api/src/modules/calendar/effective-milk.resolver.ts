@@ -11,9 +11,12 @@ import {
   getIstMonthBounds,
   getPlainErrorMessage,
   getTodayIst,
+  isDeliveryScheduledByFrequency,
   istDateToDbDate,
   multiplyMinorByQty,
   sumMinor,
+  type FrequencyConfig,
+  type SubscriptionFrequency,
 } from '@milkmania/shared';
 import { PrismaService } from '../../common/prisma/prisma.service';
 
@@ -72,6 +75,8 @@ export interface PlanOrOverrideRow {
   milkPouchId: string;
   quantity: number;
   milkPouch: MilkPouchInfo;
+  frequency?: string | null;
+  frequencyConfigJson?: unknown;
 }
 
 export interface LeaveRangeRow {
@@ -170,7 +175,15 @@ export function resolveEffectiveDayFromData(
   }
 
   const hasOverride = dateOverrides.length > 0;
-  const rawRows = hasOverride ? dateOverrides : defaultPlan;
+  const rawRows = hasOverride
+    ? dateOverrides
+    : defaultPlan.filter((row) =>
+        isDeliveryScheduledByFrequency(
+          date,
+          ((row.frequency as SubscriptionFrequency | null | undefined) ?? 'DAILY'),
+          (row.frequencyConfigJson as FrequencyConfig | null | undefined) ?? null,
+        ),
+      );
   const source: EffectiveMilkSource = hasOverride ? 'OVERRIDE' : 'DEFAULT_PLAN';
 
   const activeItems = rawRows
@@ -338,6 +351,8 @@ export class EffectiveMilkResolver {
         milkPouchId: p.milkPouchId,
         quantity: p.quantity,
         milkPouch: mapMilkPouchRow(p.milkPouch),
+        frequency: p.frequency,
+        frequencyConfigJson: p.frequencyConfigJson,
       });
       plansByCust.set(p.customerId, list);
     }
@@ -488,6 +503,8 @@ export class EffectiveMilkResolver {
         milkPouchId: p.milkPouchId,
         quantity: p.quantity,
         milkPouch: mapMilkPouchRow(p.milkPouch),
+        frequency: p.frequency,
+        frequencyConfigJson: p.frequencyConfigJson,
       });
       plansByCust.set(p.customerId, list);
     }
@@ -605,6 +622,8 @@ export class EffectiveMilkResolver {
       milkPouchId: p.milkPouchId,
       quantity: p.quantity,
       milkPouch: mapMilkPouchRow(p.milkPouch),
+      frequency: p.frequency,
+      frequencyConfigJson: p.frequencyConfigJson,
     }));
 
     const overridesByDate = new Map<string, PlanOrOverrideRow[]>();

@@ -206,12 +206,17 @@ export class CalendarService {
         priceFormatted: formatInrFromMinor(activePriceMinor),
         quantity: row.quantity,
         totalVolumeMl: row.milkPouch.volumeMl * row.quantity,
+        frequency: row.frequency ?? 'DAILY',
+        frequencyConfigJson: row.frequencyConfigJson ?? null,
       };
     });
 
+    const primaryRow = rows[0];
     return {
       customerId: customer.id,
       approvalStatus: customer.approvalStatus,
+      frequency: primaryRow?.frequency ?? 'DAILY',
+      frequencyConfigJson: primaryRow?.frequencyConfigJson ?? null,
       items,
       totalPouches: items.reduce((acc, i) => acc + i.quantity, 0),
       totalLitresMl: items.reduce((acc, i) => acc + i.totalVolumeMl, 0),
@@ -240,11 +245,24 @@ export class CalendarService {
       const positiveItems = dto.items.filter((item) => item.quantity > 0);
       if (positiveItems.length > 0) {
         await tx.customerMilkPlan.createMany({
-          data: positiveItems.map((item) => ({
-            customerId: customer.id,
-            milkPouchId: item.milkPouchId,
-            quantity: item.quantity,
-          })),
+          data: positiveItems.map((item) => {
+            const freq = item.frequency ?? dto.frequency ?? 'DAILY';
+            const freqConfig =
+              item.frequencyConfigJson !== undefined
+                ? item.frequencyConfigJson
+                : dto.frequencyConfigJson !== undefined
+                  ? dto.frequencyConfigJson
+                  : null;
+            return {
+              customerId: customer.id,
+              milkPouchId: item.milkPouchId,
+              quantity: item.quantity,
+              frequency: freq,
+              frequencyConfigJson: freqConfig
+                ? (freqConfig as Prisma.InputJsonValue)
+                : Prisma.JsonNull,
+            };
+          }),
         });
       }
 

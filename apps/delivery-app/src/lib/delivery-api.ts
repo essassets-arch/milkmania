@@ -60,9 +60,16 @@ export const deliveryApi = {
     customerId: string;
     date?: string;
     codCollectedMinor?: number;
+    deliveryLatitude?: number;
+    deliveryLongitude?: number;
     notes?: string;
   }) =>
-    apiRequest<{ ok: boolean; deliveryStatus: string }>('/deliveries/mark-delivered', {
+    apiRequest<{
+      ok: boolean;
+      deliveryStatus: string;
+      distanceMeters?: number | null;
+      tooFarWarning?: boolean;
+    }>('/deliveries/mark-delivered', {
       method: 'POST',
       body: payload,
     }),

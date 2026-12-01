@@ -23,6 +23,7 @@ export default function FinanceCodCashPage() {
     cashInHandMinor: number;
   } | null>(null);
   const [handoverRs, setHandoverRs] = useState('');
+  const [declaredRs, setDeclaredRs] = useState('');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -52,8 +53,9 @@ export default function FinanceCodCashPage() {
     e.preventDefault();
     if (!selectedBoy || submitting) return;
     const amountMinor = Math.round((Number(handoverRs) || 0) * 100);
+    const declaredMinor = Math.round((Number(declaredRs || handoverRs) || 0) * 100);
     if (amountMinor <= 0) {
-      showToast('Please enter a valid cash amount.', 'error');
+      showToast('Please enter a valid verified cash amount.', 'error');
       return;
     }
     setSubmitting(true);
@@ -61,13 +63,23 @@ export default function FinanceCodCashPage() {
       await codCashApi.confirmHandover({
         deliveryBoyId: selectedBoy.deliveryBoyId,
         amountMinor,
+        declaredMinor,
+        verifiedMinor: amountMinor,
         notes: notes.trim() || undefined,
       });
+      const variance = amountMinor - declaredMinor;
+      const varianceText =
+        variance < 0
+          ? ` (Shortage: ${formatInrFromMinor(Math.abs(variance))})`
+          : variance > 0
+            ? ` (Excess: ${formatInrFromMinor(variance)})`
+            : '';
       showToast(
-        `Confirmed cash handover of ${formatInrFromMinor(amountMinor)} from ${selectedBoy.fullName}.`,
+        `Confirmed cash handover of ${formatInrFromMinor(amountMinor)} from ${selectedBoy.fullName}${varianceText}.`,
       );
       setSelectedBoy(null);
       setHandoverRs('');
+      setDeclaredRs('');
       setNotes('');
       await loadData();
     } catch (err) {
@@ -161,8 +173,10 @@ export default function FinanceCodCashPage() {
                         <button
                           type="button"
                           onClick={() => {
+                            const amtStr = (b.cashInHandMinor / 100).toFixed(2).replace(/\.00$/, '');
                             setSelectedBoy(b);
-                            setHandoverRs((b.cashInHandMinor / 100).toFixed(2).replace(/\.00$/, ''));
+                            setHandoverRs(amtStr);
+                            setDeclaredRs(amtStr);
                             setNotes('');
                           }}
                           className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-3 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover"
@@ -222,22 +236,46 @@ export default function FinanceCodCashPage() {
                 Current cash in hand: {formatInrFromMinor(selectedBoy.cashInHandMinor)}
               </p>
             </div>
-            <div>
-              <label htmlFor="fin-cod-amt" className="block text-sm font-medium">
-                Cash Received (₹) *
-              </label>
-              <input
-                id="fin-cod-amt"
-                type="number"
-                required
-                min="1"
-                step="0.01"
-                max={(selectedBoy.cashInHandMinor / 100).toFixed(2)}
-                value={handoverRs}
-                onChange={(e) => setHandoverRs(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
-              />
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="fin-cod-declared" className="block text-sm font-medium">
+                  Rider Declared (₹)
+                </label>
+                <input
+                  id="fin-cod-declared"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={declaredRs}
+                  onChange={(e) => setDeclaredRs(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="fin-cod-amt" className="block text-sm font-medium">
+                  Verified Count (₹) *
+                </label>
+                <input
+                  id="fin-cod-amt"
+                  type="number"
+                  required
+                  min="1"
+                  step="0.01"
+                  max={(selectedBoy.cashInHandMinor / 100).toFixed(2)}
+                  value={handoverRs}
+                  onChange={(e) => setHandoverRs(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+                />
+              </div>
             </div>
+            {declaredRs && handoverRs && Math.round(Number(handoverRs) * 100) !== Math.round(Number(declaredRs) * 100) ? (
+              <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+                Variance:{' '}
+                {Math.round(Number(handoverRs) * 100) < Math.round(Number(declaredRs) * 100)
+                  ? `Shortage of ${formatInrFromMinor(Math.abs(Math.round((Number(handoverRs) - Number(declaredRs)) * 100)))}`
+                  : `Excess of ${formatInrFromMinor(Math.round((Number(handoverRs) - Number(declaredRs)) * 100))}`}
+              </p>
+            ) : null}
             <div>
               <label htmlFor="fin-cod-note" className="block text-sm font-medium">
                 Note (optional)

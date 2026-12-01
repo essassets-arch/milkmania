@@ -544,6 +544,8 @@ export class DeliveriesService {
       customerId: string;
       date?: string;
       codCollectedMinor?: number;
+      deliveryLatitude?: number;
+      deliveryLongitude?: number;
       notes?: string;
     },
     user: AuthenticatedUser,
@@ -566,6 +568,8 @@ export class DeliveriesService {
         approvalStatus: true,
         deletedAt: true,
         balanceMinor: true,
+        latitude: true,
+        longitude: true,
       },
     });
     if (!customer || !customer.assignedDeliveryBoyId) {
@@ -707,6 +711,24 @@ export class DeliveriesService {
       return { recordsCount: records.length, codCollectionId };
     });
 
+    let distanceMeters: number | null = null;
+    if (
+      typeof dto.deliveryLatitude === 'number' &&
+      typeof dto.deliveryLongitude === 'number' &&
+      typeof customer.latitude === 'number' &&
+      typeof customer.longitude === 'number'
+    ) {
+      const toRad = (deg: number) => (deg * Math.PI) / 180;
+      const dLat = toRad(dto.deliveryLatitude - customer.latitude);
+      const dLng = toRad(dto.deliveryLongitude - customer.longitude);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(customer.latitude)) *
+          Math.cos(toRad(dto.deliveryLatitude)) *
+          Math.sin(dLng / 2) ** 2;
+      distanceMeters = Math.round(6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+    }
+
     return {
       ok: true,
       customerId: customer.id,
@@ -715,6 +737,8 @@ export class DeliveriesService {
       deliveredAt: now,
       totalPouches: resolved.totalPouches,
       codCollectionId: saved.codCollectionId,
+      distanceMeters,
+      tooFarWarning: distanceMeters !== null && distanceMeters > 200,
     };
   }
 
@@ -839,6 +863,200 @@ export class DeliveriesService {
       status: claim.status,
       capturedAt: claim.capturedAt,
       photoUrl: `/api/v1/vendor/leakage/${claim.id}/photo`,
+    };
+  }
+
+  /**
+   * Nearest-neighbor proximity route sequencing for a delivery partner's active stops.
+   */
+  async optimizeSequenceByProximity(user: AuthenticatedUser) {
+    const boy = await this.requireDeliveryBoy(user);
+    const customers = await this.prisma.customerProfile.findMany({
+      where: {
+        assignedDeliveryBoyId: boy.id,
+        approvalStatus: CustomerApprovalStatus.APPROVED,
+        deletedAt: null,
+        user: { isActive: true, deletedAt: null },
+      },
+      orderBy: [{ routeSequenceOrder: 'asc' }, { createdAt: 'asc' }],
+      select: { id: true, latitude: true, longitude: true },
+    });
+
+    const withCoords = customers.filter(
+      (c) => typeof c.latitude === 'number' && typeof c.longitude === 'number',
+    );
+    const withoutCoords = customers.filter(
+      (c) => typeof c.latitude !== 'number' || typeof c.longitude !== 'number',
+    );
+
+    const haversine = (aLat: number, aLng: number, bLat: number, bLng: number) => {
+      const toRad = (deg: number) => (deg * Math.PI) / 180;
+      const dLat = toRad(bLat - aLat);
+      const dLng = toRad(bLng - aLng);
+      const h =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * Math.sin(dLng / 2) ** 2;
+      return 6371000 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+    };
+
+    const ordered: Array<{ id: string }> = [];
+    const remaining = [...withCoords];
+    let current = remaining.shift();
+    if (current) {
+      ordered.push(current);
+      while (remaining.length > 0) {
+        let bestIdx = 0;
+        let bestDist = Infinity;
+        for (let i = 0; i < remaining.length; i++) {
+          const cand = remaining[i]!;
+          const d = haversine(
+            current.latitude!,
+            current.longitude!,
+            cand.latitude!,
+            cand.longitude!,
+          );
+          if (d < bestDist) {
+            bestDist = d;
+            bestIdx = i;
+          }
+        }
+        current = remaining.splice(bestIdx, 1)[0]!;
+        ordered.push(current);
+      }
+    }
+    for (const c of withoutCoords) {
+      ordered.push(c);
+    }
+
+    await this.prisma.runInTransaction(async (tx) => {
+      for (let i = 0; i < ordered.length; i++) {
+        await tx.customerProfile.update({
+          where: { id: ordered[i]!.id },
+          data: { routeSequenceOrder: i + 1 },
+        });
+      }
+    });
+
+    return {
+      ok: true,
+      reorderedCount: ordered.length,
+      withCoordinatesCount: withCoords.length,
+    };
+  }
+
+  /**
+   * Weighted auto-assignment scoring (zone match, current load, COD cash headroom).
+   */
+  async autoAssignRiderForCustomer(
+    customerId: string,
+    apply: boolean,
+    actor: AuthenticatedUser,
+    req: RequestWithContext,
+  ) {
+    const customer = await this.prisma.customerProfile.findFirst({
+      where: { id: customerId, deletedAt: null },
+      select: {
+        id: true,
+        zoneId: true,
+        assignedDeliveryBoyId: true,
+        latitude: true,
+        longitude: true,
+      },
+    });
+    if (!customer) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: getPlainErrorMessage('NOT_FOUND'),
+        userMessage: getPlainErrorMessage('NOT_FOUND'),
+      });
+    }
+
+    const [boys, colSums, handSums] = await Promise.all([
+      this.prisma.deliveryBoyProfile.findMany({
+        where: { deletedAt: null, isActive: true, accountStatus: 'ACTIVE' },
+        include: {
+          user: { select: { fullName: true, phone: true } },
+          assignedZones: { where: { deletedAt: null }, select: { id: true } },
+          _count: { select: { assignedCustomers: { where: { deletedAt: null, user: { isActive: true } } } } },
+        },
+      }),
+      this.prisma.codCashCollection.groupBy({
+        by: ['deliveryBoyId'],
+        _sum: { amountMinor: true },
+      }),
+      this.prisma.codCashHandover.groupBy({
+        by: ['deliveryBoyId'],
+        _sum: { amountMinor: true },
+      }),
+    ]);
+
+    const colMap = new Map(colSums.map((r) => [r.deliveryBoyId, r._sum.amountMinor ?? 0]));
+    const handMap = new Map(handSums.map((r) => [r.deliveryBoyId, r._sum.amountMinor ?? 0]));
+
+    const candidates = boys
+      .map((boy) => {
+        const zoneMatch = customer.zoneId
+          ? boy.assignedZones.some((z) => z.id === customer.zoneId)
+          : false;
+        const activeLoad = boy._count.assignedCustomers;
+        const cashInHandMinor = (colMap.get(boy.id) ?? 0) - (handMap.get(boy.id) ?? 0);
+        const withinCashLimit = cashInHandMinor <= boy.cashLimitMinor;
+
+        const zoneScore = zoneMatch ? 50 : 0;
+        const loadScore = Math.max(0, 30 - Math.min(30, activeLoad));
+        const cashScore = withinCashLimit ? 20 : -30;
+        const totalScore = zoneScore + loadScore + cashScore;
+
+        return {
+          deliveryBoyId: boy.id,
+          fullName: boy.user.fullName,
+          phone: boy.user.phone,
+          zoneMatch,
+          activeLoad,
+          cashInHandMinor,
+          cashLimitMinor: boy.cashLimitMinor,
+          withinCashLimit,
+          score: totalScore,
+        };
+      })
+      .sort((a, b) => b.score - a.score);
+
+    const recommended = candidates[0] ?? null;
+
+    if (apply && recommended) {
+      await this.prisma.runInTransaction(async (tx) => {
+        await tx.customerProfile.update({
+          where: { id: customer.id },
+          data: { assignedDeliveryBoyId: recommended.deliveryBoyId },
+        });
+        if (this.audit) {
+          await this.audit.log(
+            {
+              actorUserId: actor.userId,
+              actorRole: actor.role,
+              action: 'DELIVERY_PARTNER_AUTO_ASSIGNED',
+              entityType: 'CustomerProfile',
+              entityId: customer.id,
+              before: { assignedDeliveryBoyId: customer.assignedDeliveryBoyId },
+              after: {
+                assignedDeliveryBoyId: recommended.deliveryBoyId,
+                score: recommended.score,
+              },
+              ipAddress: getTrustedClientIp(req),
+              userAgent: req.header('user-agent') ?? null,
+              requestId: req.requestId,
+            },
+            tx,
+          );
+        }
+      });
+    }
+
+    return {
+      customerId: customer.id,
+      applied: Boolean(apply && recommended),
+      recommended,
+      candidates,
     };
   }
 }

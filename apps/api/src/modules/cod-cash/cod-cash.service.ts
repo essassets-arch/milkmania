@@ -245,6 +245,8 @@ export class CodCashService {
     dto: {
       deliveryBoyId: string;
       amountMinor: number;
+      declaredMinor?: number;
+      verifiedMinor?: number;
       notes?: string;
     },
     actor: AuthenticatedUser,
@@ -308,10 +310,17 @@ export class CodCashService {
         });
       }
 
+      const declaredMinor = dto.declaredMinor ?? dto.amountMinor;
+      const verifiedMinor = dto.verifiedMinor ?? dto.amountMinor;
+      const varianceMinor = verifiedMinor - declaredMinor;
+
       const handover = await tx.codCashHandover.create({
         data: {
           deliveryBoyId: dto.deliveryBoyId,
           amountMinor: dto.amountMinor,
+          declaredMinor,
+          verifiedMinor,
+          varianceMinor,
           confirmedByUserId: actor.userId,
           notes: dto.notes?.trim() || null,
           ...(idempotencyKey ? { idempotencyKey } : {}),
@@ -349,6 +358,9 @@ export class CodCashService {
           after: {
             deliveryBoyId: dto.deliveryBoyId,
             amountMinor: dto.amountMinor,
+            declaredMinor,
+            verifiedMinor,
+            varianceMinor,
             remainingCashInHandMinor: cashInHand - dto.amountMinor,
           },
           ipAddress: getTrustedClientIp(req),

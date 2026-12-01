@@ -135,6 +135,13 @@ export interface MyEarningsResponse {
   endDate: string;
   earnings: {
     salaryMode: 'PER_LITRE' | 'PERCENTAGE';
+    payPlanType?: 'PER_DELIVERY' | 'SALARIED';
+    baseSalaryMinor?: number;
+    payableDays?: number;
+    workingDays?: number;
+    bonusMinor?: number;
+    advanceRecoveryMinor?: number;
+    shortageDeductionMinor?: number;
     ratePerLitreMinor: number;
     commissionBps: number;
     ownVolumeMl: number;

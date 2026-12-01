@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsEnum,
   IsIn,
   IsInt,
@@ -66,6 +67,16 @@ export class CreateOrderDto {
   @IsString()
   @MaxLength(32)
   couponCode?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  isSubscriptionOrder?: boolean;
+}
+
+export class CreateAdminOrderDto extends CreateOrderDto {
+  @Transform(trimString)
+  @Matches(ENTITY_ID_REGEX)
+  customerId!: string;
 }
 
 export class ListMyOrdersDto extends PaginationQueryDto {

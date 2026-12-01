@@ -47,6 +47,18 @@ class ConfirmHandoverDto {
   amountMinor!: number;
 
   @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  declaredMinor?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  verifiedMinor?: number;
+
+  @IsOptional()
   @IsString()
   @MaxLength(250)
   notes?: string;

@@ -21,9 +21,11 @@ import {
   PRODUCT_CATEGORY_LABELS,
 } from '@milkmania/shared';
 import { ARGON2_OPTIONS } from '../../common/constants/auth.constants';
+import { CaptchaService } from '../../common/captcha/captcha.service';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { getTrustedClientIp } from '../../common/utils/ip.util';
 import { normalizePhone } from '../../common/utils/phone.util';
 import { AuthService } from '../auth/auth.service';
 import { SettingsService } from '../settings/settings.service';
@@ -36,6 +38,7 @@ export class PublicStoreService {
     private readonly authService: AuthService,
     private readonly zonesService: ZonesService,
     private readonly settingsService: SettingsService,
+    private readonly captchaService: CaptchaService,
   ) {}
 
   async getPublicCatalog() {
@@ -84,6 +87,7 @@ export class PublicStoreService {
 
     return {
       operationalRules,
+      captcha: this.captchaService.getPublicConfig(),
       businessProfile: {
         businessName: ruleRow?.businessName ?? 'Organic HILLS™',
         gstNumber: ruleRow?.gstNumber ?? null,
@@ -157,7 +161,16 @@ export class PublicStoreService {
     };
   }
 
-  async requestOtp(phoneRaw: string, channel = 'WHATSAPP') {
+  async requestOtp(
+    phoneRaw: string,
+    channel = 'WHATSAPP',
+    captchaToken?: string,
+    req?: RequestWithContext,
+  ) {
+    await this.captchaService.verifyOrThrow(
+      captchaToken,
+      req ? getTrustedClientIp(req) : undefined,
+    );
     const phone = normalizePhone(phoneRaw);
     if (!phone || phone.replace(/[^\d]/g, '').length < 10) {
       throw new BadRequestException({

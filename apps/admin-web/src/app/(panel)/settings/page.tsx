@@ -20,6 +20,14 @@ export default function SettingsPage() {
   const [cutoffEnabled, setCutoffEnabled] = useState(true);
   const [cutoffHour, setCutoffHour] = useState(19);
   const [cutoffMinute, setCutoffMinute] = useState(0);
+  const [businessName, setBusinessName] = useState('Organic HILLS™');
+  const [gstNumber, setGstNumber] = useState('');
+  const [fssaiNumber, setFssaiNumber] = useState('');
+  const [maintenanceMode, setMaintenanceMode] = useState(false);
+  const [defaultGstPct, setDefaultGstPct] = useState('5');
+  const [defaultDeliveryFeeRs, setDefaultDeliveryFeeRs] = useState('25');
+  const [freeDeliveryThresholdRs, setFreeDeliveryThresholdRs] = useState('500');
+  const [globalCodLimitRs, setGlobalCodLimitRs] = useState('5000');
   const [loadingRules, setLoadingRules] = useState(true);
   const [savingRules, setSavingRules] = useState(false);
 
@@ -32,6 +40,14 @@ export default function SettingsPage() {
         setCutoffEnabled(res.cutoffEnabled);
         setCutoffHour(res.cutoffHourIst);
         setCutoffMinute(res.cutoffMinuteIst);
+        setBusinessName(res.businessName ?? 'Organic HILLS™');
+        setGstNumber(res.gstNumber ?? '');
+        setFssaiNumber(res.fssaiNumber ?? '');
+        setMaintenanceMode(Boolean(res.maintenanceMode));
+        setDefaultGstPct(String(((res.defaultGstBps ?? 500) / 100).toFixed(2).replace(/\.00$/, '')));
+        setDefaultDeliveryFeeRs(String(((res.defaultDeliveryFeeMinor ?? 2500) / 100).toFixed(2).replace(/\.00$/, '')));
+        setFreeDeliveryThresholdRs(String(((res.freeDeliveryThresholdMinor ?? 50000) / 100).toFixed(2).replace(/\.00$/, '')));
+        setGlobalCodLimitRs(String(((res.globalCodCashLimitMinor ?? 500000) / 100).toFixed(2).replace(/\.00$/, '')));
       })
       .catch(() => {})
       .finally(() => setLoadingRules(false));
@@ -47,12 +63,20 @@ export default function SettingsPage() {
         cutoffEnabled,
         cutoffHourIst: cutoffHour,
         cutoffMinuteIst: cutoffMinute,
+        businessName: businessName.trim() || 'Organic HILLS™',
+        gstNumber: gstNumber.trim() || null,
+        fssaiNumber: fssaiNumber.trim() || null,
+        maintenanceMode,
+        defaultGstBps: Math.max(0, Math.round((Number(defaultGstPct) || 0) * 100)),
+        defaultDeliveryFeeMinor: Math.max(0, Math.round((Number(defaultDeliveryFeeRs) || 0) * 100)),
+        freeDeliveryThresholdMinor: Math.max(0, Math.round((Number(freeDeliveryThresholdRs) || 0) * 100)),
+        globalCodCashLimitMinor: Math.max(0, Math.round((Number(globalCodLimitRs) || 0) * 100)),
       });
       setRules(updated);
-      showToast(`Daily milk cutoff saved (${updated.cutoffLabel}).`);
+      showToast(`Settings saved (Cutoff ${updated.cutoffLabel}${updated.maintenanceMode ? ' • Maintenance ON' : ''}).`);
     } catch (err) {
       showToast(
-        err instanceof ApiClientError ? err.userMessage : 'Could not update daily cutoff.',
+        err instanceof ApiClientError ? err.userMessage : 'Could not update settings.',
         'error',
       );
     } finally {
@@ -169,13 +193,124 @@ export default function SettingsPage() {
               </div>
             ) : null}
 
+            <div className="border-t border-hills-border pt-4 space-y-4">
+              <h3 className="text-sm font-semibold text-hills-text">
+                Business Profile, Tax, Delivery &amp; Maintenance
+              </h3>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div>
+                  <label className="block text-xs font-medium text-hills-secondary">
+                    Business Name
+                  </label>
+                  <input
+                    type="text"
+                    value={businessName}
+                    onChange={(e) => setBusinessName(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-hills-secondary">
+                    GST Number
+                  </label>
+                  <input
+                    type="text"
+                    value={gstNumber}
+                    onChange={(e) => setGstNumber(e.target.value)}
+                    placeholder="24AAAAA0000A1Z5"
+                    className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-hills-secondary">
+                    FSSAI License No.
+                  </label>
+                  <input
+                    type="text"
+                    value={fssaiNumber}
+                    onChange={(e) => setFssaiNumber(e.target.value)}
+                    placeholder="10724000000000"
+                    className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                <div>
+                  <label className="block text-xs font-medium text-hills-secondary">
+                    Default GST (%)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0"
+                    max="28"
+                    value={defaultGstPct}
+                    onChange={(e) => setDefaultGstPct(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-hills-secondary">
+                    Delivery Fee (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={defaultDeliveryFeeRs}
+                    onChange={(e) => setDefaultDeliveryFeeRs(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-hills-secondary">
+                    Free Delivery Above (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={freeDeliveryThresholdRs}
+                    onChange={(e) => setFreeDeliveryThresholdRs(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-hills-secondary">
+                    Global COD Limit (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={globalCodLimitRs}
+                    onChange={(e) => setGlobalCodLimitRs(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              <label className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-sm">
+                <div>
+                  <p className="font-medium text-amber-900">Maintenance Mode</p>
+                  <p className="text-xs text-amber-700">
+                    Temporarily pause customer storefront &amp; app orders while keeping Admin/Finance online
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={maintenanceMode}
+                  onChange={(e) => setMaintenanceMode(e.target.checked)}
+                  className="h-4 w-4 rounded border-amber-300 text-amber-600"
+                />
+              </label>
+            </div>
+
             <button
               type="submit"
               disabled={savingRules}
               className="inline-flex items-center gap-2 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
             >
               <Save className="h-4 w-4" />
-              {savingRules ? 'Saving...' : 'Save Cutoff Schedule'}
+              {savingRules ? 'Saving...' : 'Save Settings'}
             </button>
           </>
         )}

@@ -27,9 +27,17 @@ export class AddonsService {
   private toDto(row: {
     id: string;
     name: string;
+    sku?: string | null;
+    barcode?: string | null;
     category?: string;
     unitLabel: string;
     description: string | null;
+    nutritionInfo?: string | null;
+    shelfLifeDays?: number | null;
+    isSubscriptionEligible?: boolean;
+    homeSection?: string;
+    mrpMinor?: number;
+    costPriceMinor?: number;
     priceMinor: number;
     stockQty: number;
     allowCod?: boolean;
@@ -46,9 +54,17 @@ export class AddonsService {
     return {
       id: row.id,
       name: row.name,
+      sku: row.sku ?? null,
+      barcode: row.barcode ?? null,
       category: row.category ?? 'DAIRY',
       unitLabel: row.unitLabel,
       description: row.description,
+      nutritionInfo: row.nutritionInfo ?? null,
+      shelfLifeDays: row.shelfLifeDays ?? null,
+      isSubscriptionEligible: row.isSubscriptionEligible ?? false,
+      homeSection: row.homeSection ?? 'NONE',
+      mrpMinor: row.mrpMinor ?? 0,
+      costPriceMinor: row.costPriceMinor ?? 0,
       priceMinor: row.priceMinor,
       priceFormatted: formatInrFromMinor(row.priceMinor),
       stockQty: row.stockQty,
@@ -178,15 +194,32 @@ export class AddonsService {
       });
     }
 
+    const mrpMinor = dto.mrpMinor ?? 0;
+    if (mrpMinor > 0 && dto.priceMinor > mrpMinor) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Selling price cannot be higher than MRP.',
+        userMessage: 'Selling price cannot be higher than MRP.',
+      });
+    }
+
     const created = await this.prisma.runInTransaction(async (tx) => {
       await this.ensureUniqueName(tx, name);
 
       const product = await tx.addonProduct.create({
         data: {
           name,
+          sku: dto.sku?.trim() || null,
+          barcode: dto.barcode?.trim() || null,
           category: dto.category ?? 'DAIRY',
           unitLabel,
           description: dto.description?.trim() || null,
+          nutritionInfo: dto.nutritionInfo?.trim() || null,
+          shelfLifeDays: dto.shelfLifeDays ?? null,
+          isSubscriptionEligible: dto.isSubscriptionEligible ?? false,
+          homeSection: dto.homeSection ?? 'NONE',
+          mrpMinor,
+          costPriceMinor: dto.costPriceMinor ?? 0,
           priceMinor: dto.priceMinor,
           stockQty: dto.stockQty ?? 0,
           allowCod: dto.allowCod ?? true,
@@ -256,6 +289,16 @@ export class AddonsService {
       });
     }
 
+    const nextPriceMinor = dto.priceMinor ?? existing.priceMinor;
+    const nextMrpMinor = dto.mrpMinor ?? existing.mrpMinor;
+    if (nextMrpMinor > 0 && nextPriceMinor > nextMrpMinor) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Selling price cannot be higher than MRP.',
+        userMessage: 'Selling price cannot be higher than MRP.',
+      });
+    }
+
     const updated = await this.prisma.runInTransaction(async (tx) => {
       if (nextName !== undefined) {
         await this.ensureUniqueName(tx, nextName, existing.id);
@@ -266,6 +309,26 @@ export class AddonsService {
         data: {
           ...(nextName !== undefined ? { name: nextName } : {}),
           ...(nextUnit !== undefined ? { unitLabel: nextUnit } : {}),
+          ...(dto.sku !== undefined ? { sku: dto.sku?.trim() || null } : {}),
+          ...(dto.barcode !== undefined
+            ? { barcode: dto.barcode?.trim() || null }
+            : {}),
+          ...(dto.nutritionInfo !== undefined
+            ? { nutritionInfo: dto.nutritionInfo?.trim() || null }
+            : {}),
+          ...(dto.shelfLifeDays !== undefined
+            ? { shelfLifeDays: dto.shelfLifeDays }
+            : {}),
+          ...(dto.isSubscriptionEligible !== undefined
+            ? { isSubscriptionEligible: dto.isSubscriptionEligible }
+            : {}),
+          ...(dto.homeSection !== undefined
+            ? { homeSection: dto.homeSection }
+            : {}),
+          ...(dto.mrpMinor !== undefined ? { mrpMinor: dto.mrpMinor } : {}),
+          ...(dto.costPriceMinor !== undefined
+            ? { costPriceMinor: dto.costPriceMinor }
+            : {}),
           ...(dto.description !== undefined
             ? { description: dto.description?.trim() || null }
             : {}),

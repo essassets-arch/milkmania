@@ -14,7 +14,7 @@ coverage/
 *.log
 npm-debug.log*
 pnpm-debug.log*
-uploads/
+/uploads/
 apps/api/uploads/
 playwright-report/
 test-results/

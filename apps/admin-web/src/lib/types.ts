@@ -279,6 +279,14 @@ export interface AddonProductDto {
   description: string | null;
   priceMinor: number;
   priceFormatted: string;
+  mrpMinor?: number;
+  costPriceMinor?: number;
+  sku?: string | null;
+  barcode?: string | null;
+  nutritionInfo?: string | null;
+  shelfLifeDays?: number | null;
+  isSubscriptionEligible?: boolean;
+  homeSection?: string;
   stockQty: number;
   allowCod?: boolean;
   allowPartialCod?: boolean;
@@ -542,6 +550,14 @@ export interface OperationalRulesDto {
   currentIstTime: string;
   tomorrowDate: string;
   tomorrowLocked: boolean;
+  businessName?: string;
+  gstNumber?: string | null;
+  fssaiNumber?: string | null;
+  maintenanceMode?: boolean;
+  defaultGstBps?: number;
+  defaultDeliveryFeeMinor?: number;
+  freeDeliveryThresholdMinor?: number;
+  globalCodCashLimitMinor?: number;
   updatedAt: string | null;
 }
 

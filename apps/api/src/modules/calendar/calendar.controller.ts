@@ -44,6 +44,24 @@ export class CalendarController {
     return this.calendarService.updateMyPlan(dto, user, req);
   }
 
+  @Put('customers/:customerId/plan')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  async updateCustomerPlanOnBehalf(
+    @Param('customerId', ParseEntityIdPipe) customerId: string,
+    @Body() dto: UpdateMilkPlanDto,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.calendarService.updateMyPlan(
+      dto,
+      {
+        ...actor,
+        customerProfileId: customerId,
+      },
+      req,
+    );
+  }
+
   @Get('month')
   async getMyMonth(
     @Query() query: MonthQueryDto,

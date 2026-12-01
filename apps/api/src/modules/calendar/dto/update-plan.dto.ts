@@ -2,15 +2,30 @@ import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsIn,
   IsInt,
+  IsObject,
+  IsOptional,
   IsString,
   Matches,
   Max,
   Min,
   ValidateNested,
 } from 'class-validator';
-import { ENTITY_ID_REGEX } from '@milkmania/shared';
+import {
+  ENTITY_ID_REGEX,
+  type FrequencyConfig,
+  type SubscriptionFrequency,
+} from '@milkmania/shared';
 import { trimString } from '../../../common/dto/dto-transforms';
+
+const VALID_FREQUENCIES = [
+  'DAILY',
+  'ALTERNATE_DAYS',
+  'WEEKDAYS',
+  'CUSTOM_DATES',
+  'EVERY_N_DAYS',
+] as const;
 
 export class MilkPlanItemDto {
   @Transform(trimString)
@@ -24,6 +39,14 @@ export class MilkPlanItemDto {
   @Min(0)
   @Max(100)
   quantity!: number;
+
+  @IsOptional()
+  @IsIn(VALID_FREQUENCIES)
+  frequency?: SubscriptionFrequency;
+
+  @IsOptional()
+  @IsObject()
+  frequencyConfigJson?: FrequencyConfig | null;
 }
 
 export class UpdateMilkPlanDto {
@@ -32,4 +55,12 @@ export class UpdateMilkPlanDto {
   @ValidateNested({ each: true })
   @Type(() => MilkPlanItemDto)
   items!: MilkPlanItemDto[];
+
+  @IsOptional()
+  @IsIn(VALID_FREQUENCIES)
+  frequency?: SubscriptionFrequency;
+
+  @IsOptional()
+  @IsObject()
+  frequencyConfigJson?: FrequencyConfig | null;
 }

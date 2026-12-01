@@ -19,6 +19,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
 import { ParseEntityIdPipe } from '../../common/pipes/parse-entity-id.pipe';
 import {
+  CreateAdminOrderDto,
   CreateOrderDto,
   ListMyOrdersDto,
   ListOrdersDto,
@@ -39,6 +40,24 @@ export class OrdersController {
     @Req() req: RequestWithContext,
   ) {
     return this.ordersService.create(dto, user, req);
+  }
+
+  @Post('admin')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @HttpCode(HttpStatus.CREATED)
+  async createOnBehalf(
+    @Body() dto: CreateAdminOrderDto,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.ordersService.create(
+      dto,
+      {
+        ...actor,
+        customerProfileId: dto.customerId,
+      },
+      req,
+    );
   }
 
   @Get('my')

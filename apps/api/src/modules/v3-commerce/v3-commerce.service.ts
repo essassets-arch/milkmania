@@ -697,25 +697,37 @@ export class V3CommerceService {
   }
 
   async getFinanceAnalytics() {
-    const [ordersByMethod, refunds, handovers, prepaidStats] = await Promise.all([
-      this.prisma.addonOrder.groupBy({
-        by: ['paymentMethod'],
-        _count: { _all: true },
-        _sum: { totalAmountMinor: true },
-      }),
-      this.prisma.refundRecord.findMany({ orderBy: { createdAt: 'desc' }, take: 200 }),
-      this.prisma.codCashHandover.findMany({
-        include: { deliveryBoy: { include: { user: { select: { fullName: true } } } } },
-        orderBy: { confirmedAt: 'desc' },
-        take: 100,
-      }),
-      this.prisma.customerPrepaidPurchase.aggregate({
-        _count: { _all: true },
-        _sum: { offerPriceMinor: true, savingsMinor: true, litresIncluded: true },
-      }),
-    ]);
+    const [ordersByMethod, refunds, handovers, prepaidStats, failedPaymentsCount, totalPaymentsCount] =
+      await Promise.all([
+        this.prisma.addonOrder.groupBy({
+          by: ['paymentMethod'],
+          _count: { _all: true },
+          _sum: { totalAmountMinor: true },
+        }),
+        this.prisma.refundRecord.findMany({ orderBy: { createdAt: 'desc' }, take: 200 }),
+        this.prisma.codCashHandover.findMany({
+          include: { deliveryBoy: { include: { user: { select: { fullName: true } } } } },
+          orderBy: { confirmedAt: 'desc' },
+          take: 100,
+        }),
+        this.prisma.customerPrepaidPurchase.aggregate({
+          _count: { _all: true },
+          _sum: { offerPriceMinor: true, savingsMinor: true, litresIncluded: true },
+        }),
+        this.prisma.paymentTransaction.count({ where: { status: 'FAILED' } }),
+        this.prisma.paymentTransaction.count(),
+      ]);
 
     const refundTotalMinor = refunds.reduce((s, r) => s + r.amountMinor, 0);
+    const refundsByReasonMap = new Map<string, { count: number; totalMinor: number }>();
+    for (const r of refunds) {
+      const key = r.reason.trim().slice(0, 60) || 'Unspecified';
+      const cur = refundsByReasonMap.get(key) ?? { count: 0, totalMinor: 0 };
+      cur.count += 1;
+      cur.totalMinor += r.amountMinor;
+      refundsByReasonMap.set(key, cur);
+    }
+
     const varianceByRider = new Map<string, { riderName: string; totalVarianceMinor: number; handovers: number }>();
     for (const h of handovers) {
       const cur = varianceByRider.get(h.deliveryBoyId) ?? {
@@ -728,6 +740,11 @@ export class V3CommerceService {
       varianceByRider.set(h.deliveryBoyId, cur);
     }
 
+    const paymentFailureRatePct =
+      totalPaymentsCount > 0
+        ? Number(((failedPaymentsCount / totalPaymentsCount) * 100).toFixed(2))
+        : 0;
+
     return {
       paymentMethodMix: ordersByMethod.map((row) => ({
         method: row.paymentMethod,
@@ -735,10 +752,21 @@ export class V3CommerceService {
         totalMinor: row._sum.totalAmountMinor ?? 0,
         totalFormatted: formatInrFromMinor(row._sum.totalAmountMinor ?? 0),
       })),
+      paymentFailureStats: {
+        failedCount: failedPaymentsCount,
+        totalCount: totalPaymentsCount,
+        failureRatePct: paymentFailureRatePct,
+      },
       refundSummary: {
         count: refunds.length,
         totalMinor: refundTotalMinor,
         totalFormatted: formatInrFromMinor(refundTotalMinor),
+        byReason: Array.from(refundsByReasonMap.entries()).map(([reason, stats]) => ({
+          reason,
+          count: stats.count,
+          totalMinor: stats.totalMinor,
+          totalFormatted: formatInrFromMinor(stats.totalMinor),
+        })),
       },
       prepaidSummary: {
         packsSold: prepaidStats._count._all,

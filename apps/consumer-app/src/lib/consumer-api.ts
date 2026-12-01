@@ -54,10 +54,85 @@ export const consumerApi = {
 
   getMyPlan: () => apiRequest<MyMilkPlanResponse>('/calendar/my-plan'),
 
-  updateMyPlan: (items: Array<{ milkPouchId: string; quantity: number }>) =>
+  updateMyPlan: (
+    items: Array<{ milkPouchId: string; quantity: number }>,
+    frequency?: 'DAILY' | 'ALTERNATE_DAYS' | 'WEEKDAYS' | 'CUSTOM_DATES' | 'EVERY_N_DAYS',
+    frequencyConfigJson?: Record<string, unknown> | null,
+  ) =>
     apiRequest<MyMilkPlanResponse>('/calendar/my-plan', {
       method: 'PUT',
-      body: { items },
+      body: { items, ...(frequency ? { frequency } : {}), ...(frequencyConfigJson ? { frequencyConfigJson } : {}) },
+    }),
+
+  checkPincode: (pincode: string) =>
+    apiRequest<{
+      serviceable: boolean;
+      pincode: string;
+      city?: string;
+      areaName?: string | null;
+      message?: string;
+    }>(`/public/pincode-check${buildQueryString({ pincode })}`, { skipAuth: true }),
+
+  joinWaitlist: (input: { pincode: string; phone: string; fullName?: string }) =>
+    apiRequest<{ ok: boolean; message?: string }>('/public/waitlist', {
+      method: 'POST',
+      skipAuth: true,
+      body: input,
+    }),
+
+  getPrepaidPacks: () =>
+    apiRequest<{
+      items: Array<{
+        id: string;
+        title: string;
+        subtitle?: string | null;
+        badgeText?: string | null;
+        litresIncluded: number;
+        offerPriceMinor: number;
+        regularPriceMinor: number;
+        savingsMinor: number;
+        offerPriceFormatted: string;
+        savingsFormatted: string;
+      }>;
+    }>('/prepaid-packs/public', { skipAuth: true }),
+
+  purchasePrepaidPack: (packId: string, idempotencyKey: string) =>
+    apiRequest<{ id: string; balanceAfterMinor: number }>(
+      `/prepaid-packs/${packId}/purchase`,
+      { method: 'POST', idempotencyKey },
+    ),
+
+  getPublicFaqs: () =>
+    apiRequest<{
+      items: Array<{
+        id: string;
+        category: string;
+        question: string;
+        answer: string;
+      }>;
+    }>('/policies/faqs/public', { skipAuth: true }),
+
+  toggleWishlist: (productId: string) =>
+    apiRequest<{ saved: boolean }>(`/public/wishlist/${productId}`, {
+      method: 'POST',
+    }),
+
+  notifyBackInStock: (addonProductId: string, phone: string) =>
+    apiRequest<{ ok: boolean }>('/public/notify-stock', {
+      method: 'POST',
+      body: { addonProductId, phone },
+    }),
+
+  createOrderComplaint: (input: {
+    orderId: string;
+    orderItemId?: string;
+    complaintReason: 'DAMAGED' | 'MISSING' | 'QUALITY' | 'WEIGHT' | 'LATE';
+    subject: string;
+    description: string;
+  }) =>
+    apiRequest<{ id: string; ticketNumber: string }>('/tickets', {
+      method: 'POST',
+      body: input,
     }),
 
   getCalendarMonth: (year: number, month: number) =>

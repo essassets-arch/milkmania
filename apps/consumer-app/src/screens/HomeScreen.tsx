@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { CustomerApprovalStatus } from '@milkmania/shared';
@@ -43,6 +45,26 @@ export function HomeScreen() {
   }, [todayIst]);
 
   const [banners, setBanners] = useState<PromoBanner[]>([]);
+  const [prepaidPacks, setPrepaidPacks] = useState<
+    Array<{
+      id: string;
+      title: string;
+      subtitle?: string | null;
+      badgeText?: string | null;
+      litresIncluded: number;
+      offerPriceFormatted: string;
+      savingsFormatted: string;
+    }>
+  >([]);
+  const [pincodeInput, setPincodeInput] = useState('');
+  const [pincodeResult, setPincodeResult] = useState<{
+    serviceable: boolean;
+    message: string;
+  } | null>(null);
+  const [checkingPin, setCheckingPin] = useState(false);
+  const [waitlistMsg, setWaitlistMsg] = useState<string | null>(null);
+  const [buyingPackId, setBuyingPackId] = useState<string | null>(null);
+  const [packMsg, setPackMsg] = useState<string | null>(null);
   const [monthData, setMonthData] = useState<CalendarMonthResponse | null>(null);
   const [balanceSummary, setBalanceSummary] = useState<BalanceSummary | null>(
     null,
@@ -60,12 +82,14 @@ export function HomeScreen() {
       }
       setError(null);
       try {
-        const [bannerRes, calRes, payRes] = await Promise.all([
+        const [bannerRes, calRes, payRes, packsRes] = await Promise.all([
           consumerApi.getPromoBanners(),
           consumerApi.getCalendarMonth(yearNum, monthNum),
           consumerApi.getMyPayments({ page: 1, limit: 1 }),
+          consumerApi.getPrepaidPacks().catch(() => ({ items: [] })),
         ]);
         setBanners(bannerRes.items);
+        setPrepaidPacks(packsRes.items ?? []);
         setMonthData(calRes);
         setBalanceSummary(payRes.balanceSummary);
       } catch (err) {
@@ -96,6 +120,60 @@ export function HomeScreen() {
   );
   const isAssigned =
     Boolean(profile?.zoneId) && Boolean(profile?.assignedDeliveryBoyId);
+
+  const handleCheckPincode = async () => {
+    const pin = pincodeInput.trim();
+    if (!/^\d{6}$/.test(pin)) {
+      setPincodeResult({ serviceable: false, message: 'Enter a valid 6-digit pincode.' });
+      return;
+    }
+    setCheckingPin(true);
+    setWaitlistMsg(null);
+    try {
+      const res = await consumerApi.checkPincode(pin);
+      setPincodeResult({
+        serviceable: res.serviceable,
+        message: res.serviceable
+          ? `Available in ${res.areaName ? `${res.areaName}, ` : ''}${res.city ?? pin}!`
+          : (res.message ?? 'Not available yet in this pincode. Join the waitlist below!'),
+      });
+    } catch {
+      setPincodeResult({ serviceable: false, message: 'Could not check pincode right now.' });
+    } finally {
+      setCheckingPin(false);
+    }
+  };
+
+  const handleJoinWaitlist = async () => {
+    const pin = pincodeInput.trim();
+    const phone = user?.phone ?? '';
+    if (!/^\d{6}$/.test(pin) || !phone) return;
+    try {
+      await consumerApi.joinWaitlist({ pincode: pin, phone, fullName: user?.fullName });
+      setWaitlistMsg('Added to waitlist! We will notify you once delivery opens in your area.');
+    } catch {
+      setWaitlistMsg('Could not join waitlist right now.');
+    }
+  };
+
+  const handleBuyPrepaidPack = async (packId: string, title: string) => {
+    if (buyingPackId) return;
+    setBuyingPackId(packId);
+    setPackMsg(null);
+    try {
+      await consumerApi.purchasePrepaidPack(packId, `app_pack_${packId}_${Date.now()}`);
+      setPackMsg(`Activated "${title}"! Wallet credited.`);
+      await loadHome(true);
+    } catch (err) {
+      setPackMsg(
+        err instanceof ApiClientError
+          ? sanitizePlainText(err.userMessage)
+          : 'Could not activate prepaid pack right now.',
+      );
+    } finally {
+      setBuyingPackId(null);
+    }
+  };
 
   return (
     <SafeAreaView style={commonStyles.screen} edges={['top']}>
@@ -141,7 +219,117 @@ export function HomeScreen() {
               ? 'Your address is inside an active delivery area and matched with a delivery partner.'
               : 'Our team will confirm your delivery area and partner for your address shortly.'}
           </Text>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+            <TextInput
+              value={pincodeInput}
+              onChangeText={setPincodeInput}
+              placeholder="Check 6-digit pincode"
+              placeholderTextColor={colors.textMuted}
+              keyboardType="number-pad"
+              maxLength={6}
+              style={[commonStyles.input, { flex: 1 }]}
+            />
+            <Pressable
+              onPress={() => void handleCheckPincode()}
+              disabled={checkingPin}
+              style={{
+                backgroundColor: colors.primary,
+                borderRadius: radii.md,
+                paddingHorizontal: 14,
+                justifyContent: 'center',
+              }}
+            >
+              <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>
+                {checkingPin ? '...' : 'Check'}
+              </Text>
+            </Pressable>
+          </View>
+          {pincodeResult ? (
+            <View style={{ marginTop: 8, gap: 6 }}>
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontWeight: '600',
+                  color: pincodeResult.serviceable ? colors.primary : colors.danger,
+                }}
+              >
+                {pincodeResult.message}
+              </Text>
+              {!pincodeResult.serviceable && /^\d{6}$/.test(pincodeInput.trim()) ? (
+                <Pressable
+                  onPress={() => void handleJoinWaitlist()}
+                  style={{
+                    alignSelf: 'flex-start',
+                    paddingHorizontal: 12,
+                    paddingVertical: 6,
+                    borderRadius: radii.pill,
+                    borderWidth: 1,
+                    borderColor: colors.primary,
+                  }}
+                >
+                  <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 12 }}>
+                    Notify Me When Available
+                  </Text>
+                </Pressable>
+              ) : null}
+              {waitlistMsg ? <Text style={commonStyles.muted}>{waitlistMsg}</Text> : null}
+            </View>
+          ) : null}
         </View>
+
+        {prepaidPacks.length > 0 ? (
+          <View style={commonStyles.card}>
+            <Text style={commonStyles.sectionTitle}>Prepaid Milk Saver Packs</Text>
+            <Text style={[commonStyles.subtitle, styles.subTop]}>
+              Lock in lower per-litre rates and credit your wallet instantly.
+            </Text>
+            {packMsg ? (
+              <Text style={{ marginTop: 6, fontSize: 13, fontWeight: '600', color: colors.primary }}>
+                {packMsg}
+              </Text>
+            ) : null}
+            <View style={{ marginTop: 10, gap: 8 }}>
+              {prepaidPacks.map((pack) => (
+                <View
+                  key={pack.id}
+                  style={{
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    borderRadius: radii.md,
+                    padding: 12,
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 10,
+                  }}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontWeight: '700', fontSize: 14, color: colors.textPrimary }}>
+                      {pack.title}
+                    </Text>
+                    <Text style={commonStyles.muted}>
+                      {pack.litresIncluded}L • {pack.offerPriceFormatted} (Save {pack.savingsFormatted})
+                    </Text>
+                  </View>
+                  <Pressable
+                    disabled={buyingPackId === pack.id}
+                    onPress={() => void handleBuyPrepaidPack(pack.id, pack.title)}
+                    style={{
+                      backgroundColor: colors.primary,
+                      borderRadius: radii.pill,
+                      paddingHorizontal: 14,
+                      paddingVertical: 8,
+                    }}
+                  >
+                    <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>
+                      {buyingPackId === pack.id ? '...' : 'Buy Pack'}
+                    </Text>
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          </View>
+        ) : null}
 
         {loading && !monthData ? (
           <StateView

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Patch, Req } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { Type } from 'class-transformer';
-import { IsBoolean, IsInt, IsOptional, Max, Min } from 'class-validator';
+import { IsBoolean, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { Authenticated } from '../../common/decorators/authenticated.decorator';
 import {
   CurrentUser,
@@ -29,6 +29,56 @@ class UpdateOperationalRulesDto {
   @IsOptional()
   @IsBoolean()
   cutoffEnabled?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  businessName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  gstNumber?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  fssaiNumber?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  maintenanceMode?: boolean;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(5000)
+  defaultGstBps?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(100000)
+  defaultDeliveryFeeMinor?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(10000000)
+  freeDeliveryThresholdMinor?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(100000000)
+  globalCodCashLimitMinor?: number;
+
+  @IsOptional()
+  homeSectionsJson?: unknown;
 }
 
 @Controller('settings')

@@ -106,6 +106,10 @@ export class OrdersService {
       },
       subtotalMinor: row.subtotalMinor,
       discountMinor: row.discountMinor,
+      gstMinor: row.gstMinor,
+      gstFormatted: formatInrFromMinor(row.gstMinor),
+      deliveryFeeMinor: row.deliveryFeeMinor,
+      deliveryFeeFormatted: formatInrFromMinor(row.deliveryFeeMinor),
       couponCode: row.couponCode,
       totalAmountMinor: row.totalAmountMinor,
       totalAmountFormatted: formatInrFromMinor(row.totalAmountMinor),
@@ -361,6 +365,15 @@ export class OrdersService {
           lockedCoupon = found;
         }
 
+        const opRule = await tx.operationalRule.findUnique({
+          where: { id: 'default' },
+          select: {
+            defaultGstBps: true,
+            defaultDeliveryFeeMinor: true,
+            freeDeliveryThresholdMinor: true,
+          },
+        });
+
         const quote = computeCheckoutQuote({
           items: sortedItems.map((item) => {
             const p = productMap.get(item.addonProductId)!;
@@ -378,6 +391,10 @@ export class OrdersService {
           }),
           paymentMethod,
           coupon: lockedCoupon,
+          gstBps: opRule?.defaultGstBps ?? 0,
+          deliveryFeeMinor: opRule?.defaultDeliveryFeeMinor ?? 0,
+          freeDeliveryThresholdMinor: opRule?.freeDeliveryThresholdMinor ?? 0,
+          isSubscriptionOrder: dto.isSubscriptionOrder ?? false,
         });
 
         if (quote.violations.length > 0) {
@@ -497,6 +514,8 @@ export class OrdersService {
             customerId: customer.id,
             subtotalMinor: quote.subtotalMinor,
             discountMinor: quote.discountMinor,
+            gstMinor: quote.gstMinor,
+            deliveryFeeMinor: quote.deliveryFeeMinor,
             couponCode: quote.appliedCouponCode,
             totalAmountMinor,
             paymentMethod,

@@ -12,6 +12,7 @@ import { TicketPriority, TicketStatus, UserRole } from '@prisma/client';
 import {
   IsBoolean,
   IsEnum,
+  IsIn,
   IsOptional,
   IsString,
   MaxLength,
@@ -45,6 +46,20 @@ class CreateTicketDto {
   @IsOptional()
   @IsEnum(TicketPriority)
   priority?: TicketPriority;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  orderId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  orderItemId?: string;
+
+  @IsOptional()
+  @IsIn(['DAMAGED', 'MISSING', 'QUALITY', 'WEIGHT', 'LATE'])
+  complaintReason?: 'DAMAGED' | 'MISSING' | 'QUALITY' | 'WEIGHT' | 'LATE';
 }
 
 class ReplyTicketDto {

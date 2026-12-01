@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -21,7 +22,15 @@ export class TicketsService {
   ) {}
 
   async createTicket(
-    dto: { subject: string; category?: string; description: string; priority?: TicketPriority },
+    dto: {
+      subject: string;
+      category?: string;
+      description: string;
+      priority?: TicketPriority;
+      orderId?: string;
+      orderItemId?: string;
+      complaintReason?: string;
+    },
     actor: AuthenticatedUser,
     req: RequestWithContext,
   ) {
@@ -33,6 +42,31 @@ export class TicketsService {
       });
     }
 
+    if (dto.orderId) {
+      const order = await this.prisma.addonOrder.findFirst({
+        where: { id: dto.orderId, customerId: actor.customerProfileId },
+        select: { id: true, status: true, updatedAt: true },
+      });
+      if (!order) {
+        throw new NotFoundException({
+          code: 'NOT_FOUND',
+          message: 'We could not find that order on your account.',
+          userMessage: 'We could not find that order on your account.',
+        });
+      }
+      if (order.status === 'DELIVERED') {
+        const hoursSinceDelivery =
+          (Date.now() - order.updatedAt.getTime()) / (1000 * 60 * 60);
+        if (hoursSinceDelivery > 24) {
+          throw new BadRequestException({
+            code: 'COMPLAINT_WINDOW_EXPIRED',
+            message: 'Order complaints must be submitted within 24 hours of delivery.',
+            userMessage: 'Order complaints must be submitted within 24 hours of delivery.',
+          });
+        }
+      }
+    }
+
     const ticketNumber = `TK-${getTodayIst().replace(/-/g, '').slice(2)}-${randomBytes(2).toString('hex').toUpperCase()}`;
 
     return this.prisma.runInTransaction(async (tx) => {
@@ -41,10 +75,13 @@ export class TicketsService {
           ticketNumber,
           customerId: actor.customerProfileId!,
           subject: dto.subject.trim(),
-          category: dto.category?.trim() || 'GENERAL',
+          category: dto.category?.trim() || (dto.orderId ? 'ORDER_COMPLAINT' : 'GENERAL'),
           description: dto.description.trim(),
           priority: dto.priority ?? TicketPriority.MEDIUM,
           status: TicketStatus.OPEN,
+          orderId: dto.orderId ?? null,
+          orderItemId: dto.orderItemId ?? null,
+          complaintReason: dto.complaintReason ?? null,
         },
       });
       await this.audit.log(

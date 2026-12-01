@@ -7,7 +7,7 @@ node_modules/
 **/.expo/
 **/web-build/
 **/coverage/
-uploads/
+/uploads/
 apps/api/uploads/
 .env
 .env.local

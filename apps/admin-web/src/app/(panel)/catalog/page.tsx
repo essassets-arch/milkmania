@@ -36,6 +36,14 @@ function CatalogInner() {
   const [pCategory, setPCategory] = useState<'MILK' | 'DAIRY' | 'VEGETABLES' | 'FRUITS' | 'SEASONAL'>('DAIRY');
   const [pUnit, setPUnit] = useState('');
   const [pPriceRupees, setPPriceRupees] = useState('');
+  const [pMrpRupees, setPMrpRupees] = useState('');
+  const [pCostRupees, setPCostRupees] = useState('');
+  const [pSku, setPSku] = useState('');
+  const [pBarcode, setPBarcode] = useState('');
+  const [pNutrition, setPNutrition] = useState('');
+  const [pShelfLife, setPShelfLife] = useState('');
+  const [pSubEligible, setPSubEligible] = useState(false);
+  const [pHomeSection, setPHomeSection] = useState('NONE');
   const [pStock, setPStock] = useState('25');
   const [pAllowCod, setPAllowCod] = useState(true);
   const [pAllowPartialCod, setPAllowPartialCod] = useState(false);
@@ -118,6 +126,14 @@ function CatalogInner() {
     setPCategory('DAIRY');
     setPUnit('500 ml Jar');
     setPPriceRupees('850');
+    setPMrpRupees('');
+    setPCostRupees('');
+    setPSku('');
+    setPBarcode('');
+    setPNutrition('');
+    setPShelfLife('');
+    setPSubEligible(false);
+    setPHomeSection('NONE');
     setPStock('25');
     setPAllowCod(true);
     setPAllowPartialCod(false);
@@ -137,6 +153,14 @@ function CatalogInner() {
     setPCategory(prod.category ?? 'DAIRY');
     setPUnit(prod.unitLabel);
     setPPriceRupees(paiseToRupeeInput(prod.priceMinor));
+    setPMrpRupees(prod.mrpMinor ? paiseToRupeeInput(prod.mrpMinor) : '');
+    setPCostRupees(prod.costPriceMinor ? paiseToRupeeInput(prod.costPriceMinor) : '');
+    setPSku(prod.sku ?? '');
+    setPBarcode(prod.barcode ?? '');
+    setPNutrition(prod.nutritionInfo ?? '');
+    setPShelfLife(prod.shelfLifeDays ? String(prod.shelfLifeDays) : '');
+    setPSubEligible(Boolean(prod.isSubscriptionEligible));
+    setPHomeSection(prod.homeSection ?? 'NONE');
     setPStock(String(prod.stockQty));
     setPAllowCod(prod.allowCod ?? true);
     setPAllowPartialCod(prod.allowPartialCod ?? false);
@@ -175,6 +199,14 @@ function CatalogInner() {
         unitLabel: pUnit.trim(),
         description: pDesc.trim() || null,
         priceMinor,
+        mrpMinor: pMrpRupees.trim() ? Math.max(0, Math.round((Number(pMrpRupees) || 0) * 100)) : 0,
+        costPriceMinor: pCostRupees.trim() ? Math.max(0, Math.round((Number(pCostRupees) || 0) * 100)) : 0,
+        sku: pSku.trim() || null,
+        barcode: pBarcode.trim() || null,
+        nutritionInfo: pNutrition.trim() || null,
+        shelfLifeDays: pShelfLife.trim() ? Math.max(1, Number.parseInt(pShelfLife, 10) || 1) : null,
+        isSubscriptionEligible: pSubEligible,
+        homeSection: pHomeSection,
         stockQty,
         allowCod: pAllowCod,
         allowPartialCod: pAllowPartialCod,
@@ -726,6 +758,105 @@ function CatalogInner() {
                   />
                 </label>
               ) : null}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-hills-border bg-hills-canvas/60 p-3.5 space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-hills-secondary">
+              SKU, Pricing (MRP / Cost), Nutrition &amp; Merchandising
+            </p>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div>
+                <label className="block text-xs font-medium">SKU</label>
+                <input
+                  type="text"
+                  value={pSku}
+                  onChange={(e) => setPSku(e.target.value)}
+                  placeholder="OH-GHEE-500"
+                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-2.5 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium">Barcode</label>
+                <input
+                  type="text"
+                  value={pBarcode}
+                  onChange={(e) => setPBarcode(e.target.value)}
+                  placeholder="8901234567890"
+                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-2.5 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium">MRP (₹)</label>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={pMrpRupees}
+                  onChange={(e) => setPMrpRupees(e.target.value)}
+                  placeholder="950"
+                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-2.5 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium">Cost Price (₹)</label>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={pCostRupees}
+                  onChange={(e) => setPCostRupees(e.target.value)}
+                  placeholder="600"
+                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-2.5 py-2 text-xs"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label className="block text-xs font-medium">Home Section</label>
+                <select
+                  value={pHomeSection}
+                  onChange={(e) => setPHomeSection(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-2.5 py-2 text-xs"
+                >
+                  <option value="NONE">None</option>
+                  <option value="DAILY_ESSENTIALS">Daily Essentials</option>
+                  <option value="BEST_SELLERS">Best Sellers</option>
+                  <option value="OFFERS">Offers</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium">Shelf Life (Days)</label>
+                <input
+                  type="number"
+                  min={1}
+                  value={pShelfLife}
+                  onChange={(e) => setPShelfLife(e.target.value)}
+                  placeholder="180"
+                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-2.5 py-2 text-xs"
+                />
+              </div>
+              <div className="flex items-end pb-1.5">
+                <label className="inline-flex items-center gap-1.5 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={pSubEligible}
+                    onChange={(e) => setPSubEligible(e.target.checked)}
+                    className="h-4 w-4 rounded border-hills-border text-hills-green"
+                  />
+                  Subscription Eligible
+                </label>
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-medium">Nutrition / Ingredients (optional)</label>
+              <input
+                type="text"
+                value={pNutrition}
+                onChange={(e) => setPNutrition(e.target.value)}
+                placeholder="100% Pure A2 Gir Cow Bilona Ghee • 900 kcal / 100g"
+                className="mt-1 w-full rounded-xl border border-hills-border bg-white px-2.5 py-2 text-xs"
+              />
             </div>
           </div>
 

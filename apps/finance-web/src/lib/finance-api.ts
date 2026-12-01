@@ -265,13 +265,34 @@ export const salaryApi = {
       idempotencyKey: generateIdempotencyKey('fin_sal'),
     });
   },
+  adjustStatement(
+    statementId: string,
+    body: {
+      payableDays?: number;
+      workingDays?: number;
+      bonusMinor?: number;
+      advanceRecoveryMinor?: number;
+      shortageDeductionMinor?: number;
+    },
+  ) {
+    return apiRequest(`/salary/${statementId}/adjust`, {
+      method: 'PATCH',
+      body,
+    });
+  },
 };
 
 export const codCashApi = {
   getBalances(signal?: AbortSignal) {
     return apiRequest<CodCashBalancesResponseDto>('/cod-cash/balances', { signal });
   },
-  confirmHandover(body: { deliveryBoyId: string; amountMinor: number; notes?: string }) {
+  confirmHandover(body: {
+    deliveryBoyId: string;
+    amountMinor: number;
+    declaredMinor?: number;
+    verifiedMinor?: number;
+    notes?: string;
+  }) {
     return apiRequest('/cod-cash/handovers', {
       method: 'POST',
       body,

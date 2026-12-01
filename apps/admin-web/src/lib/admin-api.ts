@@ -409,6 +409,14 @@ export const addonsApi = {
     unitLabel: string;
     description?: string | null;
     priceMinor: number;
+    mrpMinor?: number;
+    costPriceMinor?: number;
+    sku?: string | null;
+    barcode?: string | null;
+    nutritionInfo?: string | null;
+    shelfLifeDays?: number | null;
+    isSubscriptionEligible?: boolean;
+    homeSection?: string;
     stockQty?: number;
     allowCod?: boolean;
     allowPartialCod?: boolean;
@@ -429,6 +437,14 @@ export const addonsApi = {
       unitLabel: string;
       description: string | null;
       priceMinor: number;
+      mrpMinor: number;
+      costPriceMinor: number;
+      sku: string | null;
+      barcode: string | null;
+      nutritionInfo: string | null;
+      shelfLifeDays: number | null;
+      isSubscriptionEligible: boolean;
+      homeSection: string;
       stockQty: number;
       allowCod: boolean;
       allowPartialCod: boolean;
@@ -684,6 +700,14 @@ export const settingsApi = {
     cutoffHourIst?: number;
     cutoffMinuteIst?: number;
     cutoffEnabled?: boolean;
+    businessName?: string;
+    gstNumber?: string | null;
+    fssaiNumber?: string | null;
+    maintenanceMode?: boolean;
+    defaultGstBps?: number;
+    defaultDeliveryFeeMinor?: number;
+    freeDeliveryThresholdMinor?: number;
+    globalCodCashLimitMinor?: number;
   }) {
     return apiRequest<OperationalRulesDto>('/settings/operational-rules', {
       method: 'PATCH',

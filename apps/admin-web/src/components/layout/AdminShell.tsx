@@ -133,6 +133,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const lastBadgeFetchRef = React.useRef<number>(0);
 
   useEffect(() => {
+    if (!user || user.role !== 'SUPER_ADMIN') {
+      return;
+    }
     const STORAGE_KEY = 'organic_hills_admin_badges_v1';
     const COOLDOWN_MS = 15000;
     const now = Date.now();
@@ -195,7 +198,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         // Non-blocking attention count fetch
       });
     return () => controller.abort();
-  }, [pathname]);
+  }, [pathname, user]);
 
   const currentPageLabel = useMemo(() => {
     const match = ALL_NAV_ITEMS.find((item) => isRouteActive(pathname, item.href));

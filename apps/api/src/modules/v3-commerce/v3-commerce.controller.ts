@@ -11,19 +11,25 @@ import {
   Req,
 } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
+import { CaptchaService } from '../../common/captcha/captcha.service';
 import {
   type AuthenticatedUser,
   CurrentUser,
 } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
+import { RateLimit } from '../../common/decorators/rate-limit.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { SkipCsrf } from '../../common/decorators/skip-csrf.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
+import { getTrustedClientIp } from '../../common/utils/ip.util';
 import { V3CommerceService } from './v3-commerce.service';
 
 @Controller()
 export class V3CommerceController {
-  constructor(private readonly service: V3CommerceService) {}
+  constructor(
+    private readonly service: V3CommerceService,
+    private readonly captchaService: CaptchaService,
+  ) {}
 
   // --- Prepaid Milk Saver Packs ---
   @Public()
@@ -111,8 +117,13 @@ export class V3CommerceController {
 
   @Public()
   @SkipCsrf()
+  @RateLimit('register')
   @Post('public/waitlist')
-  joinWaitlist(@Body() body: { pincode: string; phone: string; fullName?: string }) {
+  async joinWaitlist(
+    @Body() body: { pincode: string; phone: string; fullName?: string; captchaToken?: string },
+    @Req() req: RequestWithContext,
+  ) {
+    await this.captchaService.verifyOrThrow(body.captchaToken, getTrustedClientIp(req));
     return this.service.joinPincodeWaitlist(body);
   }
 
