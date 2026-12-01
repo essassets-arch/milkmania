@@ -919,3 +919,87 @@ export const policiesApi = {
     return apiRequest<PolicyDocumentDto>(`/policies/${key}`, { method: 'PUT', body });
   },
 };
+
+export interface AdminPrepaidPackDto {
+  id: string;
+  title: string;
+  subtitle: string | null;
+  badgeText: string | null;
+  litresIncluded: number;
+  unitPriceMinor: number;
+  regularPriceMinor: number;
+  regularPriceFormatted: string;
+  offerPriceMinor: number;
+  offerPriceFormatted: string;
+  savingsMinor: number;
+  savingsFormatted: string;
+  effectiveUnitPriceFormatted: string;
+  validityDays: number;
+  sortOrder: number;
+  isActive: boolean;
+  purchaseCount: number;
+}
+
+export interface ServiceablePincodeDto {
+  id: string;
+  pincode: string;
+  city: string;
+  areaName: string | null;
+  deliveryFeeMinor: number | null;
+  isActive: boolean;
+}
+
+export interface FaqAdminDto {
+  id: string;
+  category: string;
+  question: string;
+  answer: string;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export const v3AdminApi = {
+  listPrepaidPacks(signal?: AbortSignal) {
+    return apiRequest<{ items: AdminPrepaidPackDto[] }>('/prepaid-packs', { signal });
+  },
+  createPrepaidPack(body: {
+    title: string;
+    subtitle?: string;
+    badgeText?: string;
+    litresIncluded: number;
+    unitPriceMinor: number;
+    offerPriceMinor: number;
+    validityDays?: number;
+    sortOrder?: number;
+    isActive?: boolean;
+  }) {
+    return apiRequest('/prepaid-packs', { method: 'POST', body });
+  },
+  updatePrepaidPack(id: string, body: Partial<{ isActive: boolean; offerPriceMinor: number }>) {
+    return apiRequest(`/prepaid-packs/${id}`, { method: 'PATCH', body });
+  },
+  deletePrepaidPack(id: string) {
+    return apiRequest(`/prepaid-packs/${id}`, { method: 'DELETE' });
+  },
+  listPincodes(signal?: AbortSignal) {
+    return apiRequest<{ items: ServiceablePincodeDto[]; waitlistCount: number }>(
+      '/settings/pincodes',
+      { signal },
+    );
+  },
+  upsertPincode(body: { pincode: string; city: string; areaName?: string; isActive?: boolean }) {
+    return apiRequest('/settings/pincodes', { method: 'POST', body });
+  },
+  deletePincode(id: string) {
+    return apiRequest(`/settings/pincodes/${id}`, { method: 'DELETE' });
+  },
+  listFaqs(signal?: AbortSignal) {
+    return apiRequest<{ items: FaqAdminDto[] }>('/policies/faqs', { signal });
+  },
+  createFaq(body: { category?: string; question: string; answer: string; sortOrder?: number }) {
+    return apiRequest('/policies/faqs', { method: 'POST', body });
+  },
+  deleteFaq(id: string) {
+    return apiRequest(`/policies/faqs/${id}`, { method: 'DELETE' });
+  },
+};

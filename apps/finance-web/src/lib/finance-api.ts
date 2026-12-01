@@ -279,3 +279,74 @@ export const codCashApi = {
     });
   },
 };
+
+export interface RefundRecordDto {
+  id: string;
+  customerId: string;
+  orderId: string | null;
+  ticketId: string | null;
+  amountMinor: number;
+  amountFormatted: string;
+  destination: string;
+  reason: string;
+  createdAt: string;
+}
+
+export interface FinanceAnalyticsDto {
+  paymentMethodMix: Array<{
+    method: string;
+    count: number;
+    totalMinor: number;
+    totalFormatted: string;
+  }>;
+  refundSummary: { count: number; totalMinor: number; totalFormatted: string };
+  prepaidSummary: {
+    packsSold: number;
+    collectedMinor: number;
+    collectedFormatted: string;
+    customerSavingsMinor: number;
+    customerSavingsFormatted: string;
+    totalLitresBooked: number;
+  };
+  codVarianceByRider: Array<{
+    deliveryBoyId: string;
+    riderName: string;
+    totalVarianceMinor: number;
+    totalVarianceFormatted: string;
+    handovers: number;
+  }>;
+}
+
+export const v3FinanceApi = {
+  adjustWallet(body: {
+    customerId: string;
+    direction: 'CREDIT' | 'DEBIT';
+    amountMinor: number;
+    reason: string;
+  }) {
+    return apiRequest<{ newBalanceFormatted: string }>('/finance/wallet/adjust', {
+      method: 'POST',
+      body,
+    });
+  },
+  listRefunds(signal?: AbortSignal) {
+    return apiRequest<{ items: RefundRecordDto[] }>('/finance/refunds', { signal });
+  },
+  createRefund(body: {
+    customerId: string;
+    orderId?: string;
+    ticketId?: string;
+    amountMinor: number;
+    destination: 'WALLET' | 'ORIGINAL_SOURCE';
+    reason: string;
+  }) {
+    return apiRequest<RefundRecordDto>('/finance/refunds', {
+      method: 'POST',
+      body,
+      idempotencyKey: generateIdempotencyKey('fin_ref'),
+    });
+  },
+  getAnalytics(signal?: AbortSignal) {
+    return apiRequest<FinanceAnalyticsDto>('/finance/reports/analytics', { signal });
+  },
+};

@@ -17,16 +17,24 @@ import {
 import {
   formatInrFromMinor,
   PRODUCT_CATEGORY_LABELS,
+  STORE_TRANSLATIONS,
   type CheckoutQuoteResult,
   type PaymentMethod,
   type ProductCategory,
+  type StoreLocale,
 } from '@milkmania/shared';
 import {
   storeApi,
+  type PublicCatalogProduct,
   type PublicCatalogResponse,
   type StoreUser,
 } from '@/lib/store-api';
 import { MobileBottomNav, StoreHeader } from '@/components/StoreChrome';
+import {
+  PincodeServiceabilityBar,
+  PrepaidSaverPacksSection,
+  ProductDetailModal,
+} from '@/components/StoreV3Widgets';
 
 export default function CustomerStorefrontPage() {
   const [catalog, setCatalog] = useState<PublicCatalogResponse | null>(null);
@@ -34,6 +42,13 @@ export default function CustomerStorefrontPage() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  const [sortBy, setSortBy] = useState<'DEFAULT' | 'PRICE_ASC' | 'PRICE_DESC' | 'DISCOUNT'>('DEFAULT');
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [locale, setLocale] = useState<StoreLocale>('en');
+  const [activeBannerIdx, setActiveBannerIdx] = useState(0);
+  const [detailProduct, setDetailProduct] = useState<PublicCatalogProduct | null>(null);
+  const [wishlistIds, setWishlistIds] = useState<string[]>([]);
+  const [packNotice, setPackNotice] = useState<string | null>(null);
 
   // Cart & checkout state
   const [cart, setCart] = useState<Record<string, number>>({});
@@ -117,10 +132,40 @@ export default function CustomerStorefrontPage() {
   }, [cartItems, paymentMethod, couponCode]);
 
   const filteredProducts = useMemo(() => {
-    const list = catalog?.products ?? [];
-    if (selectedCategory === 'ALL') return list;
-    return list.filter((p) => p.category === selectedCategory);
-  }, [catalog, selectedCategory]);
+    let list = catalog?.products ?? [];
+    if (selectedCategory !== 'ALL') {
+      list = list.filter((p) => p.category === selectedCategory);
+    }
+    if (inStockOnly) {
+      list = list.filter((p) => p.stockQty > 0);
+    }
+    if (sortBy === 'PRICE_ASC') return [...list].sort((a, b) => a.priceMinor - b.priceMinor);
+    if (sortBy === 'PRICE_DESC') return [...list].sort((a, b) => b.priceMinor - a.priceMinor);
+    if (sortBy === 'DISCOUNT') {
+      return [...list].sort((a, b) => (b.discountPercent ?? 0) - (a.discountPercent ?? 0));
+    }
+    return list;
+  }, [catalog, selectedCategory, inStockOnly, sortBy]);
+
+  const handleToggleWishlist = async (productId: string) => {
+    if (!user) {
+      setAuthStep('PHONE');
+      setAuthModalOpen(true);
+      return;
+    }
+    try {
+      const res = await storeApi.toggleWishlist(productId);
+      setWishlistIds((prev) =>
+        res.wishlisted ? Array.from(new Set([...prev, productId])) : prev.filter((id) => id !== productId),
+      );
+    } catch {
+      // Non-blocking wishlist toggle
+    }
+  };
+
+  const t = STORE_TRANSLATIONS[locale];
+  const banners = catalog?.banners ?? [];
+  const activeBanner = banners[activeBannerIdx % Math.max(1, banners.length)];
 
   const adjustCart = (productId: string, delta: number, minQty = 1) => {
     setCart((prev) => {
@@ -264,6 +309,8 @@ export default function CustomerStorefrontPage() {
       <StoreHeader
         user={user}
         cartCount={totalCartCount}
+        locale={locale}
+        onLocaleChange={setLocale}
         onOpenCart={() => setCartOpen(true)}
         onOpenAuth={() => {
           setAuthStep('PHONE');
@@ -272,19 +319,22 @@ export default function CustomerStorefrontPage() {
       />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-3 py-5 sm:px-4 sm:py-6 space-y-7 sm:space-y-8">
-        {/* Hero Banner + 7:00 PM Cutoff Card */}
-        <section className="rounded-3xl bg-gradient-to-r from-hills-green via-emerald-800 to-hills-brown p-6 text-white shadow-lg sm:p-8">
+        {/* Pincode Serviceability Check + Waitlist */}
+        <PincodeServiceabilityBar locale={locale} />
+
+        {/* Dynamic Hero Banner Carousel + 7:00 PM Cutoff Card */}
+        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-hills-green via-emerald-800 to-hills-brown p-6 text-white shadow-lg sm:p-8">
           <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
             <div className="max-w-xl space-y-3">
               <span className="inline-block rounded-full bg-white/15 px-3 py-1 text-xs font-bold uppercase tracking-wider">
                 Direct From Farm · Zero Middlemen
               </span>
               <h1 className="text-2xl font-black leading-tight sm:text-4xl">
-                {catalog?.banners[0]?.title ??
+                {activeBanner?.title ??
                   'Fresh Daily 1L Cow Milk, Desi Ghee & Seasonal Harvest'}
               </h1>
               <p className="text-sm text-emerald-50/90">
-                {catalog?.banners[0]?.subtitle ??
+                {activeBanner?.subtitle ??
                   'Browse freely without signing up. Verify your mobile number with OTP only when you place your order.'}
               </p>
               <div className="flex flex-wrap gap-3 pt-1">
@@ -293,21 +343,38 @@ export default function CustomerStorefrontPage() {
                   className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-hills-green shadow-sm hover:bg-emerald-50"
                 >
                   <Calendar className="h-4 w-4" />
-                  Set Daily Milk Plan
+                  {t.setMilkPlan}
                 </Link>
                 <a
                   href="#farm-catalog"
                   className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-5 py-2.5 text-sm font-semibold text-white hover:bg-white/25"
                 >
-                  Browse Farm Specials
+                  {t.browseSpecials}
                 </a>
               </div>
+              {banners.length > 1 ? (
+                <div className="flex items-center gap-1.5 pt-2">
+                  {banners.map((b, idx) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      aria-label={`Show banner ${idx + 1}`}
+                      onClick={() => setActiveBannerIdx(idx)}
+                      className={`h-2 rounded-full transition-all ${
+                        idx === activeBannerIdx % banners.length
+                          ? 'w-6 bg-white'
+                          : 'w-2 bg-white/40 hover:bg-white/70'
+                      }`}
+                    />
+                  ))}
+                </div>
+              ) : null}
             </div>
 
             <div className="rounded-2xl border border-white/20 bg-white/10 p-4 backdrop-blur sm:w-64">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-amber-200">
                 <Clock className="h-4 w-4" />
-                Daily Milk Cutoff
+                {t.dailyCutoff}
               </div>
               <p className="mt-1 text-2xl font-black">
                 {catalog?.operationalRules.cutoffLabel ?? '19:00 IST'}
@@ -318,6 +385,34 @@ export default function CustomerStorefrontPage() {
             </div>
           </div>
         </section>
+
+        {packNotice ? (
+          <div className="rounded-2xl border border-emerald-200 bg-hills-green-soft p-4 text-sm font-semibold text-hills-green">
+            {packNotice}
+          </div>
+        ) : null}
+
+        {/* Prepaid Milk Saver Packs (e.g., 30L ₹4,500 -> ₹4,200, Save ₹300!) */}
+        <PrepaidSaverPacksSection
+          packs={catalog?.prepaidPacks ?? []}
+          user={user}
+          locale={locale}
+          onRequireAuth={() => {
+            setAuthStep('PHONE');
+            setAuthModalOpen(true);
+          }}
+          onPurchased={(msg, newBalanceMinor) => {
+            setPackNotice(msg);
+            setUser((prev) =>
+              prev && prev.customerProfile
+                ? {
+                    ...prev,
+                    customerProfile: { ...prev.customerProfile, balanceMinor: newBalanceMinor },
+                  }
+                : prev,
+            );
+          }}
+        />
 
         {errorMsg ? (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-hills-danger">
@@ -385,7 +480,7 @@ export default function CustomerStorefrontPage() {
                 100% synced with your Organic HILLS mobile app
               </p>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {categories.map((cat) => (
                 <button
                   key={cat.id}
@@ -400,6 +495,28 @@ export default function CustomerStorefrontPage() {
                   {cat.label}
                 </button>
               ))}
+              <label className="inline-flex items-center gap-1.5 rounded-full border border-hills-border bg-white px-3 py-1.5 text-xs font-semibold text-hills-secondary cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={inStockOnly}
+                  onChange={(e) => setInStockOnly(e.target.checked)}
+                  className="rounded text-hills-green"
+                />
+                In Stock
+              </label>
+              <select
+                value={sortBy}
+                onChange={(e) =>
+                  setSortBy(e.target.value as 'DEFAULT' | 'PRICE_ASC' | 'PRICE_DESC' | 'DISCOUNT')
+                }
+                aria-label="Sort products"
+                className="rounded-full border border-hills-border bg-white px-3 py-1.5 text-xs font-semibold text-hills-text"
+              >
+                <option value="DEFAULT">Sort: Featured</option>
+                <option value="PRICE_ASC">Price: Low to High</option>
+                <option value="PRICE_DESC">Price: High to Low</option>
+                <option value="DISCOUNT">Best Discount</option>
+              </select>
             </div>
           </div>
 
@@ -443,10 +560,26 @@ export default function CustomerStorefrontPage() {
                               : 'Online Only'}
                         </span>
                       </div>
-                      <h3 className="mt-3 text-base font-bold text-hills-text">
-                        {product.name}
-                      </h3>
-                      <p className="text-xs text-hills-muted">{product.unitLabel}</p>
+                      <button
+                        type="button"
+                        onClick={() => setDetailProduct(product)}
+                        className="mt-3 block w-full text-left"
+                      >
+                        <h3 className="text-base font-bold text-hills-text hover:text-hills-green">
+                          {product.name}
+                        </h3>
+                        <p className="text-xs text-hills-muted">{product.unitLabel}</p>
+                        {product.mrpMinor && product.mrpMinor > product.priceMinor ? (
+                          <div className="mt-1 flex items-center gap-1.5 text-[11px]">
+                            <span className="text-hills-muted line-through">
+                              {product.mrpFormatted}
+                            </span>
+                            <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-bold text-emerald-800">
+                              {product.discountPercent}% OFF
+                            </span>
+                          </div>
+                        ) : null}
+                      </button>
                       {product.description ? (
                         <p className="mt-1.5 line-clamp-2 text-xs text-hills-secondary">
                           {product.description}
@@ -650,18 +783,32 @@ export default function CustomerStorefrontPage() {
                   {quote ? (
                     <div className="rounded-xl border border-hills-border bg-hills-canvas/60 p-3.5 text-xs space-y-1.5">
                       <div className="flex justify-between">
-                        <span>Subtotal</span>
-                        <span>{formatInrFromMinor(quote.subtotalMinor)}</span>
+                        <span>Items Subtotal</span>
+                        <span className="tabular-nums">{formatInrFromMinor(quote.subtotalMinor)}</span>
                       </div>
                       {quote.discountMinor > 0 ? (
                         <div className="flex justify-between font-semibold text-hills-green">
                           <span>Coupon ({quote.appliedCouponCode})</span>
-                          <span>− {formatInrFromMinor(quote.discountMinor)}</span>
+                          <span className="tabular-nums">− {formatInrFromMinor(quote.discountMinor)}</span>
                         </div>
                       ) : null}
+                      {quote.gstMinor > 0 ? (
+                        <div className="flex justify-between text-hills-secondary">
+                          <span>{t.gstLabel}</span>
+                          <span className="tabular-nums">+ {formatInrFromMinor(quote.gstMinor)}</span>
+                        </div>
+                      ) : null}
+                      <div className="flex justify-between text-hills-secondary">
+                        <span>{t.deliveryFee}</span>
+                        <span className={quote.deliveryFeeMinor === 0 ? 'font-bold text-hills-green' : 'tabular-nums'}>
+                          {quote.deliveryFeeMinor === 0
+                            ? t.freeLabel
+                            : `+ ${formatInrFromMinor(quote.deliveryFeeMinor)}`}
+                        </span>
+                      </div>
                       <div className="flex justify-between border-t border-hills-border pt-1.5 text-sm font-bold text-hills-text">
-                        <span>Total</span>
-                        <span>{formatInrFromMinor(quote.totalAmountMinor)}</span>
+                        <span>{t.grandTotal}</span>
+                        <span className="tabular-nums">{formatInrFromMinor(quote.totalAmountMinor)}</span>
                       </div>
                       {quote.onlinePayableMinor > 0 && quote.codPayableMinor > 0 ? (
                         <p className="text-[11px] text-hills-secondary">
@@ -814,6 +961,13 @@ export default function CustomerStorefrontPage() {
           </div>
         </div>
       ) : null}
+      <ProductDetailModal
+        product={detailProduct}
+        wishlisted={detailProduct ? wishlistIds.includes(detailProduct.id) : false}
+        onToggleWishlist={(id) => void handleToggleWishlist(id)}
+        onAddToCart={(prod) => adjustCart(prod.id, prod.minOrderQty, prod.minOrderQty)}
+        onClose={() => setDetailProduct(null)}
+      />
       <MobileBottomNav />
     </div>
   );

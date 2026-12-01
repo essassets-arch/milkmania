@@ -28,6 +28,9 @@ export interface CheckoutCouponRule {
 export interface CheckoutQuoteResult {
   subtotalMinor: number;
   discountMinor: number;
+  gstMinor: number;
+  deliveryFeeMinor: number;
+  deliveryFeeWaived: boolean;
   totalAmountMinor: number;
   allowCod: boolean;
   allowPartialCod: boolean;
@@ -41,6 +44,7 @@ export interface CheckoutQuoteResult {
 /**
  * Pure integer-paise checkout & coupon calculator shared across API, Web, and Mobile.
  * Enforces per-product minimum quantity, minimum order amount, COD / Partial COD rules,
+ * GST, delivery charges (waived for subscriptions or above free-delivery threshold),
  * and coupon constraints with zero floating-point currency math.
  */
 export function computeCheckoutQuote(input: {
@@ -48,6 +52,10 @@ export function computeCheckoutQuote(input: {
   paymentMethod: PaymentMethod;
   coupon?: CheckoutCouponRule | null;
   now?: Date;
+  gstBps?: number;
+  deliveryFeeMinor?: number;
+  freeDeliveryThresholdMinor?: number;
+  isSubscriptionOrder?: boolean;
 }): CheckoutQuoteResult {
   const now = input.now ?? new Date();
   const violations: Array<{ code: string; message: string; productId?: string }> = [];
@@ -81,7 +89,11 @@ export function computeCheckoutQuote(input: {
   }
 
   for (const item of input.items) {
-    if (item.minOrderAmountMinor > 0 && subtotalMinor < item.minOrderAmountMinor) {
+    if (
+      !input.isSubscriptionOrder &&
+      item.minOrderAmountMinor > 0 &&
+      subtotalMinor < item.minOrderAmountMinor
+    ) {
       const minRs = (item.minOrderAmountMinor / 100).toFixed(0);
       violations.push({
         code: 'MIN_ORDER_AMOUNT_NOT_MET',
@@ -130,7 +142,17 @@ export function computeCheckoutQuote(input: {
     }
   }
 
-  const totalAmountMinor = Math.max(0, subtotalMinor - discountMinor);
+  const taxableMinor = Math.max(0, subtotalMinor - discountMinor);
+  const gstBps = Math.max(0, Math.trunc(input.gstBps ?? 0));
+  const gstMinor = gstBps > 0 ? Math.round((taxableMinor * gstBps) / 10000) : 0;
+  const baseDeliveryFee = Math.max(0, Math.trunc(input.deliveryFeeMinor ?? 0));
+  const freeThreshold = Math.max(0, Math.trunc(input.freeDeliveryThresholdMinor ?? 0));
+  const deliveryFeeWaived =
+    Boolean(input.isSubscriptionOrder) ||
+    baseDeliveryFee === 0 ||
+    (freeThreshold > 0 && taxableMinor >= freeThreshold);
+  const deliveryFeeMinor = deliveryFeeWaived || input.items.length === 0 ? 0 : baseDeliveryFee;
+  const totalAmountMinor = taxableMinor + gstMinor + deliveryFeeMinor;
 
   if (input.paymentMethod === 'COD' && !allowCod) {
     violations.push({
@@ -166,6 +188,9 @@ export function computeCheckoutQuote(input: {
   return {
     subtotalMinor,
     discountMinor,
+    gstMinor,
+    deliveryFeeMinor,
+    deliveryFeeWaived,
     totalAmountMinor,
     allowCod,
     allowPartialCod,

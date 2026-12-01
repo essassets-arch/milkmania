@@ -55,7 +55,10 @@ const TOP_GROUPS: NavGroup[] = [
   },
   {
     title: 'Insights',
-    items: [{ href: '/ledger', label: 'Full Ledger', icon: BookOpen }],
+    items: [
+      { href: '/refunds', label: 'Wallet, Refunds & Reports', icon: CreditCard },
+      { href: '/ledger', label: 'Full Ledger', icon: BookOpen },
+    ],
   },
 ];
 

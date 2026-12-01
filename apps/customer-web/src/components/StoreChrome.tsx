@@ -3,12 +3,15 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarDays, LifeBuoy, ShoppingBag, Store, User } from 'lucide-react';
+import { CalendarDays, Globe, LifeBuoy, ShoppingBag, Store, User, Wallet } from 'lucide-react';
+import { formatInrFromMinor, STORE_TRANSLATIONS, type StoreLocale } from '@milkmania/shared';
 import type { StoreUser } from '@/lib/store-api';
 
 interface StoreHeaderProps {
   user?: StoreUser | null;
   cartCount?: number;
+  locale?: StoreLocale;
+  onLocaleChange?: (next: StoreLocale) => void;
   onOpenCart?: () => void;
   onOpenAuth?: () => void;
 }
@@ -16,10 +19,13 @@ interface StoreHeaderProps {
 export function StoreHeader({
   user,
   cartCount = 0,
+  locale = 'en',
+  onLocaleChange,
   onOpenCart,
   onOpenAuth,
 }: StoreHeaderProps) {
   const pathname = usePathname();
+  const t = STORE_TRANSLATIONS[locale];
   const isHome = pathname === '/' || pathname === '/store';
   const isMilkPlan = pathname.includes('/milk-plan');
   const isSupport = pathname.includes('/support');
@@ -64,7 +70,34 @@ export function StoreHeader({
           </Link>
         </nav>
 
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {onLocaleChange ? (
+            <button
+              type="button"
+              onClick={() =>
+                onLocaleChange(locale === 'en' ? 'gu' : locale === 'gu' ? 'hi' : 'en')
+              }
+              title="Switch language (English / ગુજરાતી / हिन्दी)"
+              className="inline-flex items-center gap-1 rounded-xl border border-hills-border bg-white px-2 py-1.5 text-[11px] font-bold text-hills-brown hover:bg-hills-subtle sm:px-2.5 sm:text-xs"
+            >
+              <Globe className="h-3.5 w-3.5 text-hills-green" />
+              <span>{locale === 'en' ? 'EN' : locale === 'gu' ? 'ગુજ' : 'हिं'}</span>
+            </button>
+          ) : null}
+
+          {user?.customerProfile ? (
+            <Link
+              href="/milk-plan"
+              title="Prepaid Wallet Balance"
+              className="hidden items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800 sm:inline-flex"
+            >
+              <Wallet className="h-3.5 w-3.5" />
+              <span className="tabular-nums">
+                {formatInrFromMinor(user.customerProfile.balanceMinor)}
+              </span>
+            </Link>
+          ) : null}
+
           {onOpenCart ? (
             <button
               type="button"
@@ -73,7 +106,7 @@ export function StoreHeader({
               className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-hills-canvas px-2.5 py-1.5 text-xs font-semibold text-hills-text hover:bg-hills-subtle sm:gap-2 sm:px-3.5 sm:py-2 sm:text-sm"
             >
               <ShoppingBag className="h-4 w-4 shrink-0 text-hills-green" />
-              <span className="hidden min-[390px]:inline">Cart</span>
+              <span className="hidden min-[390px]:inline">{t.cart}</span>
               {cartCount > 0 ? (
                 <span className="rounded-full bg-hills-green px-1.5 py-0.5 text-[11px] font-bold leading-none text-white sm:px-2 sm:text-xs">
                   {cartCount}

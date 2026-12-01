@@ -14,6 +14,8 @@ import * as argon2 from 'argon2';
 import type { Response } from 'express';
 import {
   computeCheckoutQuote,
+  computeDiscountPercent,
+  computePrepaidPackMetrics,
   formatInrFromMinor,
   getPlainErrorMessage,
   PRODUCT_CATEGORY_LABELS,
@@ -37,29 +39,60 @@ export class PublicStoreService {
   ) {}
 
   async getPublicCatalog() {
-    const [milkPouches, products, banners, operationalRules] = await Promise.all([
-      this.prisma.milkPouch.findMany({
-        where: { isActive: true, deletedAt: null },
-        orderBy: [{ sortOrder: 'asc' }, { volumeMl: 'asc' }],
-      }),
-      this.prisma.addonProduct.findMany({
-        where: { isActive: true, deletedAt: null },
-        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-      }),
-      this.prisma.promoBanner.findMany({
-        where: { isActive: true, deletedAt: null },
-        orderBy: [{ displayOrder: 'asc' }, { createdAt: 'desc' }],
-        include: {
-          targetProduct: {
-            select: { id: true, name: true, priceMinor: true, unitLabel: true },
+    const [milkPouches, products, banners, prepaidPacks, faqs, operationalRules, ruleRow] =
+      await Promise.all([
+        this.prisma.milkPouch.findMany({
+          where: { isActive: true, deletedAt: null },
+          orderBy: [{ sortOrder: 'asc' }, { volumeMl: 'asc' }],
+        }),
+        this.prisma.addonProduct.findMany({
+          where: { isActive: true, deletedAt: null },
+          orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+        }),
+        this.prisma.promoBanner.findMany({
+          where: { isActive: true, deletedAt: null },
+          orderBy: [{ displayOrder: 'asc' }, { createdAt: 'desc' }],
+          include: {
+            targetProduct: {
+              select: {
+                id: true,
+                name: true,
+                priceMinor: true,
+                unitLabel: true,
+                isActive: true,
+                deletedAt: true,
+              },
+            },
           },
-        },
-      }),
-      this.settingsService.getOperationalRules(),
-    ]);
+        }),
+        this.prisma.prepaidPackOffer.findMany({
+          where: { isActive: true, deletedAt: null },
+          orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+        }),
+        this.prisma.faqItem.findMany({
+          where: { isActive: true },
+          orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+        }),
+        this.settingsService.getOperationalRules(),
+        this.prisma.operationalRule.findUnique({ where: { id: 'default' } }),
+      ]);
+
+    // Auto-hide any banner linked to a product that Admin turned OFF or deleted
+    const visibleBanners = banners.filter(
+      (b) => !b.targetProduct || (b.targetProduct.isActive && b.targetProduct.deletedAt === null),
+    );
 
     return {
       operationalRules,
+      businessProfile: {
+        businessName: ruleRow?.businessName ?? 'Organic HILLS™',
+        gstNumber: ruleRow?.gstNumber ?? null,
+        fssaiNumber: ruleRow?.fssaiNumber ?? null,
+        maintenanceMode: ruleRow?.maintenanceMode ?? false,
+        defaultGstBps: ruleRow?.defaultGstBps ?? 500,
+        defaultDeliveryFeeMinor: ruleRow?.defaultDeliveryFeeMinor ?? 2500,
+        freeDeliveryThresholdMinor: ruleRow?.freeDeliveryThresholdMinor ?? 50000,
+      },
       milkPouches: milkPouches.map((p) => ({
         id: p.id,
         name: p.name,
@@ -68,13 +101,40 @@ export class PublicStoreService {
         priceFormatted: formatInrFromMinor(p.priceMinor),
         description: p.description,
       })),
+      prepaidPacks: prepaidPacks.map((o) => {
+        const m = computePrepaidPackMetrics({
+          litresIncluded: o.litresIncluded,
+          unitPriceMinor: o.unitPriceMinor,
+          offerPriceMinor: o.offerPriceMinor,
+        });
+        return {
+          id: o.id,
+          title: o.title,
+          subtitle: o.subtitle,
+          badgeText: o.badgeText,
+          validityDays: o.validityDays,
+          ...m,
+          regularPriceFormatted: formatInrFromMinor(m.regularPriceMinor),
+          offerPriceFormatted: formatInrFromMinor(m.offerPriceMinor),
+          savingsFormatted: formatInrFromMinor(m.savingsMinor),
+          effectiveUnitPriceFormatted: formatInrFromMinor(m.effectiveUnitPriceMinor),
+        };
+      }),
       products: products.map((p) => ({
         id: p.id,
         name: p.name,
+        sku: p.sku,
         category: p.category,
         categoryLabel: PRODUCT_CATEGORY_LABELS[p.category] ?? p.category,
         unitLabel: p.unitLabel,
         description: p.description,
+        nutritionInfo: p.nutritionInfo,
+        shelfLifeDays: p.shelfLifeDays,
+        isSubscriptionEligible: p.isSubscriptionEligible,
+        homeSection: p.homeSection,
+        mrpMinor: p.mrpMinor > p.priceMinor ? p.mrpMinor : p.priceMinor,
+        mrpFormatted: formatInrFromMinor(p.mrpMinor > p.priceMinor ? p.mrpMinor : p.priceMinor),
+        discountPercent: computeDiscountPercent(p.mrpMinor, p.priceMinor),
         priceMinor: p.priceMinor,
         priceFormatted: formatInrFromMinor(p.priceMinor),
         stockQty: p.stockQty,
@@ -85,7 +145,7 @@ export class PublicStoreService {
         minOrderAmountMinor: p.minOrderAmountMinor,
         imageUrl: p.imageUrl,
       })),
-      banners: banners.map((b) => ({
+      banners: visibleBanners.map((b) => ({
         id: b.id,
         title: b.title,
         subtitle: b.subtitle,
@@ -93,6 +153,7 @@ export class PublicStoreService {
         targetProductId: b.targetProductId,
         targetProduct: b.targetProduct,
       })),
+      faqs,
     };
   }
 
@@ -376,10 +437,15 @@ export class PublicStoreService {
       });
     }
 
+    const ruleRow = await this.prisma.operationalRule.findUnique({ where: { id: 'default' } });
+
     return computeCheckoutQuote({
       items: rules,
       paymentMethod: dto.paymentMethod ?? PaymentMethod.CASHFREE_ONLINE,
       coupon,
+      gstBps: ruleRow?.defaultGstBps ?? 500,
+      deliveryFeeMinor: ruleRow?.defaultDeliveryFeeMinor ?? 2500,
+      freeDeliveryThresholdMinor: ruleRow?.freeDeliveryThresholdMinor ?? 50000,
     });
   }
 }

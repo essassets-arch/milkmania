@@ -68,6 +68,7 @@ const TOP_GROUPS: NavGroup[] = [
       { href: '/cod-cash', label: 'COD Cash', icon: Banknote },
       { href: '/zones', label: 'Delivery Areas', icon: MapPin },
       { href: '/milk-pouches', label: 'Milk Pouches', icon: Milk },
+      { href: '/prepaid-packs', label: 'Prepaid Packs & Pincodes', icon: Wallet },
       { href: '/catalog', label: 'Products & Banners', icon: Package },
       { href: '/coupons', label: 'Coupons & Offers', icon: Tag },
     ],

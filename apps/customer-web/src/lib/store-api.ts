@@ -79,13 +79,47 @@ export interface StoreUser {
   } | null;
 }
 
+export interface PrepaidPackOfferPublic {
+  id: string;
+  title: string;
+  subtitle: string | null;
+  badgeText: string | null;
+  litresIncluded: number;
+  unitPriceMinor: number;
+  regularPriceMinor: number;
+  regularPriceFormatted: string;
+  offerPriceMinor: number;
+  offerPriceFormatted: string;
+  savingsMinor: number;
+  savingsFormatted: string;
+  discountPercent: number;
+  effectiveUnitPriceMinor: number;
+  effectiveUnitPriceFormatted: string;
+  validityDays: number;
+}
+
+export interface FaqItemPublic {
+  id: string;
+  category: string;
+  question: string;
+  answer: string;
+}
+
 export interface PublicCatalogProduct {
   id: string;
   name: string;
+  sku?: string | null;
   category: ProductCategory;
   categoryLabel: string;
   unitLabel: string;
   description: string | null;
+  nutritionInfo?: string | null;
+  shelfLifeDays?: number | null;
+  isSubscriptionEligible?: boolean;
+  homeSection?: string;
+  mrpMinor?: number;
+  mrpFormatted?: string;
+  discountPercent?: number;
   priceMinor: number;
   priceFormatted: string;
   stockQty: number;
@@ -106,6 +140,15 @@ export interface PublicCatalogResponse {
     tomorrowDate: string;
     tomorrowLocked: boolean;
   };
+  businessProfile?: {
+    businessName: string;
+    gstNumber: string | null;
+    fssaiNumber: string | null;
+    maintenanceMode: boolean;
+    defaultGstBps: number;
+    defaultDeliveryFeeMinor: number;
+    freeDeliveryThresholdMinor: number;
+  };
   milkPouches: Array<{
     id: string;
     name: string;
@@ -114,6 +157,7 @@ export interface PublicCatalogResponse {
     priceFormatted: string;
     description: string | null;
   }>;
+  prepaidPacks?: PrepaidPackOfferPublic[];
   products: PublicCatalogProduct[];
   banners: Array<{
     id: string;
@@ -122,6 +166,7 @@ export interface PublicCatalogResponse {
     imageUrl: string | null;
     targetProductId: string | null;
   }>;
+  faqs?: FaqItemPublic[];
 }
 
 let csrfToken: string | null = null;
@@ -307,5 +352,53 @@ export const storeApi = {
   },
   getMonthlyInvoicePdfUrl(month: string) {
     return `${env.apiUrl}/invoices/monthly/${month}/pdf`;
+  },
+  purchasePrepaidPack(offerId: string) {
+    const key = `pack_${offerId}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    return storeFetch<{
+      newBalanceMinor: number;
+      newBalanceFormatted: string;
+      creditedValueFormatted: string;
+      savingsFormatted: string;
+    }>(`/prepaid-packs/${offerId}/purchase`, {
+      method: 'POST',
+      body: {},
+      idempotencyKey: key,
+    });
+  },
+  checkPincode(pincode: string) {
+    return storeFetch<{
+      pincode: string;
+      serviceable: boolean;
+      city: string | null;
+      areaName: string | null;
+      deliveryFeeMinor: number | null;
+    }>(`/public/pincode-check?pincode=${encodeURIComponent(pincode)}`);
+  },
+  joinPincodeWaitlist(body: { pincode: string; phone: string; fullName?: string }) {
+    return storeFetch<{ ok: boolean }>('/public/waitlist', {
+      method: 'POST',
+      body,
+      skipCsrf: true,
+    });
+  },
+  getMyWishlist() {
+    return storeFetch<{ productIds: string[] }>('/public/wishlist');
+  },
+  toggleWishlist(productId: string) {
+    return storeFetch<{ wishlisted: boolean }>(`/public/wishlist/${productId}`, {
+      method: 'POST',
+      body: {},
+    });
+  },
+  requestBackInStock(addonProductId: string, phone: string) {
+    return storeFetch<{ ok: boolean }>('/public/notify-stock', {
+      method: 'POST',
+      body: { addonProductId, phone },
+      skipCsrf: true,
+    });
+  },
+  getPublicFaqs() {
+    return storeFetch<{ items: FaqItemPublic[] }>('/policies/faqs/public');
   },
 };

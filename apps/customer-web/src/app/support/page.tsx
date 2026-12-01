@@ -2,9 +2,9 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Download, FileText, LifeBuoy, Send } from 'lucide-react';
+import { Download, FileText, HelpCircle, LifeBuoy, Search, Send } from 'lucide-react';
 import { getTodayIst } from '@milkmania/shared';
-import { storeApi, type StoreUser } from '@/lib/store-api';
+import { storeApi, type FaqItemPublic, type StoreUser } from '@/lib/store-api';
 import { MobileBottomNav, StoreHeader } from '@/components/StoreChrome';
 
 export default function SupportAndPoliciesPage() {
@@ -22,6 +22,8 @@ export default function SupportAndPoliciesPage() {
       messages: Array<{ id: string; message: string; senderUser: { fullName: string } }>;
     }>
   >([]);
+  const [faqs, setFaqs] = useState<FaqItemPublic[]>([]);
+  const [faqQuery, setFaqQuery] = useState('');
   const [month, setMonth] = useState(() => getTodayIst().slice(0, 7));
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
@@ -29,11 +31,13 @@ export default function SupportAndPoliciesPage() {
   const [busy, setBusy] = useState(false);
 
   const loadData = async () => {
-    const [polRes, meRes] = await Promise.all([
+    const [polRes, faqRes, meRes] = await Promise.all([
       storeApi.getPublicPolicies().catch(() => ({ items: [] })),
+      storeApi.getPublicFaqs().catch(() => ({ items: [] })),
       storeApi.getMe().catch(() => null),
     ]);
     setPolicies(polRes.items);
+    setFaqs(faqRes.items);
     if (meRes?.user) {
       setUser(meRes.user);
       const tRes = await storeApi.getMyTickets().catch(() => ({ items: [] }));
@@ -193,6 +197,50 @@ export default function SupportAndPoliciesPage() {
               ))}
             </div>
           )}
+        </div>
+      </section>
+
+      {/* Searchable Help Center / FAQs */}
+      <section className="space-y-4">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2">
+            <HelpCircle className="h-5 w-5 text-hills-green" />
+            <h2 className="text-lg font-bold text-hills-text">Searchable Help Center &amp; FAQs</h2>
+          </div>
+          <div className="relative w-full sm:w-64">
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-hills-muted" />
+            <input
+              type="text"
+              value={faqQuery}
+              onChange={(e) => setFaqQuery(e.target.value)}
+              placeholder="Search FAQs (cutoff, prepaid...)"
+              className="w-full rounded-xl border border-hills-border bg-white py-2 pl-9 pr-3 text-xs"
+            />
+          </div>
+        </div>
+        <div className="grid grid-cols-1 gap-3">
+          {faqs
+            .filter((f) => {
+              const q = faqQuery.trim().toLowerCase();
+              if (!q) return true;
+              return (
+                f.question.toLowerCase().includes(q) ||
+                f.answer.toLowerCase().includes(q) ||
+                f.category.toLowerCase().includes(q)
+              );
+            })
+            .map((faq) => (
+              <div
+                key={faq.id}
+                className="rounded-2xl border border-hills-border bg-white p-4 space-y-1.5"
+              >
+                <span className="inline-block rounded-full bg-hills-green-soft px-2 py-0.5 text-[10px] font-bold text-hills-green">
+                  {faq.category}
+                </span>
+                <h3 className="text-sm font-bold text-hills-text">{faq.question}</h3>
+                <p className="text-xs leading-relaxed text-hills-secondary">{faq.answer}</p>
+              </div>
+            ))}
         </div>
       </section>
 

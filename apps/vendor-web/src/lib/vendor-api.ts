@@ -171,4 +171,51 @@ export const vendorOpsApi = {
   fetchLeakagePhoto(claimId: string) {
     return apiFetchBlob(`/vendor/leakage/${claimId}/photo`);
   },
+  getOwnerOverview(q?: string) {
+    return apiRequest<{
+      todayYmd: string;
+      tomorrowYmd: string;
+      cutoffHourIst: number;
+      cutoffMinuteIst: number;
+      kpis: {
+        approvedCustomers: number;
+        activeMilkSubscriptions: number;
+        recentSalesFormatted: string;
+        totalWalletBalanceFormatted: string;
+        lowStockCount: number;
+        openTicketsCount: number;
+        todayDeliveredCount: number;
+        todayTotalScheduled: number;
+      };
+      lowStockProducts: Array<{ id: string; name: string; stockQty: number; unitLabel: string }>;
+      productMargins: Array<{
+        id: string;
+        name: string;
+        sku: string | null;
+        costPriceFormatted: string;
+        priceFormatted: string;
+        marginFormatted: string;
+        marginPct: number;
+        stockQty: number;
+      }>;
+      heldCustomersTomorrow: Array<{
+        leaveId: string;
+        customerId: string;
+        customerName: string;
+        phone: string;
+        reason: string;
+      }>;
+      recentOrders: Array<{
+        id: string;
+        orderNumber: string;
+        customerName: string;
+        customerPhone: string;
+        status: string;
+        paymentMethod: string;
+        totalAmountFormatted: string;
+        itemCount: number;
+        createdAt: string;
+      }>;
+    }>(`/vendor/owner-overview${buildQueryString({ q })}`);
+  },
 };

@@ -1,0 +1,986 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { LedgerDirection, LedgerEntryType, Prisma } from '@prisma/client';
+import {
+  computePrepaidPackMetrics,
+  computeSalariedPayrollMinor,
+  formatInrFromMinor,
+  getTodayIst,
+  getTomorrowIst,
+} from '@milkmania/shared';
+import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
+import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
+import { PrismaService } from '../../common/prisma/prisma.service';
+import { getTrustedClientIp } from '../../common/utils/ip.util';
+import { AuditService } from '../audit/audit.service';
+
+@Injectable()
+export class V3CommerceService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
+
+  // =========================================================================
+  // 1. PREPAID MILK SAVER PACKS (Admin CRUD + Customer Purchase -> Wallet Credit)
+  // =========================================================================
+  async listPublicPrepaidPacks() {
+    const offers = await this.prisma.prepaidPackOffer.findMany({
+      where: { isActive: true, deletedAt: null },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+    });
+    return {
+      items: offers.map((o) => {
+        const metrics = computePrepaidPackMetrics({
+          litresIncluded: o.litresIncluded,
+          unitPriceMinor: o.unitPriceMinor,
+          offerPriceMinor: o.offerPriceMinor,
+        });
+        return {
+          ...o,
+          ...metrics,
+          regularPriceFormatted: formatInrFromMinor(o.regularPriceMinor),
+          offerPriceFormatted: formatInrFromMinor(o.offerPriceMinor),
+          savingsFormatted: formatInrFromMinor(o.savingsMinor),
+          effectiveUnitPriceFormatted: formatInrFromMinor(metrics.effectiveUnitPriceMinor),
+        };
+      }),
+    };
+  }
+
+  async listAdminPrepaidPacks() {
+    const offers = await this.prisma.prepaidPackOffer.findMany({
+      where: { deletedAt: null },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+      include: { _count: { select: { purchases: true } } },
+    });
+    return {
+      items: offers.map((o) => {
+        const metrics = computePrepaidPackMetrics({
+          litresIncluded: o.litresIncluded,
+          unitPriceMinor: o.unitPriceMinor,
+          offerPriceMinor: o.offerPriceMinor,
+        });
+        return {
+          ...o,
+          ...metrics,
+          purchaseCount: o._count.purchases,
+          regularPriceFormatted: formatInrFromMinor(o.regularPriceMinor),
+          offerPriceFormatted: formatInrFromMinor(o.offerPriceMinor),
+          savingsFormatted: formatInrFromMinor(o.savingsMinor),
+          effectiveUnitPriceFormatted: formatInrFromMinor(metrics.effectiveUnitPriceMinor),
+        };
+      }),
+    };
+  }
+
+  async createPrepaidPack(
+    body: {
+      title: string;
+      subtitle?: string;
+      badgeText?: string;
+      litresIncluded: number;
+      unitPriceMinor: number;
+      offerPriceMinor: number;
+      validityDays?: number;
+      sortOrder?: number;
+      isActive?: boolean;
+    },
+    actor: AuthenticatedUser,
+    req: RequestWithContext,
+  ) {
+    const metrics = computePrepaidPackMetrics({
+      litresIncluded: body.litresIncluded,
+      unitPriceMinor: body.unitPriceMinor,
+      offerPriceMinor: body.offerPriceMinor,
+    });
+    if (body.offerPriceMinor > metrics.regularPriceMinor) {
+      throw new BadRequestException({
+        code: 'INVALID_OFFER_PRICE',
+        message: 'Offer price cannot exceed the regular total price.',
+        userMessage: 'Offer price must be less than or equal to the regular total price.',
+      });
+    }
+
+    const created = await this.prisma.prepaidPackOffer.create({
+      data: {
+        title: body.title.trim(),
+        subtitle: body.subtitle?.trim() || null,
+        badgeText: body.badgeText?.trim() || null,
+        litresIncluded: metrics.litresIncluded,
+        unitPriceMinor: metrics.unitPriceMinor,
+        regularPriceMinor: metrics.regularPriceMinor,
+        offerPriceMinor: metrics.offerPriceMinor,
+        savingsMinor: metrics.savingsMinor,
+        validityDays: body.validityDays ?? 45,
+        sortOrder: body.sortOrder ?? 0,
+        isActive: body.isActive ?? true,
+      },
+    });
+
+    await this.audit.log({
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+      action: 'PREPAID_PACK_CREATED',
+      entityType: 'PrepaidPackOffer',
+      entityId: created.id,
+      after: created,
+      ipAddress: getTrustedClientIp(req),
+      userAgent: req.header('user-agent') ?? null,
+      requestId: req.requestId,
+    });
+
+    return created;
+  }
+
+  async updatePrepaidPack(
+    id: string,
+    body: Partial<{
+      title: string;
+      subtitle: string | null;
+      badgeText: string | null;
+      litresIncluded: number;
+      unitPriceMinor: number;
+      offerPriceMinor: number;
+      validityDays: number;
+      sortOrder: number;
+      isActive: boolean;
+    }>,
+    actor: AuthenticatedUser,
+    req: RequestWithContext,
+  ) {
+    const existing = await this.prisma.prepaidPackOffer.findFirst({
+      where: { id, deletedAt: null },
+    });
+    if (!existing) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'Prepaid pack not found.',
+        userMessage: 'Prepaid pack not found.',
+      });
+    }
+
+    const litres = body.litresIncluded ?? existing.litresIncluded;
+    const unitMinor = body.unitPriceMinor ?? existing.unitPriceMinor;
+    const offerMinor = body.offerPriceMinor ?? existing.offerPriceMinor;
+    const metrics = computePrepaidPackMetrics({
+      litresIncluded: litres,
+      unitPriceMinor: unitMinor,
+      offerPriceMinor: offerMinor,
+    });
+
+    const updated = await this.prisma.prepaidPackOffer.update({
+      where: { id },
+      data: {
+        ...(body.title !== undefined ? { title: body.title.trim() } : {}),
+        ...(body.subtitle !== undefined ? { subtitle: body.subtitle?.trim() || null } : {}),
+        ...(body.badgeText !== undefined ? { badgeText: body.badgeText?.trim() || null } : {}),
+        litresIncluded: metrics.litresIncluded,
+        unitPriceMinor: metrics.unitPriceMinor,
+        regularPriceMinor: metrics.regularPriceMinor,
+        offerPriceMinor: metrics.offerPriceMinor,
+        savingsMinor: metrics.savingsMinor,
+        ...(body.validityDays !== undefined ? { validityDays: body.validityDays } : {}),
+        ...(body.sortOrder !== undefined ? { sortOrder: body.sortOrder } : {}),
+        ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
+      },
+    });
+
+    await this.audit.log({
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+      action: 'PREPAID_PACK_UPDATED',
+      entityType: 'PrepaidPackOffer',
+      entityId: id,
+      before: existing,
+      after: updated,
+      ipAddress: getTrustedClientIp(req),
+      userAgent: req.header('user-agent') ?? null,
+      requestId: req.requestId,
+    });
+
+    return updated;
+  }
+
+  async deletePrepaidPack(id: string, actor: AuthenticatedUser, req: RequestWithContext) {
+    await this.prisma.prepaidPackOffer.update({
+      where: { id },
+      data: { isActive: false, deletedAt: new Date() },
+    });
+    await this.audit.log({
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+      action: 'PREPAID_PACK_DELETED',
+      entityType: 'PrepaidPackOffer',
+      entityId: id,
+      ipAddress: getTrustedClientIp(req),
+      userAgent: req.header('user-agent') ?? null,
+      requestId: req.requestId,
+    });
+    return { ok: true };
+  }
+
+  /**
+   * Customer buys a Prepaid Saver Pack (e.g., pays ₹4,200 -> gets ₹4,500 wallet value = ₹300 saved).
+   * Atomically locks customer profile row (`FOR UPDATE`), records purchase + double-entry ledger entries.
+   */
+  async purchasePrepaidPack(
+    offerId: string,
+    actor: AuthenticatedUser,
+    idempotencyKey: string | undefined,
+    req: RequestWithContext,
+  ) {
+    if (!actor.customerProfileId) {
+      throw new BadRequestException({
+        code: 'CUSTOMER_PROFILE_REQUIRED',
+        message: 'Customer profile is required.',
+        userMessage: 'Please complete your customer profile before purchasing a prepaid pack.',
+      });
+    }
+
+    if (idempotencyKey) {
+      const replay = await this.prisma.customerPrepaidPurchase.findUnique({
+        where: { idempotencyKey },
+      });
+      if (replay) {
+        return {
+          purchase: replay,
+          creditedValueMinor: replay.regularPriceMinor,
+          creditedValueFormatted: formatInrFromMinor(replay.regularPriceMinor),
+          savingsFormatted: formatInrFromMinor(replay.savingsMinor),
+          replayed: true,
+        };
+      }
+    }
+
+    const offer = await this.prisma.prepaidPackOffer.findFirst({
+      where: { id: offerId, isActive: true, deletedAt: null },
+    });
+    if (!offer) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'Prepaid offer is no longer available.',
+        userMessage: 'This prepaid saver pack is no longer available.',
+      });
+    }
+
+    const customerId = actor.customerProfileId;
+
+    return this.prisma.runInTransaction(async (tx) => {
+      const locked = await tx.$queryRaw<Array<{ id: string; balance_minor: number }>>(
+        Prisma.sql`SELECT id, balance_minor FROM customer_profiles WHERE id = ${customerId} FOR UPDATE`,
+      );
+      if (!locked[0]) {
+        throw new NotFoundException('Customer profile not found.');
+      }
+
+      const currentBalance = locked[0].balance_minor;
+      const purchase = await tx.customerPrepaidPurchase.create({
+        data: {
+          customerId,
+          offerId: offer.id,
+          litresIncluded: offer.litresIncluded,
+          regularPriceMinor: offer.regularPriceMinor,
+          offerPriceMinor: offer.offerPriceMinor,
+          savingsMinor: offer.savingsMinor,
+          paymentMethod: 'CASHFREE_ONLINE',
+          idempotencyKey: idempotencyKey ?? null,
+        },
+      });
+
+      const afterPurchaseBalance = currentBalance + offer.offerPriceMinor;
+      await tx.ledgerEntry.create({
+        data: {
+          customerId,
+          entryType: LedgerEntryType.PREPAID_PACK_PURCHASE,
+          direction: LedgerDirection.CREDIT,
+          amountMinor: offer.offerPriceMinor,
+          balanceAfterMinor: afterPurchaseBalance,
+          description: `Prepaid Pack: ${offer.title} (${offer.litresIncluded}L paid)`,
+          createdByUserId: actor.userId,
+        },
+      });
+
+      let finalBalance = afterPurchaseBalance;
+      if (offer.savingsMinor > 0) {
+        finalBalance = afterPurchaseBalance + offer.savingsMinor;
+        await tx.ledgerEntry.create({
+          data: {
+            customerId,
+            entryType: LedgerEntryType.PREPAID_PACK_BONUS,
+            direction: LedgerDirection.CREDIT,
+            amountMinor: offer.savingsMinor,
+            balanceAfterMinor: finalBalance,
+            description: `Prepaid Saver Bonus (${offer.title} — You Saved ${formatInrFromMinor(offer.savingsMinor)})`,
+            createdByUserId: actor.userId,
+          },
+        });
+      }
+
+      await tx.customerProfile.update({
+        where: { id: customerId },
+        data: { balanceMinor: finalBalance },
+      });
+
+      await this.audit.log(
+        {
+          actorUserId: actor.userId,
+          actorRole: actor.role,
+          action: 'PREPAID_PACK_PURCHASED',
+          entityType: 'CustomerPrepaidPurchase',
+          entityId: purchase.id,
+          after: {
+            offerId: offer.id,
+            paidMinor: offer.offerPriceMinor,
+            bonusMinor: offer.savingsMinor,
+            finalBalanceMinor: finalBalance,
+          },
+          ipAddress: getTrustedClientIp(req),
+          userAgent: req.header('user-agent') ?? null,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+
+      return {
+        purchase,
+        newBalanceMinor: finalBalance,
+        newBalanceFormatted: formatInrFromMinor(finalBalance),
+        creditedValueMinor: offer.regularPriceMinor,
+        creditedValueFormatted: formatInrFromMinor(offer.regularPriceMinor),
+        savingsFormatted: formatInrFromMinor(offer.savingsMinor),
+        replayed: false,
+      };
+    });
+  }
+
+  // =========================================================================
+  // 2. PINCODE SERVICEABILITY & WAITLIST
+  // =========================================================================
+  async checkPincode(pincodeRaw: string) {
+    const pincode = pincodeRaw.replace(/\D/g, '').slice(0, 6);
+    if (pincode.length !== 6) {
+      throw new BadRequestException({
+        code: 'INVALID_PINCODE',
+        message: 'Please enter a valid 6-digit pincode.',
+        userMessage: 'Please enter a valid 6-digit pincode.',
+      });
+    }
+    const found = await this.prisma.serviceablePincode.findFirst({
+      where: { pincode, isActive: true },
+    });
+    return {
+      pincode,
+      serviceable: Boolean(found),
+      city: found?.city ?? null,
+      areaName: found?.areaName ?? null,
+      deliveryFeeMinor: found?.deliveryFeeMinor ?? null,
+    };
+  }
+
+  async joinPincodeWaitlist(body: { pincode: string; phone: string; fullName?: string }) {
+    const pincode = body.pincode.replace(/\D/g, '').slice(0, 6);
+    const phone = body.phone.trim();
+    if (pincode.length !== 6 || phone.length < 10) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Enter a valid 6-digit pincode and 10-digit mobile number.',
+        userMessage: 'Please enter a valid 6-digit pincode and 10-digit mobile number.',
+      });
+    }
+    const entry = await this.prisma.pincodeWaitlist.create({
+      data: { pincode, phone, fullName: body.fullName?.trim() || null },
+    });
+    return { ok: true, id: entry.id };
+  }
+
+  async listPincodes() {
+    const [pincodes, waitlistCount] = await Promise.all([
+      this.prisma.serviceablePincode.findMany({ orderBy: [{ city: 'asc' }, { pincode: 'asc' }] }),
+      this.prisma.pincodeWaitlist.count(),
+    ]);
+    return { items: pincodes, waitlistCount };
+  }
+
+  async upsertPincode(body: {
+    pincode: string;
+    city: string;
+    areaName?: string;
+    deliveryFeeMinor?: number | null;
+    isActive?: boolean;
+  }) {
+    const pincode = body.pincode.replace(/\D/g, '').slice(0, 6);
+    if (pincode.length !== 6) {
+      throw new BadRequestException('Pincode must be 6 digits.');
+    }
+    return this.prisma.serviceablePincode.upsert({
+      where: { pincode },
+      update: {
+        city: body.city.trim(),
+        areaName: body.areaName?.trim() || null,
+        deliveryFeeMinor: body.deliveryFeeMinor ?? null,
+        isActive: body.isActive ?? true,
+      },
+      create: {
+        pincode,
+        city: body.city.trim(),
+        areaName: body.areaName?.trim() || null,
+        deliveryFeeMinor: body.deliveryFeeMinor ?? null,
+        isActive: body.isActive ?? true,
+      },
+    });
+  }
+
+  async deletePincode(id: string) {
+    await this.prisma.serviceablePincode.delete({ where: { id } });
+    return { ok: true };
+  }
+
+  // =========================================================================
+  // 3. WISHLIST, BACK-IN-STOCK & FAQS CMS
+  // =========================================================================
+  async getMyWishlist(actor: AuthenticatedUser) {
+    if (!actor.customerProfileId) return { productIds: [] };
+    const rows = await this.prisma.customerWishlist.findMany({
+      where: { customerId: actor.customerProfileId },
+      select: { addonProductId: true },
+    });
+    return { productIds: rows.map((r) => r.addonProductId) };
+  }
+
+  async toggleWishlist(addonProductId: string, actor: AuthenticatedUser) {
+    if (!actor.customerProfileId) {
+      throw new BadRequestException('Sign in as a customer to use wishlist.');
+    }
+    const existing = await this.prisma.customerWishlist.findUnique({
+      where: {
+        customerId_addonProductId: {
+          customerId: actor.customerProfileId,
+          addonProductId,
+        },
+      },
+    });
+    if (existing) {
+      await this.prisma.customerWishlist.delete({ where: { id: existing.id } });
+      return { wishlisted: false };
+    }
+    await this.prisma.customerWishlist.create({
+      data: { customerId: actor.customerProfileId, addonProductId },
+    });
+    return { wishlisted: true };
+  }
+
+  async requestBackInStock(addonProductId: string, phone: string) {
+    if (!phone || phone.replace(/\D/g, '').length < 10) {
+      throw new BadRequestException('Please provide a valid 10-digit WhatsApp/mobile number.');
+    }
+    await this.prisma.backInStockAlert.create({
+      data: { addonProductId, phone: phone.trim() },
+    });
+    return { ok: true };
+  }
+
+  async listFaqs(publicOnly = false) {
+    const items = await this.prisma.faqItem.findMany({
+      where: publicOnly ? { isActive: true } : undefined,
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+    });
+    return { items };
+  }
+
+  async createFaq(body: {
+    category?: string;
+    question: string;
+    answer: string;
+    sortOrder?: number;
+    isActive?: boolean;
+  }) {
+    return this.prisma.faqItem.create({
+      data: {
+        category: body.category?.trim() || 'General',
+        question: body.question.trim(),
+        answer: body.answer.trim(),
+        sortOrder: body.sortOrder ?? 0,
+        isActive: body.isActive ?? true,
+      },
+    });
+  }
+
+  async deleteFaq(id: string) {
+    await this.prisma.faqItem.delete({ where: { id } });
+    return { ok: true };
+  }
+
+  // =========================================================================
+  // 4. FINANCE: WALLET ADJUSTMENT, IDEMPOTENT REFUNDS & ANALYTICS
+  // =========================================================================
+  async adjustCustomerWallet(
+    body: {
+      customerId: string;
+      direction: 'CREDIT' | 'DEBIT';
+      amountMinor: number;
+      reason: string;
+    },
+    actor: AuthenticatedUser,
+    req: RequestWithContext,
+  ) {
+    const amountMinor = Math.trunc(body.amountMinor);
+    if (amountMinor <= 0) {
+      throw new BadRequestException('Amount must be greater than ₹0.');
+    }
+    if (!body.reason || body.reason.trim().length < 3) {
+      throw new BadRequestException('A clear reason is mandatory for wallet adjustments.');
+    }
+
+    return this.prisma.runInTransaction(async (tx) => {
+      const locked = await tx.$queryRaw<Array<{ id: string; balance_minor: number }>>(
+        Prisma.sql`SELECT id, balance_minor FROM customer_profiles WHERE id = ${body.customerId} FOR UPDATE`,
+      );
+      if (!locked[0]) {
+        throw new NotFoundException('Customer profile not found.');
+      }
+
+      const delta = body.direction === 'CREDIT' ? amountMinor : -amountMinor;
+      const newBalance = locked[0].balance_minor + delta;
+
+      const entry = await tx.ledgerEntry.create({
+        data: {
+          customerId: body.customerId,
+          entryType:
+            body.direction === 'CREDIT'
+              ? LedgerEntryType.MANUAL_ADJUSTMENT_CREDIT
+              : LedgerEntryType.MANUAL_ADJUSTMENT_DEBIT,
+          direction:
+            body.direction === 'CREDIT' ? LedgerDirection.CREDIT : LedgerDirection.DEBIT,
+          amountMinor,
+          balanceAfterMinor: newBalance,
+          description: body.reason.trim(),
+          createdByUserId: actor.userId,
+        },
+      });
+
+      await tx.customerProfile.update({
+        where: { id: body.customerId },
+        data: { balanceMinor: newBalance },
+      });
+
+      await this.audit.log(
+        {
+          actorUserId: actor.userId,
+          actorRole: actor.role,
+          action: 'FINANCE_WALLET_ADJUSTED',
+          entityType: 'CustomerProfile',
+          entityId: body.customerId,
+          after: { direction: body.direction, amountMinor, newBalance, reason: body.reason },
+          reason: body.reason.trim(),
+          ipAddress: getTrustedClientIp(req),
+          userAgent: req.header('user-agent') ?? null,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+
+      return {
+        ledgerEntryId: entry.id,
+        newBalanceMinor: newBalance,
+        newBalanceFormatted: formatInrFromMinor(newBalance),
+      };
+    });
+  }
+
+  async listRefunds() {
+    const items = await this.prisma.refundRecord.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    return {
+      items: items.map((r) => ({
+        ...r,
+        amountFormatted: formatInrFromMinor(r.amountMinor),
+      })),
+    };
+  }
+
+  async createRefund(
+    body: {
+      customerId: string;
+      orderId?: string;
+      ticketId?: string;
+      amountMinor: number;
+      destination: 'WALLET' | 'ORIGINAL_SOURCE';
+      reason: string;
+    },
+    actor: AuthenticatedUser,
+    idempotencyKey: string | undefined,
+    req: RequestWithContext,
+  ) {
+    if (idempotencyKey) {
+      const existing = await this.prisma.refundRecord.findUnique({
+        where: { idempotencyKey },
+      });
+      if (existing) {
+        return { ...existing, amountFormatted: formatInrFromMinor(existing.amountMinor), replayed: true };
+      }
+    }
+
+    const amountMinor = Math.trunc(body.amountMinor);
+    if (amountMinor <= 0) {
+      throw new BadRequestException('Refund amount must be positive.');
+    }
+
+    return this.prisma.runInTransaction(async (tx) => {
+      const locked = await tx.$queryRaw<Array<{ id: string; balance_minor: number }>>(
+        Prisma.sql`SELECT id, balance_minor FROM customer_profiles WHERE id = ${body.customerId} FOR UPDATE`,
+      );
+      if (!locked[0]) {
+        throw new NotFoundException('Customer not found.');
+      }
+
+      let ledgerEntryId: string | null = null;
+      if (body.destination === 'WALLET') {
+        const newBalance = locked[0].balance_minor + amountMinor;
+        const entry = await tx.ledgerEntry.create({
+          data: {
+            customerId: body.customerId,
+            entryType: LedgerEntryType.REFUND_CREDIT,
+            direction: LedgerDirection.CREDIT,
+            amountMinor,
+            balanceAfterMinor: newBalance,
+            addonOrderId: body.orderId ?? null,
+            description: `Refund to Wallet: ${body.reason.trim()}`,
+            createdByUserId: actor.userId,
+          },
+        });
+        ledgerEntryId = entry.id;
+        await tx.customerProfile.update({
+          where: { id: body.customerId },
+          data: { balanceMinor: newBalance },
+        });
+      }
+
+      const refund = await tx.refundRecord.create({
+        data: {
+          customerId: body.customerId,
+          orderId: body.orderId ?? null,
+          ticketId: body.ticketId ?? null,
+          amountMinor,
+          destination: body.destination,
+          reason: body.reason.trim(),
+          approvedByUserId: actor.userId,
+          ledgerEntryId,
+          idempotencyKey: idempotencyKey ?? null,
+        },
+      });
+
+      await this.audit.log(
+        {
+          actorUserId: actor.userId,
+          actorRole: actor.role,
+          action: 'FINANCE_REFUND_PROCESSED',
+          entityType: 'RefundRecord',
+          entityId: refund.id,
+          after: refund,
+          reason: body.reason.trim(),
+          ipAddress: getTrustedClientIp(req),
+          userAgent: req.header('user-agent') ?? null,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+
+      return { ...refund, amountFormatted: formatInrFromMinor(refund.amountMinor), replayed: false };
+    });
+  }
+
+  async getFinanceAnalytics() {
+    const [ordersByMethod, refunds, handovers, prepaidStats] = await Promise.all([
+      this.prisma.addonOrder.groupBy({
+        by: ['paymentMethod'],
+        _count: { _all: true },
+        _sum: { totalAmountMinor: true },
+      }),
+      this.prisma.refundRecord.findMany({ orderBy: { createdAt: 'desc' }, take: 200 }),
+      this.prisma.codCashHandover.findMany({
+        include: { deliveryBoy: { include: { user: { select: { fullName: true } } } } },
+        orderBy: { confirmedAt: 'desc' },
+        take: 100,
+      }),
+      this.prisma.customerPrepaidPurchase.aggregate({
+        _count: { _all: true },
+        _sum: { offerPriceMinor: true, savingsMinor: true, litresIncluded: true },
+      }),
+    ]);
+
+    const refundTotalMinor = refunds.reduce((s, r) => s + r.amountMinor, 0);
+    const varianceByRider = new Map<string, { riderName: string; totalVarianceMinor: number; handovers: number }>();
+    for (const h of handovers) {
+      const cur = varianceByRider.get(h.deliveryBoyId) ?? {
+        riderName: h.deliveryBoy.user.fullName,
+        totalVarianceMinor: 0,
+        handovers: 0,
+      };
+      cur.totalVarianceMinor += h.varianceMinor;
+      cur.handovers += 1;
+      varianceByRider.set(h.deliveryBoyId, cur);
+    }
+
+    return {
+      paymentMethodMix: ordersByMethod.map((row) => ({
+        method: row.paymentMethod,
+        count: row._count._all,
+        totalMinor: row._sum.totalAmountMinor ?? 0,
+        totalFormatted: formatInrFromMinor(row._sum.totalAmountMinor ?? 0),
+      })),
+      refundSummary: {
+        count: refunds.length,
+        totalMinor: refundTotalMinor,
+        totalFormatted: formatInrFromMinor(refundTotalMinor),
+      },
+      prepaidSummary: {
+        packsSold: prepaidStats._count._all,
+        collectedMinor: prepaidStats._sum.offerPriceMinor ?? 0,
+        collectedFormatted: formatInrFromMinor(prepaidStats._sum.offerPriceMinor ?? 0),
+        customerSavingsMinor: prepaidStats._sum.savingsMinor ?? 0,
+        customerSavingsFormatted: formatInrFromMinor(prepaidStats._sum.savingsMinor ?? 0),
+        totalLitresBooked: prepaidStats._sum.litresIncluded ?? 0,
+      },
+      codVarianceByRider: Array.from(varianceByRider.entries()).map(([deliveryBoyId, v]) => ({
+        deliveryBoyId,
+        ...v,
+        totalVarianceFormatted: formatInrFromMinor(v.totalVarianceMinor),
+      })),
+    };
+  }
+
+  // =========================================================================
+  // 5. OWNER & VENDOR COMMAND CENTER OVERVIEW
+  // =========================================================================
+  async getOwnerCommandOverview(searchQuery?: string) {
+    const todayYmd = getTodayIst();
+    const tomorrowYmd = getTomorrowIst();
+    const tomorrowDb = new Date(`${tomorrowYmd}T00:00:00.000Z`);
+
+    const [
+      customersCount,
+      activePlansCount,
+      lowStockProducts,
+      allProducts,
+      recentOrders,
+      walletAgg,
+      todayDeliveries,
+      heldLeavesTomorrow,
+      openTicketsCount,
+      rule,
+    ] = await Promise.all([
+      this.prisma.customerProfile.count({ where: { deletedAt: null, approvalStatus: 'APPROVED' } }),
+      this.prisma.customerMilkPlan.count({ where: { quantity: { gt: 0 } } }),
+      this.prisma.addonProduct.findMany({
+        where: { isActive: true, deletedAt: null, stockQty: { lte: 10 } },
+        orderBy: { stockQty: 'asc' },
+        take: 15,
+      }),
+      this.prisma.addonProduct.findMany({
+        where: { deletedAt: null },
+        orderBy: { name: 'asc' },
+        take: 50,
+      }),
+      this.prisma.addonOrder.findMany({
+        where: searchQuery
+          ? {
+              OR: [
+                { orderNumber: { contains: searchQuery, mode: 'insensitive' } },
+                { customer: { user: { phone: { contains: searchQuery } } } },
+                { customer: { user: { fullName: { contains: searchQuery, mode: 'insensitive' } } } },
+              ],
+            }
+          : undefined,
+        include: {
+          customer: { include: { user: { select: { fullName: true, phone: true } } } },
+          items: true,
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 15,
+      }),
+      this.prisma.customerProfile.aggregate({
+        where: { deletedAt: null },
+        _sum: { balanceMinor: true },
+      }),
+      this.prisma.dailyDeliveryRecord.groupBy({
+        by: ['status'],
+        where: { deliveryDate: new Date(`${todayYmd}T00:00:00.000Z`) },
+        _count: { _all: true },
+      }),
+      this.prisma.customerLeaveRange.findMany({
+        where: {
+          isCancelled: false,
+          startDate: { lte: tomorrowDb },
+          endDate: { gte: tomorrowDb },
+        },
+        include: {
+          customer: {
+            include: { user: { select: { fullName: true, phone: true } } },
+          },
+        },
+        take: 30,
+      }),
+      this.prisma.supportTicket.count({ where: { status: { in: ['OPEN', 'IN_PROGRESS'] } } }),
+      this.prisma.operationalRule.findUnique({ where: { id: 'default' } }),
+    ]);
+
+    const totalSalesMinor = recentOrders
+      .filter((o) => o.status !== 'CANCELLED')
+      .reduce((s, o) => s + o.totalAmountMinor, 0);
+
+    const deliveredCount =
+      todayDeliveries.find((d) => d.status === 'DELIVERED')?._count._all ?? 0;
+    const totalTodayDeliveries = todayDeliveries.reduce((s, d) => s + d._count._all, 0);
+
+    return {
+      todayYmd,
+      tomorrowYmd,
+      cutoffHourIst: rule?.cutoffHourIst ?? 19,
+      cutoffMinuteIst: rule?.cutoffMinuteIst ?? 0,
+      kpis: {
+        approvedCustomers: customersCount,
+        activeMilkSubscriptions: activePlansCount,
+        recentSalesMinor: totalSalesMinor,
+        recentSalesFormatted: formatInrFromMinor(totalSalesMinor),
+        totalWalletBalanceMinor: walletAgg._sum.balanceMinor ?? 0,
+        totalWalletBalanceFormatted: formatInrFromMinor(walletAgg._sum.balanceMinor ?? 0),
+        lowStockCount: lowStockProducts.length,
+        openTicketsCount,
+        todayDeliveredCount: deliveredCount,
+        todayTotalScheduled: totalTodayDeliveries,
+      },
+      lowStockProducts: lowStockProducts.map((p) => ({
+        id: p.id,
+        name: p.name,
+        stockQty: p.stockQty,
+        unitLabel: p.unitLabel,
+      })),
+      productMargins: allProducts.map((p) => {
+        const marginMinor = Math.max(0, p.priceMinor - p.costPriceMinor);
+        const marginPct = p.priceMinor > 0 ? Math.round((marginMinor * 100) / p.priceMinor) : 0;
+        return {
+          id: p.id,
+          name: p.name,
+          sku: p.sku,
+          costPriceMinor: p.costPriceMinor,
+          costPriceFormatted: formatInrFromMinor(p.costPriceMinor),
+          priceMinor: p.priceMinor,
+          priceFormatted: formatInrFromMinor(p.priceMinor),
+          marginMinor,
+          marginFormatted: formatInrFromMinor(marginMinor),
+          marginPct,
+          stockQty: p.stockQty,
+        };
+      }),
+      heldCustomersTomorrow: heldLeavesTomorrow.map((lv) => ({
+        leaveId: lv.id,
+        customerId: lv.customerId,
+        customerName: lv.customer.user.fullName,
+        phone: lv.customer.user.phone,
+        reason: lv.reason ?? 'Out of town',
+      })),
+      recentOrders: recentOrders.map((o) => ({
+        id: o.id,
+        orderNumber: o.orderNumber,
+        customerName: o.customer.user.fullName,
+        customerPhone: o.customer.user.phone,
+        status: o.status,
+        paymentMethod: o.paymentMethod,
+        totalAmountMinor: o.totalAmountMinor,
+        totalAmountFormatted: formatInrFromMinor(o.totalAmountMinor),
+        itemCount: o.items.reduce((s, i) => s + i.quantity, 0),
+        createdAt: o.createdAt,
+      })),
+    };
+  }
+
+  // =========================================================================
+  // 6. SALARIED PAYROLL STATEMENT GENERATOR / ADJUSTER (Finance)
+  // =========================================================================
+  async applySalaryAdjustments(
+    statementId: string,
+    body: {
+      payableDays?: number;
+      workingDays?: number;
+      bonusMinor?: number;
+      advanceRecoveryMinor?: number;
+      shortageDeductionMinor?: number;
+      notes?: string;
+    },
+    actor: AuthenticatedUser,
+    req: RequestWithContext,
+  ) {
+    const stmt = await this.prisma.deliverySalaryStatement.findUnique({
+      where: { id: statementId },
+      include: { deliveryBoy: true },
+    });
+    if (!stmt) {
+      throw new NotFoundException('Salary statement not found.');
+    }
+    if (stmt.status === 'PAID') {
+      throw new ConflictException('Paid salary rows are immutable.');
+    }
+
+    const bonusMinor = body.bonusMinor ?? stmt.bonusMinor;
+    const advanceRecoveryMinor = body.advanceRecoveryMinor ?? stmt.advanceRecoveryMinor;
+    const shortageDeductionMinor = body.shortageDeductionMinor ?? stmt.shortageDeductionMinor;
+    const payableDays = body.payableDays ?? stmt.payableDays;
+    const workingDays = body.workingDays ?? stmt.workingDays;
+
+    const grossSalaryMinor =
+      stmt.payPlanType === 'SALARIED' || stmt.deliveryBoy.payPlanType === 'SALARIED'
+        ? computeSalariedPayrollMinor({
+            baseSalaryMinor: stmt.baseSalaryMinor || stmt.deliveryBoy.baseSalaryMinor,
+            payableDays,
+            workingDays,
+            bonusMinor,
+            advanceRecoveryMinor,
+            shortageDeductionMinor,
+          })
+        : Math.max(
+            0,
+            stmt.grossSalaryMinor -
+              stmt.bonusMinor +
+              stmt.advanceRecoveryMinor +
+              stmt.shortageDeductionMinor +
+              bonusMinor -
+              advanceRecoveryMinor -
+              shortageDeductionMinor,
+          );
+
+    const updated = await this.prisma.deliverySalaryStatement.update({
+      where: { id: statementId },
+      data: {
+        payableDays,
+        workingDays,
+        bonusMinor,
+        advanceRecoveryMinor,
+        shortageDeductionMinor,
+        grossSalaryMinor,
+        ...(body.notes !== undefined ? { notes: body.notes } : {}),
+      },
+    });
+
+    await this.audit.log({
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+      action: 'SALARY_ADJUSTMENT_APPLIED',
+      entityType: 'DeliverySalaryStatement',
+      entityId: statementId,
+      before: stmt,
+      after: updated,
+      ipAddress: getTrustedClientIp(req),
+      userAgent: req.header('user-agent') ?? null,
+      requestId: req.requestId,
+    });
+
+    return updated;
+  }
+}

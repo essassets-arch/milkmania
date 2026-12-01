@@ -71,6 +71,9 @@ enum LedgerEntryType {
   PAYMENT_REVERSAL_DEBIT
   MANUAL_ADJUSTMENT_CREDIT
   MANUAL_ADJUSTMENT_DEBIT
+  PREPAID_PACK_PURCHASE
+  PREPAID_PACK_BONUS
+  REFUND_CREDIT
 }
 
 enum LedgerDirection {
@@ -205,6 +208,10 @@ model DeliveryBoyProfile {
   vehicleNumber     String?    @map("vehicle_number")
   licenseNumber     String?    @map("license_number")
   salaryMode        SalaryMode @default(PER_LITRE) @map("salary_mode")
+  payPlanType       String     @default("PER_DELIVERY") @map("pay_plan_type")
+  baseSalaryMinor   Int        @default(0) @map("base_salary_minor")
+  accountStatus     String     @default("ACTIVE") @map("account_status")
+  cashLimitMinor    Int        @default(0) @map("cash_limit_minor")
   ratePerLitreMinor Int        @default(1200) @map("rate_per_litre_minor")
   commissionBps     Int        @default(0) @map("commission_bps")
   notes             String?
@@ -345,12 +352,14 @@ model MilkPouchPriceHistory {
 }
 
 model CustomerMilkPlan {
-  id          String   @id @default(cuid())
-  customerId  String   @map("customer_id")
-  milkPouchId String   @map("milk_pouch_id")
-  quantity    Int
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                  String   @id @default(cuid())
+  customerId          String   @map("customer_id")
+  milkPouchId         String   @map("milk_pouch_id")
+  quantity            Int
+  frequency           String   @default("DAILY")
+  frequencyConfigJson Json?    @map("frequency_config_json") @db.JsonB
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   customer  CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Cascade)
   milkPouch MilkPouch       @relation(fields: [milkPouchId], references: [id], onDelete: Restrict)
@@ -510,8 +519,16 @@ model AddonProduct {
   allowPartialCod     Boolean         @default(false) @map("allow_partial_cod")
   partialCodBps       Int             @default(2000) @map("partial_cod_bps")
   minOrderQty         Int             @default(1) @map("min_order_qty")
-  minOrderAmountMinor Int             @default(0) @map("min_order_amount_minor")
-  imageUrl            String?         @map("image_url")
+  minOrderAmountMinor    Int             @default(0) @map("min_order_amount_minor")
+  sku                    String?
+  barcode                String?
+  mrpMinor               Int             @default(0) @map("mrp_minor")
+  costPriceMinor         Int             @default(0) @map("cost_price_minor")
+  nutritionInfo          String?         @map("nutrition_info")
+  shelfLifeDays          Int?            @map("shelf_life_days")
+  isSubscriptionEligible Boolean         @default(false) @map("is_subscription_eligible")
+  homeSection            String          @default("NONE") @map("home_section")
+  imageUrl               String?         @map("image_url")
   isActive            Boolean         @default(true) @map("is_active")
   sortOrder           Int             @default(0) @map("sort_order")
   createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -549,6 +566,8 @@ model AddonOrder {
   customerId              String               @map("customer_id")
   subtotalMinor           Int                  @default(0) @map("subtotal_minor")
   discountMinor           Int                  @default(0) @map("discount_minor")
+  gstMinor                Int                  @default(0) @map("gst_minor")
+  deliveryFeeMinor        Int                  @default(0) @map("delivery_fee_minor")
   couponCode              String?              @map("coupon_code")
   totalAmountMinor        Int                  @map("total_amount_minor")
   paymentMethod           PaymentMethod        @default(COD) @map("payment_method")
@@ -617,11 +636,20 @@ model AuditLog {
 }
 
 model OperationalRule {
-  id              String   @id @default("default")
-  cutoffHourIst   Int      @default(19) @map("cutoff_hour_ist")
-  cutoffMinuteIst Int      @default(0) @map("cutoff_minute_ist")
-  cutoffEnabled   Boolean  @default(true) @map("cutoff_enabled")
-  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                         String   @id @default("default")
+  cutoffHourIst              Int      @default(19) @map("cutoff_hour_ist")
+  cutoffMinuteIst            Int      @default(0) @map("cutoff_minute_ist")
+  cutoffEnabled              Boolean  @default(true) @map("cutoff_enabled")
+  businessName               String   @default("Organic HILLS™") @map("business_name")
+  gstNumber                  String?  @map("gst_number")
+  fssaiNumber                String?  @map("fssai_number")
+  maintenanceMode            Boolean  @default(false) @map("maintenance_mode")
+  defaultGstBps              Int      @default(500) @map("default_gst_bps")
+  defaultDeliveryFeeMinor    Int      @default(2500) @map("default_delivery_fee_minor")
+  freeDeliveryThresholdMinor Int      @default(50000) @map("free_delivery_threshold_minor")
+  globalCodCashLimitMinor    Int      @default(1500000) @map("global_cod_cash_limit_minor")
+  homeSectionsJson           Json?    @map("home_sections_json") @db.JsonB
+  updatedAt                  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("operational_rules")
 }
@@ -764,9 +792,16 @@ model DeliverySalaryStatement {
   ownVolumeMl         Int                   @map("own_volume_ml")
   substituteVolumeMl  Int                   @map("substitute_volume_ml")
   totalVolumeMl       Int                   @map("total_volume_ml")
-  deliveredValueMinor Int                   @map("delivered_value_minor")
-  grossSalaryMinor    Int                   @map("gross_salary_minor")
-  status              SalaryStatementStatus @default(DRAFT)
+  deliveredValueMinor    Int                   @map("delivered_value_minor")
+  grossSalaryMinor       Int                   @map("gross_salary_minor")
+  payPlanType            String                @default("PER_DELIVERY") @map("pay_plan_type")
+  baseSalaryMinor        Int                   @default(0) @map("base_salary_minor")
+  payableDays            Int                   @default(30) @map("payable_days")
+  workingDays            Int                   @default(30) @map("working_days")
+  bonusMinor             Int                   @default(0) @map("bonus_minor")
+  advanceRecoveryMinor   Int                   @default(0) @map("advance_recovery_minor")
+  shortageDeductionMinor Int                   @default(0) @map("shortage_deduction_minor")
+  status                 SalaryStatementStatus @default(DRAFT)
   approvedByUserId    String?               @map("approved_by_user_id")
   paidAt              DateTime?             @map("paid_at") @db.Timestamptz(6)
   idempotencyKey      String?               @unique @map("idempotency_key")
@@ -808,6 +843,9 @@ model CodCashHandover {
   id                String   @id @default(cuid())
   deliveryBoyId     String   @map("delivery_boy_id")
   amountMinor       Int      @map("amount_minor")
+  declaredMinor     Int      @default(0) @map("declared_minor")
+  verifiedMinor     Int      @default(0) @map("verified_minor")
+  varianceMinor     Int      @default(0) @map("variance_minor")
   confirmedByUserId String   @map("confirmed_by_user_id")
   confirmedAt       DateTime @default(now()) @map("confirmed_at") @db.Timestamptz(6)
   notes             String?
@@ -918,6 +956,9 @@ model SupportTicket {
   customerId       String         @map("customer_id")
   subject          String
   category         String         @default("GENERAL")
+  orderId          String?        @map("order_id")
+  orderItemId      String?        @map("order_item_id")
+  complaintReason  String?        @map("complaint_reason")
   description      String
   priority         TicketPriority @default(MEDIUM)
   status           TicketStatus   @default(OPEN)
@@ -963,4 +1004,124 @@ model PolicyDocument {
   updatedByUser User? @relation("PolicyUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
 
   @@map("policy_documents")
+}
+
+model PrepaidPackOffer {
+  id                String    @id @default(cuid())
+  title             String
+  subtitle          String?
+  badgeText         String?   @map("badge_text")
+  litresIncluded    Int       @map("litres_included")
+  unitPriceMinor    Int       @map("unit_price_minor")
+  regularPriceMinor Int       @map("regular_price_minor")
+  offerPriceMinor   Int       @map("offer_price_minor")
+  savingsMinor      Int       @map("savings_minor")
+  validityDays      Int       @default(45) @map("validity_days")
+  sortOrder         Int       @default(0) @map("sort_order")
+  isActive          Boolean   @default(true) @map("is_active")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt         DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  purchases CustomerPrepaidPurchase[]
+
+  @@index([isActive, sortOrder, deletedAt])
+  @@map("prepaid_pack_offers")
+}
+
+model CustomerPrepaidPurchase {
+  id                  String   @id @default(cuid())
+  customerId          String   @map("customer_id")
+  offerId             String   @map("offer_id")
+  litresIncluded      Int      @map("litres_included")
+  regularPriceMinor   Int      @map("regular_price_minor")
+  offerPriceMinor     Int      @map("offer_price_minor")
+  savingsMinor        Int      @map("savings_minor")
+  paymentMethod       String   @default("CASHFREE_ONLINE") @map("payment_method")
+  idempotencyKey      String?  @unique @map("idempotency_key")
+  purchasedAt         DateTime @default(now()) @map("purchased_at") @db.Timestamptz(6)
+
+  offer PrepaidPackOffer @relation(fields: [offerId], references: [id], onDelete: Restrict)
+
+  @@index([customerId, purchasedAt(sort: Desc)])
+  @@map("customer_prepaid_purchases")
+}
+
+model ServiceablePincode {
+  id               String   @id @default(cuid())
+  pincode          String   @unique
+  city             String
+  areaName         String?  @map("area_name")
+  deliveryFeeMinor Int?     @map("delivery_fee_minor")
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([isActive, pincode])
+  @@map("serviceable_pincodes")
+}
+
+model PincodeWaitlist {
+  id        String   @id @default(cuid())
+  pincode   String
+  phone     String
+  fullName  String?  @map("full_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([pincode, createdAt(sort: Desc)])
+  @@map("pincode_waitlist")
+}
+
+model CustomerWishlist {
+  id             String   @id @default(cuid())
+  customerId     String   @map("customer_id")
+  addonProductId String   @map("addon_product_id")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([customerId, addonProductId])
+  @@index([customerId])
+  @@map("customer_wishlists")
+}
+
+model BackInStockAlert {
+  id             String    @id @default(cuid())
+  addonProductId String    @map("addon_product_id")
+  phone          String
+  notifiedAt     DateTime? @map("notified_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([addonProductId, notifiedAt])
+  @@map("back_in_stock_alerts")
+}
+
+model FaqItem {
+  id        String   @id @default(cuid())
+  category  String   @default("General")
+  question  String
+  answer    String
+  sortOrder Int      @default(0) @map("sort_order")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([isActive, sortOrder])
+  @@map("faq_items")
+}
+
+model RefundRecord {
+  id               String   @id @default(cuid())
+  customerId       String   @map("customer_id")
+  orderId          String?  @map("order_id")
+  ticketId         String?  @map("ticket_id")
+  amountMinor      Int      @map("amount_minor")
+  destination      String   @default("WALLET")
+  reason           String
+  approvedByUserId String   @map("approved_by_user_id")
+  ledgerEntryId    String?  @map("ledger_entry_id")
+  idempotencyKey   String?  @unique @map("idempotency_key")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([customerId, createdAt(sort: Desc)])
+  @@index([orderId])
+  @@map("refund_records")
 }

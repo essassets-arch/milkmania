@@ -603,6 +603,136 @@ async function main() {
     });
   }
 
+  // v3.0 Prepaid Milk Saver Packs (e.g., 30L @ ₹150 = ₹4,500 -> Offer ₹4,200, Save ₹300!)
+  const defaultPrepaidPacks = [
+    {
+      id: 'pack_30l_monthly_saver',
+      title: '30 Litre Monthly Saver Pack',
+      subtitle: 'Pre-book 30 Litres of fresh organic milk — pay ₹4,200 instead of ₹4,500',
+      badgeText: 'Most Popular',
+      litresIncluded: 30,
+      unitPriceMinor: 15000,
+      regularPriceMinor: 450000,
+      offerPriceMinor: 420000,
+      savingsMinor: 30000,
+      validityDays: 45,
+      sortOrder: 1,
+    },
+    {
+      id: 'pack_15l_mini_saver',
+      title: '15 Litre Fortnight Saver Pack',
+      subtitle: '15 Litres fresh farm milk — pay ₹2,150 instead of ₹2,250',
+      badgeText: 'Starter Deal',
+      litresIncluded: 15,
+      unitPriceMinor: 15000,
+      regularPriceMinor: 225000,
+      offerPriceMinor: 215000,
+      savingsMinor: 10000,
+      validityDays: 25,
+      sortOrder: 2,
+    },
+  ];
+
+  for (const pack of defaultPrepaidPacks) {
+    await prisma.prepaidPackOffer.upsert({
+      where: { id: pack.id },
+      update: {
+        title: pack.title,
+        subtitle: pack.subtitle,
+        badgeText: pack.badgeText,
+        litresIncluded: pack.litresIncluded,
+        unitPriceMinor: pack.unitPriceMinor,
+        regularPriceMinor: pack.regularPriceMinor,
+        offerPriceMinor: pack.offerPriceMinor,
+        savingsMinor: pack.savingsMinor,
+        validityDays: pack.validityDays,
+        sortOrder: pack.sortOrder,
+        isActive: true,
+        deletedAt: null,
+      },
+      create: pack,
+    });
+  }
+
+  // v3.0 Default Serviceable Pincodes
+  const defaultPincodes = [
+    { pincode: '380001', city: 'Ahmedabad', areaName: 'Navrangpura / Central' },
+    { pincode: '380015', city: 'Ahmedabad', areaName: 'Satellite / Prahlad Nagar' },
+    { pincode: '380054', city: 'Ahmedabad', areaName: 'Bodakdev / Thaltej' },
+    { pincode: '411001', city: 'Pune', areaName: 'Green Valley / Camp' },
+    { pincode: '411004', city: 'Pune', areaName: 'Deccan / Prabhat Road' },
+  ];
+  for (const pc of defaultPincodes) {
+    await prisma.serviceablePincode.upsert({
+      where: { pincode: pc.pincode },
+      update: { city: pc.city, areaName: pc.areaName, isActive: true },
+      create: pc,
+    });
+  }
+
+  // v3.0 Default Searchable FAQs
+  const defaultFaqs = [
+    {
+      id: 'faq_prepaid_pack',
+      category: 'Prepaid Packs',
+      question: 'How do Prepaid Milk Saver Packs work?',
+      answer:
+        'When you buy a 30 Litre Monthly Saver Pack for ₹4,200 (regular value ₹4,500), the full ₹4,500 value is credited to your wallet immediately — saving you ₹300 right away!',
+      sortOrder: 1,
+    },
+    {
+      id: 'faq_cutoff_7pm',
+      category: 'Daily Milk',
+      question: 'By what time can I pause or change tomorrow’s milk?',
+      answer:
+        'You can pause milk or change tomorrow’s litres anytime before 7:00 PM IST on your Daily Milk Calendar. Changes sync immediately to your delivery partner.',
+      sortOrder: 2,
+    },
+    {
+      id: 'faq_delivery_fee',
+      category: 'Delivery & Charges',
+      question: 'Is there any delivery charge on daily milk subscriptions?',
+      answer:
+        'No! Delivery charges and minimum order limits are always waived on daily milk subscriptions, and extra orders above ₹500 also enjoy free delivery.',
+      sortOrder: 3,
+    },
+    {
+      id: 'faq_issue_refund',
+      category: 'Support & Refunds',
+      question: 'What if a pouch is damaged or an item is missing?',
+      answer:
+        'Raise an issue within 24 hours from Help & Bills with a photo. Once verified, your refund is credited instantly to your Organic HILLS wallet or original payment source.',
+      sortOrder: 4,
+    },
+  ];
+  for (const faq of defaultFaqs) {
+    await prisma.faqItem.upsert({
+      where: { id: faq.id },
+      update: {
+        category: faq.category,
+        question: faq.question,
+        answer: faq.answer,
+        sortOrder: faq.sortOrder,
+        isActive: true,
+      },
+      create: faq,
+    });
+  }
+
+  // Enrich seeded Ghee product with MRP, Cost Price, Nutrition, Shelf Life & Home Section
+  await prisma.addonProduct.update({
+    where: { id: SEED_IDS.addonGhee },
+    data: {
+      sku: 'OH-GHEE-500',
+      mrpMinor: 95000,
+      costPriceMinor: 62000,
+      nutritionInfo: '100% Pure A2 Gir Cow Milk Fat · Bilona Hand-Churned · Zero Preservatives',
+      shelfLifeDays: 180,
+      isSubscriptionEligible: true,
+      homeSection: 'BEST_SELLERS',
+    },
+  });
+
   console.log('Seed completed cleanly for Organic HILLS (Milk Mania).');
 }
 

@@ -36,6 +36,7 @@ import { SettingsModule } from './modules/settings/settings.module';
 import { SupplyModule } from './modules/supply/supply.module';
 import { TeamRbacModule } from './modules/team-rbac/team-rbac.module';
 import { TicketsModule } from './modules/tickets/tickets.module';
+import { V3CommerceModule } from './modules/v3-commerce/v3-commerce.module';
 import { VendorModule } from './modules/vendor/vendor.module';
 import { ZonesModule } from './modules/zones/zones.module';
 
@@ -75,6 +76,7 @@ import { ZonesModule } from './modules/zones/zones.module';
     TicketsModule,
     InvoicesModule,
     PoliciesModule,
+    V3CommerceModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
