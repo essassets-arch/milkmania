@@ -215,7 +215,7 @@ function DeliveryBoysInner() {
     setDeleting(true);
     try {
       await deliveryBoysApi.deactivate(deleteTarget.id);
-      showToast(`Deactivated "${deleteTarget.fullName}".`);
+      showToast(`Deleted "${deleteTarget.fullName}".`);
       setDeleteTarget(null);
       setDrawerOpen(false);
       await loadBoys();
@@ -223,7 +223,7 @@ function DeliveryBoysInner() {
       showToast(
         err instanceof ApiClientError
           ? err.userMessage
-          : 'Could not deactivate delivery partner.',
+          : 'Could not delete delivery partner.',
         'error',
       );
     } finally {
@@ -299,19 +299,33 @@ function DeliveryBoysInner() {
     },
     {
       key: 'actions',
-      header: '',
+      header: 'Actions',
       align: 'right',
       render: (row) => (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            openEdit(row);
-          }}
-          className="rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
-        >
-          Edit
-        </button>
+        <div className="inline-flex items-center justify-end gap-1.5">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openEdit(row);
+            }}
+            className="rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+          >
+            Edit
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setDeleteTarget(row);
+            }}
+            aria-label={`Delete ${row.fullName}`}
+            className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-hills-danger hover:bg-red-100"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Delete
+          </button>
+        </div>
       ),
     },
   ];
@@ -406,7 +420,7 @@ function DeliveryBoysInner() {
                 className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-hills-danger hover:bg-red-100"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                Deactivate
+                Delete
               </button>
               <button
                 type="button"
@@ -616,9 +630,9 @@ function DeliveryBoysInner() {
         onClose={() => setDeleteTarget(null)}
         onConfirm={() => void handleDelete()}
         isSubmitting={deleting}
-        title={`Deactivate "${deleteTarget?.fullName ?? ''}"?`}
-        description="They will no longer be able to sign in to the Delivery App."
-        confirmLabel="Deactivate"
+        title={`Delete "${deleteTarget?.fullName ?? ''}"?`}
+        description="This will remove the delivery partner from the active list and revoke their Delivery App access."
+        confirmLabel="Delete"
         tone="danger"
       />
     </div>
