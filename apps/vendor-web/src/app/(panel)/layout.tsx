@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { CheckCircle2, Droplets, LayoutDashboard, LogOut, Menu, X } from 'lucide-react';
+import { CheckCircle2, Droplets, History, LayoutDashboard, LogOut, Menu, X } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 
 export default function VendorPanelLayout({ children }: { children: React.ReactNode }) {
@@ -38,6 +38,7 @@ export default function VendorPanelLayout({ children }: { children: React.ReactN
     { href: '/', label: 'Daily Dispatch & Demand', icon: Droplets },
     { href: '/reconciliation', label: '0-0 Sheet & Leakage Proofs', icon: CheckCircle2 },
     { href: '/owner', label: 'Owner Command Center', icon: LayoutDashboard },
+    { href: '/history', label: 'Previous Data & History', icon: History },
   ];
 
   const currentLabel =

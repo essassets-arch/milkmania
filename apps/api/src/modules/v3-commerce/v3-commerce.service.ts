@@ -1011,4 +1011,179 @@ export class V3CommerceService {
 
     return updated;
   }
+
+  async getOwnerHistory(fromDateRaw?: string, toDateRaw?: string) {
+    const todayYmd = getTodayIst();
+    const ymdRe = /^\d{4}-\d{2}-\d{2}$/;
+    const toDate = toDateRaw && ymdRe.test(toDateRaw) ? toDateRaw : todayYmd;
+
+    let fromDate: string;
+    if (fromDateRaw && ymdRe.test(fromDateRaw)) {
+      fromDate = fromDateRaw;
+    } else {
+      const toMs = Date.parse(`${toDate}T00:00:00.000Z`);
+      const fromMs = toMs - 13 * 86_400_000;
+      fromDate = new Date(fromMs).toISOString().slice(0, 10);
+    }
+
+    if (fromDate > toDate) {
+      throw new BadRequestException('Start date cannot be after end date.');
+    }
+
+    const startDb = new Date(`${fromDate}T00:00:00.000Z`);
+    const endDb = new Date(`${toDate}T00:00:00.000Z`);
+    // IST range bounds for createdAt timestamps (IST is UTC+05:30)
+    const startUtc = new Date(Date.parse(`${fromDate}T00:00:00.000Z`) - 330 * 60_000);
+    const endUtc = new Date(Date.parse(`${toDate}T23:59:59.999Z`) - 330 * 60_000);
+
+    const [batches, deliveries, leakages, orders] = await Promise.all([
+      this.prisma.vendorDailyBatch.findMany({
+        where: { supplyDate: { gte: startDb, lte: endDb } },
+        select: { supplyDate: true, totalImportedPouches: true, totalImportedVolumeMl: true },
+      }),
+      this.prisma.dailyDeliveryRecord.findMany({
+        where: { deliveryDate: { gte: startDb, lte: endDb }, status: 'DELIVERED' },
+        select: {
+          deliveryDate: true,
+          quantity: true,
+          volumeMlSnapshot: true,
+          totalAmountMinor: true,
+        },
+      }),
+      this.prisma.leakageClaim.findMany({
+        where: { supplyDate: { gte: startDb, lte: endDb }, status: 'APPROVED' },
+        select: { supplyDate: true, wastedPouches: true },
+      }),
+      this.prisma.addonOrder.findMany({
+        where: { createdAt: { gte: startUtc, lte: endUtc } },
+        include: {
+          customer: { include: { user: { select: { fullName: true, phone: true } } } },
+          items: { select: { id: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }),
+    ]);
+
+    const dayMap = new Map<
+      string,
+      {
+        date: string;
+        importedPouches: number;
+        deliveredPouches: number;
+        deliveredVolumeMl: number;
+        approvedLeakagePouches: number;
+        storeOrdersCount: number;
+        storeSalesMinor: number;
+        milkRevenueMinor: number;
+      }
+    >();
+
+    const ensureDay = (dateYmd: string) => {
+      let row = dayMap.get(dateYmd);
+      if (!row) {
+        row = {
+          date: dateYmd,
+          importedPouches: 0,
+          deliveredPouches: 0,
+          deliveredVolumeMl: 0,
+          approvedLeakagePouches: 0,
+          storeOrdersCount: 0,
+          storeSalesMinor: 0,
+          milkRevenueMinor: 0,
+        };
+        dayMap.set(dateYmd, row);
+      }
+      return row;
+    };
+
+    // Pre-populate dates in range (up to 90 days) so zero-activity days are visible
+    const startMs = Date.parse(`${fromDate}T00:00:00.000Z`);
+    const endMs = Date.parse(`${toDate}T00:00:00.000Z`);
+    const spanDays = Math.min(90, Math.max(0, Math.round((endMs - startMs) / 86_400_000)));
+    for (let i = 0; i <= spanDays; i++) {
+      ensureDay(new Date(endMs - i * 86_400_000).toISOString().slice(0, 10));
+    }
+
+    for (const b of batches) {
+      const ymd = b.supplyDate.toISOString().slice(0, 10);
+      ensureDay(ymd).importedPouches += b.totalImportedPouches;
+    }
+
+    for (const d of deliveries) {
+      const ymd = d.deliveryDate.toISOString().slice(0, 10);
+      const row = ensureDay(ymd);
+      row.deliveredPouches += d.quantity;
+      row.deliveredVolumeMl += d.quantity * d.volumeMlSnapshot;
+      row.milkRevenueMinor += d.totalAmountMinor;
+    }
+
+    for (const l of leakages) {
+      const ymd = l.supplyDate.toISOString().slice(0, 10);
+      ensureDay(ymd).approvedLeakagePouches += l.wastedPouches;
+    }
+
+    for (const o of orders) {
+      if (o.status === 'CANCELLED') continue;
+      const istMs = o.createdAt.getTime() + 330 * 60_000;
+      const ymd = new Date(istMs).toISOString().slice(0, 10);
+      const row = ensureDay(ymd);
+      row.storeOrdersCount += 1;
+      row.storeSalesMinor += o.totalAmountMinor;
+    }
+
+    const dailyRows = Array.from(dayMap.values())
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .map((r) => ({
+        ...r,
+        deliveredLitres: Number((r.deliveredVolumeMl / 1000).toFixed(2)),
+        storeSalesFormatted: formatInrFromMinor(r.storeSalesMinor),
+        milkRevenueFormatted: formatInrFromMinor(r.milkRevenueMinor),
+      }));
+
+    const totals = dailyRows.reduce(
+      (acc, r) => {
+        acc.importedPouches += r.importedPouches;
+        acc.deliveredPouches += r.deliveredPouches;
+        acc.deliveredVolumeMl += r.deliveredVolumeMl;
+        acc.approvedLeakagePouches += r.approvedLeakagePouches;
+        acc.storeOrdersCount += r.storeOrdersCount;
+        acc.storeSalesMinor += r.storeSalesMinor;
+        acc.milkRevenueMinor += r.milkRevenueMinor;
+        return acc;
+      },
+      {
+        importedPouches: 0,
+        deliveredPouches: 0,
+        deliveredVolumeMl: 0,
+        approvedLeakagePouches: 0,
+        storeOrdersCount: 0,
+        storeSalesMinor: 0,
+        milkRevenueMinor: 0,
+      },
+    );
+
+    return {
+      fromDate,
+      toDate,
+      totals: {
+        ...totals,
+        deliveredLitres: Number((totals.deliveredVolumeMl / 1000).toFixed(2)),
+        storeSalesFormatted: formatInrFromMinor(totals.storeSalesMinor),
+        milkRevenueFormatted: formatInrFromMinor(totals.milkRevenueMinor),
+      },
+      dailyRows,
+      orders: orders.map((o) => ({
+        id: o.id,
+        orderNumber: o.orderNumber,
+        customerName: o.customer.user.fullName,
+        customerPhone: o.customer.user.phone,
+        status: o.status,
+        paymentMethod: o.paymentMethod,
+        totalAmountFormatted: formatInrFromMinor(o.totalAmountMinor),
+        itemCount: o.items.length,
+        createdAt: o.createdAt,
+      })),
+    };
+  }
 }

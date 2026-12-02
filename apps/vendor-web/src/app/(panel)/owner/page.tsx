@@ -11,6 +11,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { vendorOpsApi } from '@/lib/vendor-api';
+import { OwnerHistorySection } from '@/components/OwnerHistorySection';
 
 export default function OwnerCommandCenterPage() {
   const [data, setData] = useState<Awaited<ReturnType<typeof vendorOpsApi.getOwnerOverview>> | null>(
@@ -263,6 +264,9 @@ export default function OwnerCommandCenterPage() {
               </div>
             </section>
           </div>
+
+          {/* Previous Data & Operations History */}
+          <OwnerHistorySection />
         </>
       ) : null}
     </div>

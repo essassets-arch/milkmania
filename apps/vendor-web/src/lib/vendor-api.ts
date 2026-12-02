@@ -218,4 +218,44 @@ export const vendorOpsApi = {
       }>;
     }>(`/vendor/owner-overview${buildQueryString({ q })}`);
   },
+  getOwnerHistory(fromDate?: string, toDate?: string) {
+    return apiRequest<{
+      fromDate: string;
+      toDate: string;
+      totals: {
+        importedPouches: number;
+        deliveredPouches: number;
+        deliveredLitres: number;
+        approvedLeakagePouches: number;
+        storeOrdersCount: number;
+        storeSalesMinor: number;
+        storeSalesFormatted: string;
+        milkRevenueMinor: number;
+        milkRevenueFormatted: string;
+      };
+      dailyRows: Array<{
+        date: string;
+        importedPouches: number;
+        deliveredPouches: number;
+        deliveredLitres: number;
+        approvedLeakagePouches: number;
+        storeOrdersCount: number;
+        storeSalesMinor: number;
+        storeSalesFormatted: string;
+        milkRevenueMinor: number;
+        milkRevenueFormatted: string;
+      }>;
+      orders: Array<{
+        id: string;
+        orderNumber: string;
+        customerName: string;
+        customerPhone: string;
+        status: string;
+        paymentMethod: string;
+        totalAmountFormatted: string;
+        itemCount: number;
+        createdAt: string;
+      }>;
+    }>(`/vendor/owner-history${buildQueryString({ fromDate, toDate })}`);
+  },
 };

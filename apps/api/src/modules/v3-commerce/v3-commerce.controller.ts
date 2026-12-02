@@ -277,10 +277,19 @@ export class V3CommerceController {
     return this.service.applySalaryAdjustments(id, body, user, req);
   }
 
-  // --- Owner & Vendor Command Center Overview ---
+  // --- Owner & Vendor Command Center Overview & History ---
   @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN, UserRole.FINANCE)
   @Get('vendor/owner-overview')
   getOwnerOverview(@Query('q') q?: string) {
     return this.service.getOwnerCommandOverview(q?.trim() || undefined);
+  }
+
+  @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN, UserRole.FINANCE)
+  @Get('vendor/owner-history')
+  getOwnerHistory(
+    @Query('fromDate') fromDate?: string,
+    @Query('toDate') toDate?: string,
+  ) {
+    return this.service.getOwnerHistory(fromDate?.trim() || undefined, toDate?.trim() || undefined);
   }
 }
