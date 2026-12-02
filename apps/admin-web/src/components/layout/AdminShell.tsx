@@ -257,8 +257,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   );
 
   const sidebarContent = (isCompact: boolean) => (
-    <div className="flex h-full flex-col bg-hills-surface">
-      <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-3 py-4">
+    <div className="flex h-full flex-col gap-5 overflow-y-auto bg-hills-surface px-3 py-4">
+      <div className="flex flex-1 flex-col gap-4">
         <div className="flex items-center justify-between gap-2 px-1">
           <Link href="/" className="flex min-w-0 items-center gap-2.5">
             <img
@@ -300,12 +300,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </div>
         ) : null}
 
-        <nav aria-label="Primary navigation" className="space-y-5 pb-2">
+        <nav aria-label="Primary navigation" className="space-y-5">
           {[...TOP_GROUPS, SYSTEM_GROUP].map((g) => renderNavGroup(g, isCompact))}
         </nav>
       </div>
 
-      <div className="shrink-0 border-t border-hills-border px-3 py-3">
+      <div className="pt-2">
         <div className="flex items-center justify-between gap-2 rounded-xl border border-hills-border bg-hills-canvas/70 p-2.5">
           {!isCompact ? (
             <div className="min-w-0">
