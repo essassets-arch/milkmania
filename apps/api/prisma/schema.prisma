@@ -258,6 +258,7 @@ model DeliveryZone {
   customers           CustomerProfile[]
   societyGroups       CustomerSocietyGroup[]
   leaveSubstitutions  DeliveryBoyLeaveSubstitution[]
+  pincodes            ServiceablePincode[]
 
   @@index([isActive, deletedAt])
   @@index([assignedDeliveryBoyId])
@@ -270,6 +271,7 @@ model CustomerProfile {
   userId                String                   @unique @map("user_id")
   addressLine           String                   @map("address_line")
   landmark              String?
+  pincode               String?
   latitude              Float?
   longitude             Float?
   approvalStatus        CustomerApprovalStatus   @default(PENDING_APPROVAL) @map("approval_status")
@@ -1048,16 +1050,20 @@ model CustomerPrepaidPurchase {
 }
 
 model ServiceablePincode {
-  id               String   @id @default(cuid())
-  pincode          String   @unique
+  id               String        @id @default(cuid())
+  pincode          String        @unique
   city             String
-  areaName         String?  @map("area_name")
-  deliveryFeeMinor Int?     @map("delivery_fee_minor")
-  isActive         Boolean  @default(true) @map("is_active")
-  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  areaName         String?       @map("area_name")
+  zoneId           String?       @map("zone_id")
+  deliveryFeeMinor Int?          @map("delivery_fee_minor")
+  isActive         Boolean       @default(true) @map("is_active")
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  zone DeliveryZone? @relation(fields: [zoneId], references: [id], onDelete: SetNull)
 
   @@index([isActive, pincode])
+  @@index([zoneId])
   @@map("serviceable_pincodes")
 }
 

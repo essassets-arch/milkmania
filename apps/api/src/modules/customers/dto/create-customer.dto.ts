@@ -71,6 +71,14 @@ export class CreateCustomerDto {
   @MaxLength(160)
   landmark?: string | null;
 
+  @ValidateIf((_obj, value) => value !== undefined && value !== null && value !== '')
+  @Transform(trimString)
+  @IsString()
+  @Matches(/^\d{6}$/, {
+    message: 'Please enter a valid 6-digit pincode.',
+  })
+  pincode?: string | null;
+
   @ValidateIf((_obj, value) => value !== undefined && value !== null)
   @Transform(parseOptionalCoordinate)
   @IsNumber({ allowNaN: false, allowInfinity: false })

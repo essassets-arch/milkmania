@@ -70,6 +70,7 @@ export interface StoreUser {
     id: string;
     addressLine: string;
     landmark: string | null;
+    pincode?: string | null;
     latitude: number | null;
     longitude: number | null;
     approvalStatus: string;
@@ -258,6 +259,7 @@ export const storeApi = {
     fullName: string;
     addressLine: string;
     landmark?: string;
+    pincode?: string;
     latitude?: number;
     longitude?: number;
   }) {
@@ -373,6 +375,9 @@ export const storeApi = {
       city: string | null;
       areaName: string | null;
       deliveryFeeMinor: number | null;
+      zoneId?: string | null;
+      zoneName?: string | null;
+      deliveryPartnerAssigned?: boolean;
     }>(`/public/pincode-check?pincode=${encodeURIComponent(pincode)}`);
   },
   joinPincodeWaitlist(body: { pincode: string; phone: string; fullName?: string }) {

@@ -28,6 +28,7 @@ export function RegisterScreen() {
   const [password, setPassword] = useState('');
   const [addressLine, setAddressLine] = useState('');
   const [landmark, setLandmark] = useState('');
+  const [pincode, setPincode] = useState('');
   const [latitudeText, setLatitudeText] = useState('');
   const [longitudeText, setLongitudeText] = useState('');
   const [pinLoading, setPinLoading] = useState(false);
@@ -68,6 +69,7 @@ export function RegisterScreen() {
     const phoneTrimmed = phone.trim();
     const emailTrimmed = email.trim();
     const addressTrimmed = addressLine.trim();
+    const pincodeTrimmed = pincode.replace(/\D/g, '').slice(0, 6);
     const latTrimmed = latitudeText.trim();
     const lngTrimmed = longitudeText.trim();
 
@@ -85,6 +87,10 @@ export function RegisterScreen() {
     }
     if (addressTrimmed.length < 5) {
       setError('Please enter your full delivery address.');
+      return;
+    }
+    if (pincodeTrimmed.length > 0 && pincodeTrimmed.length !== 6) {
+      setError('Please enter a valid 6-digit Indian pincode.');
       return;
     }
     if ((latTrimmed && !lngTrimmed) || (!latTrimmed && lngTrimmed)) {
@@ -122,6 +128,7 @@ export function RegisterScreen() {
         password,
         addressLine: addressTrimmed,
         landmark: landmark.trim() || undefined,
+        pincode: pincodeTrimmed || undefined,
         latitude,
         longitude,
       });
@@ -231,6 +238,20 @@ export function RegisterScreen() {
                 onChangeText={setLandmark}
                 placeholder="Near temple or park"
                 placeholderTextColor={colors.textMuted}
+                style={commonStyles.input}
+              />
+            </View>
+
+            <View style={styles.field}>
+              <Text style={commonStyles.label}>Area Pincode (Optional — Auto-Matches Delivery Area)</Text>
+              <TextInput
+                testID="register-pincode-input"
+                value={pincode}
+                onChangeText={(v) => setPincode(v.replace(/\D/g, '').slice(0, 6))}
+                placeholder="e.g. 380009"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="number-pad"
+                maxLength={6}
                 style={commonStyles.input}
               />
             </View>

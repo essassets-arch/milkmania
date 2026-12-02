@@ -4,10 +4,13 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Crosshair,
+  Loader2,
   MapPin,
   Pencil,
   Plus,
+  RefreshCw,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   GeoJsonPolygonSchema,
@@ -18,6 +21,7 @@ import { ApiClientError } from '@/lib/api-client';
 import type {
   DeliveryBoyDto,
   DeliveryZoneDto,
+  DetectedPincodeDto,
   TestPointResultDto,
 } from '@/lib/types';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -54,6 +58,13 @@ export default function ZonesPage() {
   const [drawTrigger, setDrawTrigger] = useState(0);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+
+  // Auto-detected & manually attached pincodes for this zone
+  const [attachedPincodes, setAttachedPincodes] = useState<DetectedPincodeDto[]>([]);
+  const [detectingPincodes, setDetectingPincodes] = useState(false);
+  const [manualPincode, setManualPincode] = useState('');
+  const [manualPincodeError, setManualPincodeError] = useState('');
+  const detectSeqRef = useRef(0);
 
   // Test Location Pin state
   const [testPinMode, setTestPinMode] = useState(false);
@@ -98,6 +109,68 @@ export default function ZonesPage() {
     return () => controller.abort();
   }, [loadData]);
 
+  const runDetectPincodes = useCallback(async (polygon: GeoJsonPolygon, replaceExisting = false) => {
+    const seq = ++detectSeqRef.current;
+    setDetectingPincodes(true);
+    try {
+      const res = await zonesApi.detectPincodes(polygon);
+      if (seq !== detectSeqRef.current) return;
+      const found = res.detected ?? [];
+      setAttachedPincodes((prev) => {
+        const map = new Map<string, DetectedPincodeDto>();
+        if (!replaceExisting) {
+          for (const item of prev) {
+            map.set(item.pincode, item);
+          }
+        }
+        for (const item of found) {
+          if (!map.has(item.pincode)) {
+            map.set(item.pincode, item);
+          }
+        }
+        return Array.from(map.values()).sort((a, b) =>
+          a.pincode.localeCompare(b.pincode),
+        );
+      });
+    } catch {
+      // Non-fatal: admin can still add pincodes manually
+    } finally {
+      if (seq === detectSeqRef.current) {
+        setDetectingPincodes(false);
+      }
+    }
+  }, []);
+
+  const handlePolygonChange = useCallback(
+    (poly: GeoJsonPolygon | null) => {
+      setDraftPolygon(poly);
+      if (poly) {
+        void runDetectPincodes(poly, false);
+      }
+    },
+    [runDetectPincodes],
+  );
+
+  const handleAddManualPincode = () => {
+    const clean = manualPincode.replace(/\D/g, '').slice(0, 6);
+    if (clean.length !== 6) {
+      setManualPincodeError('Enter a valid 6-digit Indian pincode.');
+      return;
+    }
+    setManualPincodeError('');
+    setAttachedPincodes((prev) => {
+      if (prev.some((p) => p.pincode === clean)) return prev;
+      return [...prev, { pincode: clean, city: null, areaName: null }].sort(
+        (a, b) => a.pincode.localeCompare(b.pincode),
+      );
+    });
+    setManualPincode('');
+  };
+
+  const handleRemovePincode = (code: string) => {
+    setAttachedPincodes((prev) => prev.filter((p) => p.pincode !== code));
+  };
+
   const startNewZone = () => {
     setSelectedZoneId(null);
     setName('');
@@ -106,6 +179,9 @@ export default function ZonesPage() {
     setAssignedDeliveryBoyId('');
     setIsActive(true);
     setDraftPolygon(null);
+    setAttachedPincodes([]);
+    setManualPincode('');
+    setManualPincodeError('');
     setPolygonError('');
     setTestPinMode(false);
     setDrawTrigger((n) => n + 1);
@@ -119,6 +195,15 @@ export default function ZonesPage() {
     setAssignedDeliveryBoyId(zone.assignedDeliveryBoyId ?? '');
     setIsActive(zone.isActive);
     setDraftPolygon(zone.geoJsonPolygon);
+    setAttachedPincodes(
+      (zone.pincodes ?? []).map((p) => ({
+        pincode: p.pincode,
+        city: p.city,
+        areaName: p.areaName,
+      })),
+    );
+    setManualPincode('');
+    setManualPincodeError('');
     setPolygonError('');
     setTestPinMode(false);
   };
@@ -177,9 +262,17 @@ export default function ZonesPage() {
           isActive,
           assignedDeliveryBoyId: assignedDeliveryBoyId || null,
           geoJsonPolygon: parsedPoly.data,
+          pincodes: attachedPincodes,
         });
         showToast(`Updated delivery area "${updated.name}".`);
         setSelectedZoneId(updated.id);
+        setAttachedPincodes(
+          (updated.pincodes ?? []).map((p) => ({
+            pincode: p.pincode,
+            city: p.city,
+            areaName: p.areaName,
+          })),
+        );
       } else {
         const created = await zonesApi.create({
           name: trimmedName,
@@ -188,9 +281,17 @@ export default function ZonesPage() {
           isActive,
           assignedDeliveryBoyId: assignedDeliveryBoyId || null,
           geoJsonPolygon: parsedPoly.data,
+          pincodes: attachedPincodes,
         });
         showToast(`Saved new delivery area "${created.name}".`);
         setSelectedZoneId(created.id);
+        setAttachedPincodes(
+          (created.pincodes ?? []).map((p) => ({
+            pincode: p.pincode,
+            city: p.city,
+            areaName: p.areaName,
+          })),
+        );
       }
       await loadData();
     } catch (err) {
@@ -308,7 +409,7 @@ export default function ZonesPage() {
               testPinMode={testPinMode}
               drawTrigger={drawTrigger}
               onSelectZone={selectZone}
-              onPolygonChange={setDraftPolygon}
+              onPolygonChange={handlePolygonChange}
               onPolygonValidationError={setPolygonError}
               onMapTestClick={(lat, lng) => {
                 setTestLat(String(lat));
@@ -424,6 +525,9 @@ export default function ZonesPage() {
                     setSelectedZoneId(null);
                     setName('');
                     setDraftPolygon(null);
+                    setAttachedPincodes([]);
+                    setManualPincode('');
+                    setManualPincodeError('');
                   }}
                   className="text-xs font-medium text-hills-secondary hover:underline"
                 >
@@ -512,6 +616,108 @@ export default function ZonesPage() {
                   ))}
                 </div>
               </div>
+            </div>
+
+            {/* Covered Pincodes (auto-detected from drawn polygon + manual add) */}
+            <div className="rounded-xl border border-hills-border bg-hills-canvas/60 p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="block text-sm font-medium text-hills-text">
+                    Covered Pincodes ({attachedPincodes.length})
+                  </span>
+                  <span className="block text-[11px] text-hills-secondary">
+                    Auto-detected when you draw the area. Attached automatically on save so customers can access services by pincode.
+                  </span>
+                </div>
+                {draftPolygon ? (
+                  <button
+                    type="button"
+                    disabled={detectingPincodes}
+                    onClick={() => void runDetectPincodes(draftPolygon, false)}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1 text-[11px] font-semibold text-hills-text hover:bg-hills-subtle disabled:opacity-60"
+                  >
+                    {detectingPincodes ? (
+                      <Loader2 className="h-3 w-3 animate-spin text-hills-green" />
+                    ) : (
+                      <RefreshCw className="h-3 w-3 text-hills-green" />
+                    )}
+                    Detect
+                  </button>
+                ) : null}
+              </div>
+
+              {detectingPincodes ? (
+                <div className="flex items-center gap-1.5 text-xs text-hills-green">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>Detecting pincodes inside drawn boundary...</span>
+                </div>
+              ) : null}
+
+              {attachedPincodes.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {attachedPincodes.map((item) => (
+                    <span
+                      key={item.pincode}
+                      className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-900"
+                    >
+                      <span className="font-semibold tabular-nums">
+                        {item.pincode}
+                      </span>
+                      {item.areaName || item.city ? (
+                        <span className="max-w-[120px] truncate text-[11px] text-emerald-700">
+                          · {item.areaName ?? item.city}
+                        </span>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => handleRemovePincode(item.pincode)}
+                        aria-label={`Remove pincode ${item.pincode}`}
+                        className="ml-0.5 rounded-full p-0.5 text-emerald-700 hover:bg-emerald-200/70"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              ) : !detectingPincodes ? (
+                <p className="text-xs text-hills-muted">
+                  Draw a boundary on the map to auto-detect pincodes, or add a 6-digit pincode below.
+                </p>
+              ) : null}
+
+              <div className="flex items-center gap-2 pt-0.5">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={manualPincode}
+                  onChange={(e) => {
+                    setManualPincode(e.target.value.replace(/\D/g, '').slice(0, 6));
+                    if (manualPincodeError) setManualPincodeError('');
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddManualPincode();
+                    }
+                  }}
+                  placeholder="Add 6-digit pincode (e.g. 380009)"
+                  className="flex-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs tabular-nums focus:border-hills-green focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddManualPincode}
+                  className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs font-semibold text-hills-text hover:bg-hills-subtle"
+                >
+                  <Plus className="h-3.5 w-3.5 text-hills-green" />
+                  Add
+                </button>
+              </div>
+              {manualPincodeError ? (
+                <p className="text-[11px] font-medium text-hills-danger">
+                  {manualPincodeError}
+                </p>
+              ) : null}
             </div>
 
             <label className="inline-flex items-center gap-2 text-sm text-hills-text">
@@ -603,6 +809,23 @@ export default function ZonesPage() {
                             {zone.assignedDeliveryBoy?.fullName ?? 'Unassigned'} ·{' '}
                             {zone._count.customers} customers
                           </p>
+                          {zone.pincodes && zone.pincodes.length > 0 ? (
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {zone.pincodes.slice(0, 5).map((p) => (
+                                <span
+                                  key={p.id}
+                                  className="inline-flex rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-emerald-800 border border-emerald-200/70"
+                                >
+                                  {p.pincode}
+                                </span>
+                              ))}
+                              {zone.pincodes.length > 5 ? (
+                                <span className="inline-flex rounded bg-hills-subtle px-1.5 py-0.5 text-[10px] font-medium text-hills-secondary">
+                                  +{zone.pincodes.length - 5} more
+                                </span>
+                              ) : null}
+                            </div>
+                          ) : null}
                         </div>
                       </div>
                       <div className="flex items-center gap-2">

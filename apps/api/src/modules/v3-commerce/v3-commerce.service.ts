@@ -372,13 +372,57 @@ export class V3CommerceService {
     }
     const found = await this.prisma.serviceablePincode.findFirst({
       where: { pincode, isActive: true },
+      include: {
+        zone: {
+          select: {
+            id: true,
+            name: true,
+            color: true,
+            isActive: true,
+            deletedAt: true,
+            assignedDeliveryBoyId: true,
+            assignedDeliveryBoy: {
+              select: {
+                id: true,
+                isActive: true,
+                deletedAt: true,
+                user: {
+                  select: {
+                    fullName: true,
+                    isActive: true,
+                    deletedAt: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
     });
+    const activeZone =
+      found?.zone && found.zone.isActive && found.zone.deletedAt === null
+        ? found.zone
+        : null;
+    const activePartner =
+      activeZone?.assignedDeliveryBoy &&
+      activeZone.assignedDeliveryBoy.isActive &&
+      activeZone.assignedDeliveryBoy.deletedAt === null &&
+      activeZone.assignedDeliveryBoy.user.isActive &&
+      activeZone.assignedDeliveryBoy.user.deletedAt === null
+        ? activeZone.assignedDeliveryBoy
+        : null;
+
     return {
       pincode,
       serviceable: Boolean(found),
       city: found?.city ?? null,
       areaName: found?.areaName ?? null,
       deliveryFeeMinor: found?.deliveryFeeMinor ?? null,
+      zoneId: activeZone?.id ?? null,
+      zoneName: activeZone?.name ?? null,
+      assignedDeliveryBoyId: activePartner?.id ?? null,
+      assignedDeliveryBoyName: activePartner?.user.fullName ?? null,
+      deliveryPartnerAssigned: Boolean(activePartner),
     };
   }
 
@@ -400,7 +444,19 @@ export class V3CommerceService {
 
   async listPincodes() {
     const [pincodes, waitlistCount] = await Promise.all([
-      this.prisma.serviceablePincode.findMany({ orderBy: [{ city: 'asc' }, { pincode: 'asc' }] }),
+      this.prisma.serviceablePincode.findMany({
+        orderBy: [{ city: 'asc' }, { pincode: 'asc' }],
+        include: {
+          zone: {
+            select: {
+              id: true,
+              name: true,
+              color: true,
+              isActive: true,
+            },
+          },
+        },
+      }),
       this.prisma.pincodeWaitlist.count(),
     ]);
     return { items: pincodes, waitlistCount };

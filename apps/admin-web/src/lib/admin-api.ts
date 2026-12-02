@@ -161,6 +161,11 @@ export const zonesApi = {
     assignedDeliveryBoyId?: string | null;
     isActive?: boolean;
     priority?: number;
+    pincodes?: Array<{
+      pincode: string;
+      city?: string | null;
+      areaName?: string | null;
+    }>;
   }) {
     return apiRequest<DeliveryZoneDto>('/zones', { method: 'POST', body });
   },
@@ -173,6 +178,11 @@ export const zonesApi = {
       assignedDeliveryBoyId: string | null;
       isActive: boolean;
       priority: number;
+      pincodes: Array<{
+        pincode: string;
+        city?: string | null;
+        areaName?: string | null;
+      }>;
     }>,
   ) {
     return apiRequest<DeliveryZoneDto>(`/zones/${id}`, { method: 'PATCH', body });
@@ -188,6 +198,29 @@ export const zonesApi = {
       method: 'POST',
       body: { latitude, longitude },
     });
+  },
+  detectPincodes(geoJsonPolygon: GeoJsonPolygon) {
+    return apiRequest<{ detected: Array<{ pincode: string; city: string | null; areaName: string | null }> }>(
+      '/zones/detect-pincodes',
+      {
+        method: 'POST',
+        body: { geoJsonPolygon },
+      },
+    );
+  },
+  checkPincode(pincode: string) {
+    return apiRequest<{
+      pincode: string;
+      serviceable: boolean;
+      city: string | null;
+      areaName: string | null;
+      deliveryFeeMinor: number | null;
+      zoneId: string | null;
+      zoneName: string | null;
+      assignedDeliveryBoyId: string | null;
+      assignedDeliveryBoyName: string | null;
+      deliveryPartnerAssigned: boolean;
+    }>(`/public/pincode-check?pincode=${encodeURIComponent(pincode)}`);
   },
 };
 
@@ -227,6 +260,7 @@ export const customersApi = {
     password?: string;
     addressLine: string;
     landmark?: string | null;
+    pincode?: string | null;
     latitude?: number | null;
     longitude?: number | null;
     zoneId?: string | null;
@@ -243,6 +277,7 @@ export const customersApi = {
       email: string | null;
       addressLine: string;
       landmark: string | null;
+      pincode: string | null;
       latitude: number | null;
       longitude: number | null;
       zoneId: string | null;

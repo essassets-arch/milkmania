@@ -9,6 +9,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
   Min,
   MinLength,
@@ -73,6 +74,11 @@ class OnboardingDto {
   @IsString()
   @MaxLength(160)
   landmark?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{6}$/, { message: 'Please enter a valid 6-digit pincode.' })
+  pincode?: string;
 
   @IsOptional()
   @Type(() => Number)

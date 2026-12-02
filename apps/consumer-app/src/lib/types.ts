@@ -20,6 +20,7 @@ export interface CustomerProfile {
   id: string;
   addressLine: string;
   landmark: string | null;
+  pincode?: string | null;
   latitude: number | null;
   longitude: number | null;
   approvalStatus: CustomerApprovalStatus;
@@ -54,6 +55,7 @@ export interface RegisterConsumerInput {
   password: string;
   addressLine: string;
   landmark?: string;
+  pincode?: string;
   latitude?: number | null;
   longitude?: number | null;
 }

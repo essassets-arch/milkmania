@@ -70,6 +70,33 @@ export interface DeliveryBoyDto {
   };
 }
 
+export interface ZonePincodeDto {
+  id: string;
+  pincode: string;
+  city: string | null;
+  areaName: string | null;
+  isActive: boolean;
+}
+
+export interface DetectedPincodeDto {
+  pincode: string;
+  city: string | null;
+  areaName: string | null;
+}
+
+export interface PincodeCheckResultDto {
+  pincode: string;
+  serviceable: boolean;
+  city: string | null;
+  areaName: string | null;
+  deliveryFeeMinor: number | null;
+  zoneId: string | null;
+  zoneName: string | null;
+  assignedDeliveryBoyId: string | null;
+  assignedDeliveryBoyName: string | null;
+  deliveryPartnerAssigned: boolean;
+}
+
 export interface DeliveryZoneDto {
   id: string;
   name: string;
@@ -91,6 +118,7 @@ export interface DeliveryZoneDto {
     phone: string;
     isActive: boolean;
   } | null;
+  pincodes?: ZonePincodeDto[];
   _count: {
     customers: number;
   };
@@ -121,6 +149,7 @@ export interface CustomerDto {
   email: string | null;
   addressLine: string;
   landmark: string | null;
+  pincode: string | null;
   latitude: number | null;
   longitude: number | null;
   approvalStatus: CustomerApprovalStatus;

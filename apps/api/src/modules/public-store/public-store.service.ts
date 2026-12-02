@@ -336,6 +336,7 @@ export class PublicStoreService {
       fullName: string;
       addressLine: string;
       landmark?: string;
+      pincode?: string;
       latitude?: number;
       longitude?: number;
     },
@@ -365,6 +366,16 @@ export class PublicStoreService {
       }
     }
 
+    const cleanPincode = dto.pincode?.trim() || null;
+    if (!matchedZoneId && cleanPincode) {
+      const pinMatch = await this.zonesService.findZoneForPincode(cleanPincode);
+      if (pinMatch) {
+        matchedZoneId = pinMatch.zoneId;
+        matchedBoyId = pinMatch.assignedDeliveryBoyId;
+        matchedZoneName = pinMatch.zoneName;
+      }
+    }
+
     const updated = await this.prisma.runInTransaction(async (tx) => {
       await tx.user.update({
         where: { id: actor.userId },
@@ -376,6 +387,7 @@ export class PublicStoreService {
         data: {
           addressLine: dto.addressLine.trim(),
           landmark: dto.landmark?.trim() || null,
+          ...(cleanPincode !== null ? { pincode: cleanPincode } : {}),
           latitude: dto.latitude ?? null,
           longitude: dto.longitude ?? null,
           ...(matchedZoneId ? { zoneId: matchedZoneId } : {}),
@@ -387,6 +399,7 @@ export class PublicStoreService {
           id: true,
           addressLine: true,
           landmark: true,
+          pincode: true,
           latitude: true,
           longitude: true,
           approvalStatus: true,

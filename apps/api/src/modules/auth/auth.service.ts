@@ -560,6 +560,18 @@ export class AuthService {
         }
       }
 
+      const cleanPincode = dto.pincode?.trim() || null;
+      if (!matchedZoneId && cleanPincode) {
+        const zoneByPin = await this.zonesService.findZoneForPincode(
+          cleanPincode,
+          tx,
+        );
+        if (zoneByPin) {
+          matchedZoneId = zoneByPin.zoneId;
+          matchedDeliveryBoyId = zoneByPin.assignedDeliveryBoyId;
+        }
+      }
+
       const createdUser = await tx.user.create({
         data: {
           role: UserRole.CONSUMER,
@@ -577,6 +589,7 @@ export class AuthService {
           userId: createdUser.id,
           addressLine,
           landmark: dto.landmark?.trim() || null,
+          pincode: cleanPincode,
           latitude: dto.latitude ?? null,
           longitude: dto.longitude ?? null,
           approvalStatus: 'APPROVED',

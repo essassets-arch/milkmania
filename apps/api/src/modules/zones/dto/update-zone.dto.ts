@@ -1,7 +1,10 @@
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsInt,
+  IsOptional,
   IsString,
   Matches,
   Max,
@@ -10,10 +13,12 @@ import {
   MinLength,
   Validate,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import { ENTITY_ID_REGEX, type GeoJsonPolygon } from '@milkmania/shared';
 import { trimString } from '../../../common/dto/dto-transforms';
 import { IsGeoJsonPolygonConstraint } from '../validators/geojson-polygon.validator';
+import { ZonePincodeInputDto } from './detect-pincodes.dto';
 
 export class UpdateZoneDto {
   @ValidateIf((_obj, value) => value !== undefined)
@@ -52,4 +57,11 @@ export class UpdateZoneDto {
   @Min(0)
   @Max(1000)
   priority?: number;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => ZonePincodeInputDto)
+  pincodes?: ZonePincodeInputDto[];
 }

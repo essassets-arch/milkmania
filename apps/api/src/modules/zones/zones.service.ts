@@ -16,9 +16,16 @@ import { getTrustedClientIp } from '../../common/utils/ip.util';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
 import { AuditService } from '../audit/audit.service';
 import type { CreateZoneDto } from './dto/create-zone.dto';
+import type { ZonePincodeInputDto } from './dto/detect-pincodes.dto';
 import type { ListZonesDto } from './dto/list-zones.dto';
 import type { TestPointDto } from './dto/test-point.dto';
 import type { UpdateZoneDto } from './dto/update-zone.dto';
+
+export interface DetectedPincodeItem {
+  pincode: string;
+  city: string | null;
+  areaName: string | null;
+}
 
 export interface MatchedZoneResult {
   zoneId: string;
@@ -36,6 +43,11 @@ export interface MatchedZoneResult {
 
 @Injectable()
 export class ZonesService {
+  private readonly reverseGeocodeCache = new Map<
+    string,
+    DetectedPincodeItem | null
+  >();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
@@ -80,6 +92,13 @@ export class ZonesService {
     _count?: {
       customers: number;
     };
+    pincodes?: Array<{
+      id: string;
+      pincode: string;
+      city: string | null;
+      areaName: string | null;
+      isActive: boolean;
+    }>;
   }) {
     const db = zone.assignedDeliveryBoy;
     const isDbActive =
@@ -112,7 +131,254 @@ export class ZonesService {
             isActive: Boolean(isDbActive),
           }
         : null,
+      pincodes: (zone.pincodes ?? []).map((p) => ({
+        id: p.id,
+        pincode: p.pincode,
+        city: p.city,
+        areaName: p.areaName,
+        isActive: p.isActive,
+      })),
       _count: zone._count ?? { customers: 0 },
+    };
+  }
+
+  private async reverseGeocodePoint(
+    lat: number,
+    lng: number,
+  ): Promise<DetectedPincodeItem | null> {
+    const cacheKey = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+    if (this.reverseGeocodeCache.has(cacheKey)) {
+      return this.reverseGeocodeCache.get(cacheKey) ?? null;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    try {
+      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
+        String(lat),
+      )}&lon=${encodeURIComponent(String(lng))}&zoom=16&addressdetails=1`;
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'OrganicHILLS-MilkMania/1.0 (ops@organichills.in)',
+          'Accept-Language': 'en',
+        },
+      });
+      if (!res.ok) {
+        return null;
+      }
+      const data = (await res.json()) as {
+        address?: Record<string, string | undefined>;
+      };
+      const addr = data?.address;
+      const rawPostcode = (addr?.postcode ?? '').replace(/\s+/g, '');
+      const match = rawPostcode.match(/\d{6}/);
+      if (!match) {
+        this.cacheReverseGeocode(cacheKey, null);
+        return null;
+      }
+      const item: DetectedPincodeItem = {
+        pincode: match[0],
+        city:
+          addr?.city ??
+          addr?.town ??
+          addr?.state_district ??
+          addr?.county ??
+          null,
+        areaName:
+          addr?.suburb ??
+          addr?.neighbourhood ??
+          addr?.village ??
+          addr?.road ??
+          null,
+      };
+      this.cacheReverseGeocode(cacheKey, item);
+      return item;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private cacheReverseGeocode(
+    key: string,
+    value: DetectedPincodeItem | null,
+  ): void {
+    if (this.reverseGeocodeCache.size >= 500) {
+      const firstKey = this.reverseGeocodeCache.keys().next().value;
+      if (firstKey !== undefined) {
+        this.reverseGeocodeCache.delete(firstKey);
+      }
+    }
+    this.reverseGeocodeCache.set(key, value);
+  }
+
+  async detectPincodesForPolygon(
+    polygon: GeoJsonPolygon,
+  ): Promise<{ detected: DetectedPincodeItem[] }> {
+    const outerRing = polygon.coordinates?.[0] ?? [];
+    if (outerRing.length < 4) {
+      return { detected: [] };
+    }
+
+    // Remove closing duplicate vertex for sampling
+    const vertices = outerRing.slice(0, -1);
+    let sumLat = 0;
+    let sumLng = 0;
+    for (const [lng, lat] of vertices) {
+      sumLat += lat;
+      sumLng += lng;
+    }
+    const centroidLat = sumLat / vertices.length;
+    const centroidLng = sumLng / vertices.length;
+
+    // Sample centroid + up to 4 evenly spaced interior midpoints (halfway from centroid to vertex)
+    const samplePoints: Array<[number, number]> = [[centroidLat, centroidLng]];
+    const maxExtra = Math.min(4, vertices.length);
+    for (let i = 0; i < maxExtra; i++) {
+      const idx = Math.floor((i * vertices.length) / maxExtra);
+      const vertex = vertices[idx];
+      if (!vertex) continue;
+      const [vLng, vLat] = vertex;
+      samplePoints.push([
+        (centroidLat + vLat) / 2,
+        (centroidLng + vLng) / 2,
+      ]);
+    }
+
+    const seen = new Map<string, DetectedPincodeItem>();
+    for (const [lat, lng] of samplePoints) {
+      const item = await this.reverseGeocodePoint(lat, lng);
+      if (item && !seen.has(item.pincode)) {
+        seen.set(item.pincode, item);
+      }
+    }
+
+    return {
+      detected: Array.from(seen.values()).sort((a, b) =>
+        a.pincode.localeCompare(b.pincode),
+      ),
+    };
+  }
+
+  private async syncZonePincodes(
+    tx: Prisma.TransactionClient,
+    zoneId: string,
+    isActive: boolean,
+    pincodes: ZonePincodeInputDto[],
+  ): Promise<void> {
+    const deduped = new Map<string, ZonePincodeInputDto>();
+    for (const item of pincodes) {
+      const code = item.pincode.trim();
+      if (/^\d{6}$/.test(code) && !deduped.has(code)) {
+        deduped.set(code, {
+          pincode: code,
+          city: item.city?.trim() || null,
+          areaName: item.areaName?.trim() || null,
+        });
+      }
+    }
+
+    const keepCodes = Array.from(deduped.keys());
+
+    // Unlink any pincodes previously attached to this zone that were removed
+    await tx.serviceablePincode.updateMany({
+      where: {
+        zoneId,
+        ...(keepCodes.length > 0 ? { pincode: { notIn: keepCodes } } : {}),
+      },
+      data: { zoneId: null },
+    });
+
+    for (const entry of deduped.values()) {
+      await tx.serviceablePincode.upsert({
+        where: { pincode: entry.pincode },
+        create: {
+          pincode: entry.pincode,
+          city: entry.city || 'Service Area',
+          areaName: entry.areaName ?? null,
+          isActive,
+          zoneId,
+        },
+        update: {
+          zoneId,
+          isActive,
+          ...(entry.city ? { city: entry.city } : {}),
+          ...(entry.areaName ? { areaName: entry.areaName } : {}),
+        },
+      });
+    }
+  }
+
+  async findZoneForPincode(
+    pincode: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<MatchedZoneResult | null> {
+    const clean = pincode.trim();
+    if (!/^\d{6}$/.test(clean)) {
+      return null;
+    }
+
+    const client = tx ?? this.prisma;
+    const record = await client.serviceablePincode.findUnique({
+      where: { pincode: clean },
+      include: {
+        zone: {
+          include: {
+            assignedDeliveryBoy: {
+              select: {
+                id: true,
+                employeeCode: true,
+                isActive: true,
+                deletedAt: true,
+                user: {
+                  select: {
+                    fullName: true,
+                    phone: true,
+                    isActive: true,
+                    deletedAt: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (
+      !record ||
+      !record.isActive ||
+      !record.zone ||
+      !record.zone.isActive ||
+      record.zone.deletedAt !== null
+    ) {
+      return null;
+    }
+
+    const db = record.zone.assignedDeliveryBoy;
+    const activeDb =
+      db &&
+      db.isActive &&
+      db.deletedAt === null &&
+      db.user.isActive &&
+      db.user.deletedAt === null
+        ? {
+            id: db.id,
+            employeeCode: db.employeeCode,
+            fullName: db.user.fullName,
+            phone: db.user.phone,
+          }
+        : null;
+
+    return {
+      zoneId: record.zone.id,
+      zoneName: record.zone.name,
+      color: record.zone.color,
+      priority: record.zone.priority,
+      assignedDeliveryBoyId: activeDb ? activeDb.id : null,
+      assignedDeliveryBoy: activeDb,
     };
   }
 
@@ -321,6 +587,16 @@ export class ZonesService {
               },
             },
           },
+          pincodes: {
+            select: {
+              id: true,
+              pincode: true,
+              city: true,
+              areaName: true,
+              isActive: true,
+            },
+            orderBy: { pincode: 'asc' },
+          },
           _count: {
             select: {
               customers: { where: { deletedAt: null } },
@@ -437,6 +713,58 @@ export class ZonesService {
               },
             },
           },
+          pincodes: {
+            select: {
+              id: true,
+              pincode: true,
+              city: true,
+              areaName: true,
+              isActive: true,
+            },
+            orderBy: { pincode: 'asc' },
+          },
+          _count: {
+            select: {
+              customers: { where: { deletedAt: null } },
+            },
+          },
+        },
+      });
+
+      if (dto.pincodes && dto.pincodes.length > 0) {
+        await this.syncZonePincodes(tx, zone.id, zone.isActive, dto.pincodes);
+      }
+
+      const zoneWithPincodes = await tx.deliveryZone.findUniqueOrThrow({
+        where: { id: zone.id },
+        include: {
+          assignedDeliveryBoy: {
+            select: {
+              id: true,
+              employeeCode: true,
+              isActive: true,
+              deletedAt: true,
+              user: {
+                select: {
+                  id: true,
+                  fullName: true,
+                  phone: true,
+                  isActive: true,
+                  deletedAt: true,
+                },
+              },
+            },
+          },
+          pincodes: {
+            select: {
+              id: true,
+              pincode: true,
+              city: true,
+              areaName: true,
+              isActive: true,
+            },
+            orderBy: { pincode: 'asc' },
+          },
           _count: {
             select: {
               customers: { where: { deletedAt: null } },
@@ -459,6 +787,7 @@ export class ZonesService {
             assignedDeliveryBoyId: zone.assignedDeliveryBoyId,
             isActive: zone.isActive,
             priority: zone.priority,
+            pincodes: zoneWithPincodes.pincodes.map((p) => p.pincode),
             minLat: zone.minLat,
             maxLat: zone.maxLat,
             minLng: zone.minLng,
@@ -471,7 +800,7 @@ export class ZonesService {
         tx,
       );
 
-      return zone;
+      return zoneWithPincodes;
     });
 
     return this.toDto(created);
@@ -558,6 +887,63 @@ export class ZonesService {
               },
             },
           },
+          pincodes: {
+            select: {
+              id: true,
+              pincode: true,
+              city: true,
+              areaName: true,
+              isActive: true,
+            },
+            orderBy: { pincode: 'asc' },
+          },
+          _count: {
+            select: {
+              customers: { where: { deletedAt: null } },
+            },
+          },
+        },
+      });
+
+      if (dto.pincodes !== undefined) {
+        await this.syncZonePincodes(tx, zone.id, zone.isActive, dto.pincodes);
+      } else if (dto.isActive !== undefined) {
+        await tx.serviceablePincode.updateMany({
+          where: { zoneId: zone.id },
+          data: { isActive: zone.isActive },
+        });
+      }
+
+      const zoneWithPincodes = await tx.deliveryZone.findUniqueOrThrow({
+        where: { id: zone.id },
+        include: {
+          assignedDeliveryBoy: {
+            select: {
+              id: true,
+              employeeCode: true,
+              isActive: true,
+              deletedAt: true,
+              user: {
+                select: {
+                  id: true,
+                  fullName: true,
+                  phone: true,
+                  isActive: true,
+                  deletedAt: true,
+                },
+              },
+            },
+          },
+          pincodes: {
+            select: {
+              id: true,
+              pincode: true,
+              city: true,
+              areaName: true,
+              isActive: true,
+            },
+            orderBy: { pincode: 'asc' },
+          },
           _count: {
             select: {
               customers: { where: { deletedAt: null } },
@@ -586,6 +972,7 @@ export class ZonesService {
             assignedDeliveryBoyId: zone.assignedDeliveryBoyId,
             isActive: zone.isActive,
             priority: zone.priority,
+            pincodes: zoneWithPincodes.pincodes.map((p) => p.pincode),
           },
           ipAddress: getTrustedClientIp(req),
           userAgent: req.header('user-agent') ?? null,
@@ -594,7 +981,7 @@ export class ZonesService {
         tx,
       );
 
-      return zone;
+      return zoneWithPincodes;
     });
 
     return this.toDto(updated);
@@ -620,6 +1007,11 @@ export class ZonesService {
           isActive: false,
           deletedAt: new Date(),
         },
+      });
+
+      await tx.serviceablePincode.updateMany({
+        where: { zoneId: existing.id },
+        data: { zoneId: null },
       });
 
       await this.audit.log(

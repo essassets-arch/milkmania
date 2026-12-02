@@ -117,6 +117,7 @@ export class CustomersService {
       email: profile.user.email,
       addressLine: profile.addressLine,
       landmark: profile.landmark,
+      pincode: profile.pincode,
       latitude: profile.latitude,
       longitude: profile.longitude,
       approvalStatus: profile.approvalStatus,
@@ -451,21 +452,35 @@ export class CustomersService {
       let zoneId: string | null = null;
       let assignedDeliveryBoyId: string | null = null;
 
+      const cleanPincode = dto.pincode?.trim() || null;
+
       if (dto.zoneId !== undefined) {
         if (dto.zoneId !== null) {
           const verifiedZone = await this.verifyActiveZone(tx, dto.zoneId);
           zoneId = verifiedZone.id;
           assignedDeliveryBoyId = verifiedZone.assignedDeliveryBoyId;
         }
-      } else if (coords?.hasCoords && coords.lat !== null && coords.lng !== null) {
-        const matched = await this.zonesService.findZoneForCoordinates(
-          coords.lat,
-          coords.lng,
-          tx,
-        );
-        if (matched) {
-          zoneId = matched.zoneId;
-          assignedDeliveryBoyId = matched.assignedDeliveryBoyId;
+      } else {
+        if (coords?.hasCoords && coords.lat !== null && coords.lng !== null) {
+          const matched = await this.zonesService.findZoneForCoordinates(
+            coords.lat,
+            coords.lng,
+            tx,
+          );
+          if (matched) {
+            zoneId = matched.zoneId;
+            assignedDeliveryBoyId = matched.assignedDeliveryBoyId;
+          }
+        }
+        if (!zoneId && cleanPincode) {
+          const matchedByPin = await this.zonesService.findZoneForPincode(
+            cleanPincode,
+            tx,
+          );
+          if (matchedByPin) {
+            zoneId = matchedByPin.zoneId;
+            assignedDeliveryBoyId = matchedByPin.assignedDeliveryBoyId;
+          }
         }
       }
 
@@ -494,6 +509,7 @@ export class CustomersService {
           userId: user.id,
           addressLine: addressLine!,
           landmark: dto.landmark?.trim() || null,
+          pincode: cleanPincode,
           latitude: coords?.lat ?? null,
           longitude: coords?.lng ?? null,
           approvalStatus: CustomerApprovalStatus.APPROVED,
@@ -1002,6 +1018,27 @@ export class CustomersService {
         },
       });
 
+      const nextPincode =
+        dto.pincode !== undefined ? dto.pincode?.trim() || null : undefined;
+      let autoZoneId = dto.zoneId;
+      let autoBoyId = dto.assignedDeliveryBoyId;
+      if (
+        nextPincode &&
+        autoZoneId === undefined &&
+        !existing.zoneId
+      ) {
+        const matchedByPin = await this.zonesService.findZoneForPincode(
+          nextPincode,
+          tx,
+        );
+        if (matchedByPin) {
+          autoZoneId = matchedByPin.zoneId;
+          if (autoBoyId === undefined && !existing.assignedDeliveryBoyId) {
+            autoBoyId = matchedByPin.assignedDeliveryBoyId;
+          }
+        }
+      }
+
       const profile = await tx.customerProfile.update({
         where: { id: existing.id },
         data: {
@@ -1009,11 +1046,12 @@ export class CustomersService {
           ...(dto.landmark !== undefined
             ? { landmark: dto.landmark?.trim() || null }
             : {}),
+          ...(nextPincode !== undefined ? { pincode: nextPincode } : {}),
           ...(dto.latitude !== undefined ? { latitude: dto.latitude } : {}),
           ...(dto.longitude !== undefined ? { longitude: dto.longitude } : {}),
-          ...(dto.zoneId !== undefined ? { zoneId: dto.zoneId } : {}),
-          ...(dto.assignedDeliveryBoyId !== undefined
-            ? { assignedDeliveryBoyId: dto.assignedDeliveryBoyId }
+          ...(autoZoneId !== undefined ? { zoneId: autoZoneId } : {}),
+          ...(autoBoyId !== undefined
+            ? { assignedDeliveryBoyId: autoBoyId }
             : {}),
           ...(dto.notes !== undefined
             ? { notes: dto.notes?.trim() || null }

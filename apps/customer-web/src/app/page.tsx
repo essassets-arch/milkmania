@@ -73,6 +73,7 @@ export default function CustomerStorefrontPage() {
   const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
   const [fullNameInput, setFullNameInput] = useState('');
   const [addressInput, setAddressInput] = useState('');
+  const [pincodeInput, setPincodeInput] = useState('');
   const [latInput, setLatInput] = useState<number | undefined>(undefined);
   const [lngInput, setLngInput] = useState<number | undefined>(undefined);
   const [authBusy, setAuthBusy] = useState(false);
@@ -212,6 +213,7 @@ export default function CustomerStorefrontPage() {
           res.user.fullName === 'Organic HILLS Customer' ? '' : res.user.fullName,
         );
         setAddressInput(res.user.customerProfile?.addressLine ?? '');
+        setPincodeInput(res.user.customerProfile?.pincode ?? '');
         setAuthStep('PROFILE');
       } else {
         setAuthModalOpen(false);
@@ -248,6 +250,7 @@ export default function CustomerStorefrontPage() {
       await storeApi.completeOnboarding({
         fullName: fullNameInput.trim(),
         addressLine: addressInput.trim(),
+        pincode: pincodeInput.trim() || undefined,
         latitude: latInput,
         longitude: lngInput,
       });
@@ -938,6 +941,17 @@ export default function CustomerStorefrontPage() {
                   onChange={(e) => setAddressInput(e.target.value)}
                   placeholder="Flat / House No., Society, Area *"
                   className="w-full rounded-xl border border-hills-border px-3.5 py-2 text-sm"
+                />
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={pincodeInput}
+                  onChange={(e) =>
+                    setPincodeInput(e.target.value.replace(/\D/g, '').slice(0, 6))
+                  }
+                  placeholder="6-Digit Area Pincode (Auto-Assigns Delivery Route)"
+                  className="w-full rounded-xl border border-hills-border px-3.5 py-2.5 text-sm tabular-nums"
                 />
                 <button
                   type="button"

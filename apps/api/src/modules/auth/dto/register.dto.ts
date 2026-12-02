@@ -88,6 +88,14 @@ export class RegisterDto {
   @MaxLength(160)
   landmark?: string;
 
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @Matches(/^\d{6}$/, {
+    message: 'Please enter a valid 6-digit pincode.',
+  })
+  pincode?: string;
+
   @ValidateIf((_obj, value) => value !== undefined && value !== null)
   @Transform(parseOptionalCoordinate)
   @IsNumber({ allowNaN: false, allowInfinity: false })

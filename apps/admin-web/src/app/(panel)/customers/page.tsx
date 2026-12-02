@@ -97,6 +97,11 @@ function CustomersInner() {
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editAddress, setEditAddress] = useState('');
+  const [editPincode, setEditPincode] = useState('');
+  const [editPinHint, setEditPinHint] = useState<{
+    tone: 'green' | 'amber';
+    text: string;
+  } | null>(null);
   const [editZoneId, setEditZoneId] = useState('');
   const [editBoyId, setEditBoyId] = useState('');
   const [editActive, setEditActive] = useState(true);
@@ -127,6 +132,12 @@ function CustomersInner() {
   const [newPassword, setNewPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [newAddress, setNewAddress] = useState('');
+  const [newPincode, setNewPincode] = useState('');
+  const [newPinChecking, setNewPinChecking] = useState(false);
+  const [newPinHint, setNewPinHint] = useState<{
+    tone: 'green' | 'amber';
+    text: string;
+  } | null>(null);
   const [newLat, setNewLat] = useState('');
   const [newLng, setNewLng] = useState('');
   const [newZoneId, setNewZoneId] = useState('');
@@ -216,12 +227,71 @@ function CustomersInner() {
     setEditName(c.fullName);
     setEditPhone(c.phone);
     setEditAddress(c.addressLine);
+    setEditPincode(c.pincode ?? '');
+    setEditPinHint(null);
     setEditZoneId(c.zoneId ?? '');
     setEditBoyId(c.assignedDeliveryBoyId ?? '');
     setEditActive(c.isActive);
     setCalYear(todayParts.year);
     setCalMonth(todayParts.month);
     void loadCalendar(c.id, todayParts.year, todayParts.month);
+  };
+
+  const handlePincodeLookup = async (
+    raw: string,
+    mode: 'new' | 'edit',
+  ) => {
+    const clean = raw.replace(/\D/g, '').slice(0, 6);
+    if (mode === 'new') {
+      setNewPincode(clean);
+      setNewPinHint(null);
+    } else {
+      setEditPincode(clean);
+      setEditPinHint(null);
+    }
+    if (clean.length !== 6) return;
+
+    if (mode === 'new') setNewPinChecking(true);
+    try {
+      const res = await zonesApi.checkPincode(clean);
+      if (res.serviceable && res.zoneId) {
+        if (mode === 'new') {
+          setNewZoneId(res.zoneId);
+          if (res.assignedDeliveryBoyId) setNewBoyId(res.assignedDeliveryBoyId);
+          setNewPinHint({
+            tone: 'green',
+            text: `Serviceable · Auto-matched area: ${res.zoneName ?? 'Linked Area'}${
+              res.assignedDeliveryBoyName ? ` (${res.assignedDeliveryBoyName})` : ''
+            }`,
+          });
+        } else {
+          setEditZoneId(res.zoneId);
+          if (res.assignedDeliveryBoyId) setEditBoyId(res.assignedDeliveryBoyId);
+          setEditPinHint({
+            tone: 'green',
+            text: `Serviceable · Matched area: ${res.zoneName ?? 'Linked Area'}`,
+          });
+        }
+      } else if (res.serviceable) {
+        const hint = {
+          tone: 'green' as const,
+          text: `Serviceable pincode${res.areaName || res.city ? ` (${res.areaName ?? res.city})` : ''} · Select delivery area below`,
+        };
+        if (mode === 'new') setNewPinHint(hint);
+        else setEditPinHint(hint);
+      } else {
+        const hint = {
+          tone: 'amber' as const,
+          text: 'Pincode is not attached to a delivery area yet. You can still assign an area manually.',
+        };
+        if (mode === 'new') setNewPinHint(hint);
+        else setEditPinHint(hint);
+      }
+    } catch {
+      // Non-fatal
+    } finally {
+      if (mode === 'new') setNewPinChecking(false);
+    }
   };
 
   const handleApprove = async () => {
@@ -283,6 +353,7 @@ function CustomersInner() {
         fullName: editName.trim(),
         phone: editPhone.trim(),
         addressLine: editAddress.trim(),
+        pincode: editPincode.trim() || null,
         zoneId: editZoneId || null,
         assignedDeliveryBoyId: editBoyId || null,
         isActive: editActive,
@@ -346,6 +417,7 @@ function CustomersInner() {
         email: newEmail.trim() || undefined,
         password: newPassword || undefined,
         addressLine: newAddress.trim(),
+        pincode: newPincode.trim() || undefined,
         latitude: latNum,
         longitude: lngNum,
         zoneId: newZoneId || undefined,
@@ -358,6 +430,8 @@ function CustomersInner() {
       setNewEmail('');
       setNewPassword('');
       setNewAddress('');
+      setNewPincode('');
+      setNewPinHint(null);
       setNewLat('');
       setNewLng('');
       setNewZoneId('');
@@ -806,6 +880,32 @@ function CustomersInner() {
                     className="mt-1 w-full rounded-lg border border-hills-border px-3 py-2 text-sm"
                   />
                 </div>
+                <div>
+                  <label htmlFor="edit-c-pin" className="block text-xs font-medium">
+                    Pincode (6 digits — auto-matches delivery area)
+                  </label>
+                  <input
+                    id="edit-c-pin"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={editPincode}
+                    onChange={(e) => void handlePincodeLookup(e.target.value, 'edit')}
+                    placeholder="e.g. 380009"
+                    className="mt-1 w-full rounded-lg border border-hills-border px-3 py-2 text-sm tabular-nums"
+                  />
+                  {editPinHint ? (
+                    <p
+                      className={`mt-1 text-xs font-medium ${
+                        editPinHint.tone === 'green'
+                          ? 'text-hills-green'
+                          : 'text-amber-700'
+                      }`}
+                    >
+                      {editPinHint.text}
+                    </p>
+                  ) : null}
+                </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label htmlFor="edit-c-zone" className="block text-xs font-medium">
@@ -881,6 +981,11 @@ function CustomersInner() {
                   {selected.landmark ? (
                     <p className="text-xs text-hills-secondary">
                       Landmark: {selected.landmark}
+                    </p>
+                  ) : null}
+                  {selected.pincode ? (
+                    <p className="mt-0.5 text-xs font-medium text-hills-green tabular-nums">
+                      Pincode: {selected.pincode}
                     </p>
                   ) : null}
                 </div>
@@ -1096,6 +1201,36 @@ function CustomersInner() {
               onChange={(e) => setNewAddress(e.target.value)}
               className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
             />
+          </div>
+          <div>
+            <label htmlFor="new-c-pin" className="block text-sm font-medium">
+              Pincode (optional — auto-selects Delivery Area &amp; Partner)
+            </label>
+            <input
+              id="new-c-pin"
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              value={newPincode}
+              onChange={(e) => void handlePincodeLookup(e.target.value, 'new')}
+              placeholder="Enter 6-digit pincode (e.g. 380009)"
+              className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm tabular-nums"
+            />
+            {newPinChecking ? (
+              <p className="mt-1 text-xs text-hills-secondary">
+                Checking pincode coverage...
+              </p>
+            ) : newPinHint ? (
+              <p
+                className={`mt-1 text-xs font-medium ${
+                  newPinHint.tone === 'green'
+                    ? 'text-hills-green'
+                    : 'text-amber-700'
+                }`}
+              >
+                {newPinHint.text}
+              </p>
+            ) : null}
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>

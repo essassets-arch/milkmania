@@ -16,6 +16,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
 import { ParseEntityIdPipe } from '../../common/pipes/parse-entity-id.pipe';
 import { CreateZoneDto } from './dto/create-zone.dto';
+import { DetectPincodesDto } from './dto/detect-pincodes.dto';
 import { ListZonesDto } from './dto/list-zones.dto';
 import { TestPointDto } from './dto/test-point.dto';
 import { UpdateZoneDto } from './dto/update-zone.dto';
@@ -43,6 +44,13 @@ export class ZonesController {
   @HttpCode(HttpStatus.OK)
   async testPoint(@Body() dto: TestPointDto) {
     return this.zonesService.testPoint(dto);
+  }
+
+  @Post('detect-pincodes')
+  @Roles(UserRole.SUPER_ADMIN)
+  @HttpCode(HttpStatus.OK)
+  async detectPincodes(@Body() dto: DetectPincodesDto) {
+    return this.zonesService.detectPincodesForPolygon(dto.geoJsonPolygon);
   }
 
   @Get(':id')
