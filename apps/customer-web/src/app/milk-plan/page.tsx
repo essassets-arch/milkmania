@@ -114,11 +114,12 @@ export default function MilkPlanPage() {
   const [leaveReason, setLeaveReason] = useState('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [staffSessionNotice, setStaffSessionNotice] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const loadMonth = useCallback(
     async (y: number, m: number, loggedInUser: StoreUser | null) => {
-      if (!loggedInUser) {
+      if (!loggedInUser || loggedInUser.role !== 'CONSUMER') {
         setMonthData(null);
         return;
       }
@@ -136,18 +137,23 @@ export default function MilkPlanPage() {
     Promise.all([
       storeApi.getCatalog(),
       storeApi.getMe().catch(() => null),
-      storeApi.getMyMilkPlan().catch(() => null),
-    ]).then(([cat, me, plan]) => {
+    ]).then(async ([cat, me]) => {
       setCatalog(cat);
-      const activeUser = me?.user ?? null;
+      const rawUser = me?.user ?? null;
+      const isConsumer = rawUser?.role === 'CONSUMER';
+      setStaffSessionNotice(Boolean(rawUser && !isConsumer));
+      const activeUser = isConsumer ? rawUser : null;
       setUser(activeUser);
-      if (plan?.items) {
-        const map: Record<string, number> = {};
-        for (const i of plan.items) map[i.milkPouchId] = i.quantity;
-        setQuantities(map);
-      }
       if (activeUser) {
+        const plan = await storeApi.getMyMilkPlan().catch(() => null);
+        if (plan?.items) {
+          const map: Record<string, number> = {};
+          for (const i of plan.items) map[i.milkPouchId] = i.quantity;
+          setQuantities(map);
+        }
         void loadMonth(viewYear, viewMonth, activeUser);
+      } else {
+        setMonthData(null);
       }
     });
   }, [loadMonth, viewYear, viewMonth]);
@@ -348,6 +354,20 @@ export default function MilkPlanPage() {
             {tomorrowLocked ? ' (Tomorrow is now locked.)' : ''}
           </span>
         </div>
+
+        {staffSessionNotice ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs font-medium text-blue-900">
+            <span>
+              You are signed in with a staff/admin account in this browser. Sign in with a customer phone number on the Storefront (or open an incognito window) to manage a customer milk plan.
+            </span>
+            <Link
+              href="/"
+              className="shrink-0 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
+            >
+              Go to Storefront
+            </Link>
+          </div>
+        ) : null}
 
         {statusMsg ? (
           <div className="rounded-xl border border-emerald-200 bg-hills-green-soft px-4 py-3 text-sm font-medium text-hills-green">

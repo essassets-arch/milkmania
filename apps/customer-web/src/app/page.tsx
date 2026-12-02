@@ -86,7 +86,7 @@ export default function CustomerStorefrontPage() {
     ])
       .then(([cat, me]) => {
         setCatalog(cat);
-        if (me?.user) setUser(me.user);
+        if (me?.user?.role === 'CONSUMER') setUser(me.user);
       })
       .catch((err) => {
         setErrorMsg(err instanceof Error ? err.message : 'Could not load storefront.');

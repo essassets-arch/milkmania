@@ -38,7 +38,7 @@ export default function SupportAndPoliciesPage() {
     ]);
     setPolicies(polRes.items);
     setFaqs(faqRes.items);
-    if (meRes?.user) {
+    if (meRes?.user?.role === 'CONSUMER') {
       setUser(meRes.user);
       const tRes = await storeApi.getMyTickets().catch(() => ({ items: [] }));
       setTickets(tRes.items);
