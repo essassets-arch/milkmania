@@ -29,6 +29,15 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 /* Custom Leaflet overrides so Geoman & controls sit comfortably under app modals/drawers */
 .leaflet-container {
   font-family: inherit;

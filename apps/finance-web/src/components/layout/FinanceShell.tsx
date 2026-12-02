@@ -209,7 +209,7 @@ export function FinanceShell({ children }: { children: React.ReactNode }) {
   );
 
   const sidebarContent = (isCompact: boolean) => (
-    <div className="flex h-full flex-col gap-5 overflow-y-auto bg-hills-surface px-3 py-4">
+    <div className="no-scrollbar flex h-full flex-col gap-5 overflow-y-auto bg-hills-surface px-3 py-4">
       <div className="flex flex-1 flex-col gap-4">
         <div className="flex items-center justify-between gap-2 px-1">
           <Link href="/" className="flex min-w-0 items-center gap-2.5">
