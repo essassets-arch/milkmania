@@ -23,6 +23,9 @@
     "docker:up": "docker compose -f infra/docker-compose.yml up -d --build",
     "docker:down": "docker compose -f infra/docker-compose.yml down",
     "docker:logs": "docker compose -f infra/docker-compose.yml logs -f --tail=100",
+    "deploy:prod": "powershell -ExecutionPolicy Bypass -File scripts/deploy-prod.ps1",
+    "deploy:web": "powershell -ExecutionPolicy Bypass -File scripts/deploy-prod.ps1 -Services admin-web,finance-web,vendor-web,customer-web",
+    "deploy:api": "powershell -ExecutionPolicy Bypass -File scripts/deploy-prod.ps1 -Services api",
     "assets:brand": "node scripts/prepare-brand-assets.mjs"
   },
   "devDependencies": {
