@@ -87,6 +87,7 @@ export default function CustomerStorefrontPage() {
   const [lngInput, setLngInput] = useState<number | undefined>(undefined);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authAttemptsLeft, setAuthAttemptsLeft] = useState<number | null>(null);
   const [authLockedUntilMs, setAuthLockedUntilMs] = useState(0);
   const [authLockSecondsLeft, setAuthLockSecondsLeft] = useState(0);
 
@@ -329,6 +330,13 @@ export default function CustomerStorefrontPage() {
         setAuthModalOpen(false);
       }
     } catch (err) {
+      if (err instanceof StoreApiError) {
+        if (typeof err.attemptsRemaining === 'number' && err.attemptsRemaining > 0) {
+          setAuthAttemptsLeft(err.attemptsRemaining);
+        } else {
+          setAuthAttemptsLeft(null);
+        }
+      }
       if (err instanceof StoreApiError && err.retryAfterSeconds && err.retryAfterSeconds > 0) {
         const until = err.lockedUntil
           ? Date.parse(err.lockedUntil)
@@ -1036,8 +1044,13 @@ export default function CustomerStorefrontPage() {
                 </div>
               </div>
             ) : authError ? (
-              <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-hills-danger">
-                {authError}
+              <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-hills-danger space-y-1">
+                <p>{authError}</p>
+                {authAttemptsLeft !== null ? (
+                  <span className="inline-block rounded-full border border-red-300 bg-white px-2 py-0.5 text-[11px] font-bold text-red-800">
+                    Attempts left: {authAttemptsLeft}
+                  </span>
+                ) : null}
               </div>
             ) : null}
 

@@ -22,6 +22,7 @@ export default function VendorLoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [attemptsLeft, setAttemptsLeft] = useState<{ remaining: number; max: number } | null>(null);
   const [lockedUntilMs, setLockedUntilMs] = useState<number>(0);
   const [lockSecondsLeft, setLockSecondsLeft] = useState<number>(0);
 
@@ -89,6 +90,14 @@ export default function VendorLoginPage() {
     } catch (err) {
       if (err instanceof ApiClientError) {
         setError(err.userMessage);
+        if (typeof err.attemptsRemaining === 'number' && err.attemptsRemaining > 0) {
+          setAttemptsLeft({
+            remaining: err.attemptsRemaining,
+            max: err.maxAttempts ?? 5,
+          });
+        } else {
+          setAttemptsLeft(null);
+        }
         if (err.retryAfterSeconds && err.retryAfterSeconds > 0) {
           const until = err.lockedUntil
             ? Date.parse(err.lockedUntil)
@@ -143,8 +152,13 @@ export default function VendorLoginPage() {
               </div>
             </div>
           ) : error ? (
-            <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
-              {error}
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700 space-y-1.5">
+              <p>{error}</p>
+              {attemptsLeft ? (
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-red-300 bg-white px-2.5 py-0.5 text-xs font-bold text-red-800">
+                  Attempts left: {attemptsLeft.remaining} of {attemptsLeft.max}
+                </div>
+              ) : null}
             </div>
           ) : null}
 

@@ -231,7 +231,10 @@ async function parseApiError(res: Response): Promise<ApiClientError> {
           ? 'FORBIDDEN'
           : 'INTERNAL_ERROR');
 
-  const userMessage = getPlainErrorMessage(code, payload?.userMessage);
+  const userMessage =
+    typeof payload?.attemptsRemaining === 'number' && payload?.userMessage
+      ? payload.userMessage
+      : getPlainErrorMessage(code, payload?.userMessage);
 
   const retryHeader = res.headers.get('retry-after');
   const retryFromHeader = retryHeader ? Number.parseInt(retryHeader, 10) : undefined;

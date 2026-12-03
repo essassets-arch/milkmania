@@ -27,6 +27,7 @@ function FinanceLoginInner() {
   const [capsLockOn, setCapsLockOn] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [attemptsLeft, setAttemptsLeft] = useState<{ remaining: number; max: number } | null>(null);
   const [lockedUntilMs, setLockedUntilMs] = useState<number>(0);
   const [lockSecondsLeft, setLockSecondsLeft] = useState<number>(0);
 
@@ -104,6 +105,14 @@ function FinanceLoginInner() {
     } catch (err) {
       if (err instanceof ApiClientError) {
         setErrorMsg(err.userMessage);
+        if (typeof err.attemptsRemaining === 'number' && err.attemptsRemaining > 0) {
+          setAttemptsLeft({
+            remaining: err.attemptsRemaining,
+            max: err.maxAttempts ?? 5,
+          });
+        } else {
+          setAttemptsLeft(null);
+        }
         if (err.retryAfterSeconds && err.retryAfterSeconds > 0) {
           const until = err.lockedUntil
             ? Date.parse(err.lockedUntil)
@@ -193,9 +202,14 @@ function FinanceLoginInner() {
           ) : errorMsg ? (
             <div
               role="alert"
-              className="mt-5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-900"
+              className="mt-5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-900 space-y-1.5"
             >
-              {errorMsg}
+              <p>{errorMsg}</p>
+              {attemptsLeft ? (
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-red-300 bg-white px-2.5 py-0.5 text-xs font-bold text-red-800">
+                  Attempts left: {attemptsLeft.remaining} of {attemptsLeft.max}
+                </div>
+              ) : null}
             </div>
           ) : null}
 
