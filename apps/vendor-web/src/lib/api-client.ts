@@ -9,6 +9,11 @@ interface ApiErrorPayload {
   userMessage?: string;
   requestId?: string;
   details?: Array<{ field: string; message: string }>;
+  attemptsRemaining?: number;
+  maxAttempts?: number;
+  retryAfterSeconds?: number;
+  lockedUntil?: string;
+  lockoutTier?: number;
 }
 
 export class ApiClientError extends Error {
@@ -17,6 +22,11 @@ export class ApiClientError extends Error {
   readonly userMessage: string;
   readonly requestId?: string;
   readonly details: Array<{ field: string; message: string }>;
+  readonly attemptsRemaining?: number;
+  readonly maxAttempts?: number;
+  readonly retryAfterSeconds?: number;
+  readonly lockedUntil?: string;
+  readonly lockoutTier?: number;
 
   constructor(opts: {
     statusCode: number;
@@ -24,6 +34,11 @@ export class ApiClientError extends Error {
     userMessage: string;
     requestId?: string;
     details?: Array<{ field: string; message: string }>;
+    attemptsRemaining?: number;
+    maxAttempts?: number;
+    retryAfterSeconds?: number;
+    lockedUntil?: string;
+    lockoutTier?: number;
   }) {
     super(opts.userMessage);
     this.name = 'ApiClientError';
@@ -32,6 +47,11 @@ export class ApiClientError extends Error {
     this.userMessage = opts.userMessage;
     this.requestId = opts.requestId;
     this.details = opts.details ?? [];
+    this.attemptsRemaining = opts.attemptsRemaining;
+    this.maxAttempts = opts.maxAttempts;
+    this.retryAfterSeconds = opts.retryAfterSeconds;
+    this.lockedUntil = opts.lockedUntil;
+    this.lockoutTier = opts.lockoutTier;
   }
 }
 
@@ -213,12 +233,26 @@ async function parseApiError(res: Response): Promise<ApiClientError> {
 
   const userMessage = getPlainErrorMessage(code, payload?.userMessage);
 
+  const retryHeader = res.headers.get('retry-after');
+  const retryFromHeader = retryHeader ? Number.parseInt(retryHeader, 10) : undefined;
+  const retryAfterSeconds =
+    typeof payload?.retryAfterSeconds === 'number'
+      ? payload.retryAfterSeconds
+      : Number.isFinite(retryFromHeader) && (retryFromHeader ?? 0) > 0
+        ? retryFromHeader
+        : undefined;
+
   return new ApiClientError({
     statusCode: payload?.statusCode ?? res.status,
     code,
     userMessage,
     requestId: payload?.requestId,
     details: payload?.details,
+    attemptsRemaining: payload?.attemptsRemaining,
+    maxAttempts: payload?.maxAttempts,
+    retryAfterSeconds,
+    lockedUntil: payload?.lockedUntil,
+    lockoutTier: payload?.lockoutTier,
   });
 }
 

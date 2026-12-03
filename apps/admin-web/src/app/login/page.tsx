@@ -2,10 +2,18 @@
 
 import React, { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Eye, EyeOff, Loader2, Lock } from 'lucide-react';
+import { Clock, Eye, EyeOff, Loader2, Lock } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import { sanitizeNextPath } from '@/lib/format';
 import { ApiClientError } from '@/lib/api-client';
+
+const LOCK_STORAGE_KEY = 'oh_login_lock_admin';
+
+function formatCountdown(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
 
 function LoginFormInner() {
   const { status, login } = useAuth();
@@ -19,6 +27,50 @@ function LoginFormInner() {
   const [capsLockOn, setCapsLockOn] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [lockedUntilMs, setLockedUntilMs] = useState<number>(0);
+  const [lockSecondsLeft, setLockSecondsLeft] = useState<number>(0);
+
+  useEffect(() => {
+    try {
+      const stored = window.sessionStorage.getItem(LOCK_STORAGE_KEY);
+      if (stored) {
+        const until = Number.parseInt(stored, 10);
+        if (Number.isFinite(until) && until > Date.now()) {
+          setLockedUntilMs(until);
+          setLockSecondsLeft(Math.ceil((until - Date.now()) / 1000));
+        } else {
+          window.sessionStorage.removeItem(LOCK_STORAGE_KEY);
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    if (lockedUntilMs <= Date.now()) {
+      setLockSecondsLeft(0);
+      return;
+    }
+    const tick = () => {
+      const left = Math.ceil((lockedUntilMs - Date.now()) / 1000);
+      if (left <= 0) {
+        setLockSecondsLeft(0);
+        setLockedUntilMs(0);
+        setErrorMsg(null);
+        try {
+          window.sessionStorage.removeItem(LOCK_STORAGE_KEY);
+        } catch {
+          // Ignore
+        }
+      } else {
+        setLockSecondsLeft(left);
+      }
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [lockedUntilMs]);
 
   useEffect(() => {
     if (status === 'authenticated') {
@@ -32,7 +84,7 @@ function LoginFormInner() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting) return;
+    if (submitting || lockSecondsLeft > 0) return;
     const trimmedId = identifier.trim();
     if (!trimmedId || !password) {
       setErrorMsg('Please enter your phone or email and password.');
@@ -43,10 +95,29 @@ function LoginFormInner() {
     setErrorMsg(null);
     try {
       await login(trimmedId, password);
+      try {
+        window.sessionStorage.removeItem(LOCK_STORAGE_KEY);
+      } catch {
+        // Ignore
+      }
       router.replace(nextPath);
     } catch (err) {
       if (err instanceof ApiClientError) {
         setErrorMsg(err.userMessage);
+        if (err.retryAfterSeconds && err.retryAfterSeconds > 0) {
+          const until = err.lockedUntil
+            ? Date.parse(err.lockedUntil)
+            : Date.now() + err.retryAfterSeconds * 1000;
+          if (Number.isFinite(until) && until > Date.now()) {
+            setLockedUntilMs(until);
+            setLockSecondsLeft(Math.ceil((until - Date.now()) / 1000));
+            try {
+              window.sessionStorage.setItem(LOCK_STORAGE_KEY, String(until));
+            } catch {
+              // Ignore
+            }
+          }
+        }
       } else if (err instanceof Error) {
         setErrorMsg(err.message);
       } else {
@@ -106,7 +177,22 @@ function LoginFormInner() {
             </div>
           </div>
 
-          {errorMsg ? (
+          {lockSecondsLeft > 0 ? (
+            <div
+              role="alert"
+              className="mt-5 flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-3 text-sm text-amber-950"
+            >
+              <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+              <div className="space-y-0.5">
+                <p className="font-semibold">
+                  Login temporarily paused ({formatCountdown(lockSecondsLeft)})
+                </p>
+                <p className="text-xs text-amber-900">
+                  {errorMsg ?? 'Too many incorrect attempts. Please wait for the timer to finish before trying again.'}
+                </p>
+              </div>
+            </div>
+          ) : errorMsg ? (
             <div
               role="alert"
               className="mt-5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-900"
@@ -182,10 +268,15 @@ function LoginFormInner() {
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || lockSecondsLeft > 0}
               className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-hills-green-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-hills-green focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-65"
             >
-              {submitting ? (
+              {lockSecondsLeft > 0 ? (
+                <>
+                  <Clock className="h-4 w-4" />
+                  Try again in {formatCountdown(lockSecondsLeft)}
+                </>
+              ) : submitting ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
                   Signing in...

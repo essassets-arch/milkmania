@@ -1,6 +1,8 @@
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
+  HttpStatus,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -17,6 +19,7 @@ import {
   DUMMY_ARGON2_HASH,
 } from '../../common/constants/auth.constants';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { LoginLockoutService } from '../../common/redis/login-lockout.service';
 import { RedisService } from '../../common/redis/redis.service';
 import { getTrustedClientIp } from '../../common/utils/ip.util';
 import { normalizeIdentifier, normalizePhone } from '../../common/utils/phone.util';
@@ -41,6 +44,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly redis: RedisService,
+    private readonly loginLockout: LoginLockoutService,
     private readonly audit: AuditService,
     private readonly zonesService: ZonesService,
   ) {}
@@ -182,6 +186,8 @@ export class AuthService {
     const norm = normalizeIdentifier(dto.identifier);
     const clientType = dto.clientType ?? 'mobile';
 
+    await this.loginLockout.assertNotLocked('password', ip, norm.value);
+
     const user = await this.prisma.user.findFirst({
       where: {
         deletedAt: null,
@@ -229,40 +235,110 @@ export class AuthService {
 
     if (!user) {
       await argon2.verify(DUMMY_ARGON2_HASH, dto.password).catch(() => false);
+      const lockout = await this.loginLockout.recordFailure('password', ip, norm.value);
       await this.penalizeLoginFailure(ip, norm.value);
       await this.audit.log({
-        action: 'AUTH_LOGIN_FAILED',
+        action: lockout.locked ? 'AUTH_LOGIN_LOCKED' : 'AUTH_LOGIN_FAILED',
         entityType: 'User',
-        metadata: { reason: 'unknown_identifier', identifierType: norm.type },
+        metadata: {
+          reason: 'unknown_identifier',
+          identifierType: norm.type,
+          attemptsRemaining: lockout.attemptsRemaining,
+          lockoutTier: lockout.lockoutTier,
+        },
         ipAddress: ip,
         userAgent,
         requestId: req.requestId,
       });
+      if (lockout.locked) {
+        const msg = this.loginLockout.formatLockedMessage(lockout.retryAfterSeconds);
+        throw new HttpException(
+          {
+            code: 'LOGIN_LOCKED',
+            message: msg,
+            userMessage: msg,
+            retryAfterSeconds: lockout.retryAfterSeconds,
+            lockedUntil: lockout.lockedUntil,
+            lockoutTier: lockout.lockoutTier,
+            attemptsRemaining: 0,
+            maxAttempts: lockout.maxAttempts,
+          },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+      const warnMsg = this.loginLockout.formatRemainingWarning(
+        'password',
+        lockout.attemptsRemaining,
+        lockout.nextLockMinutes,
+      );
       throw new UnauthorizedException({
         code: 'AUTH_INVALID_CREDENTIALS',
-        message: getPlainErrorMessage('AUTH_INVALID_CREDENTIALS'),
-        userMessage: getPlainErrorMessage('AUTH_INVALID_CREDENTIALS'),
+        message: warnMsg,
+        userMessage: warnMsg,
+        attemptsRemaining: lockout.attemptsRemaining,
+        maxAttempts: lockout.maxAttempts,
+        lockoutTier: lockout.lockoutTier,
       });
     }
 
     const validPassword = await argon2.verify(user.passwordHash, dto.password);
     if (!validPassword) {
+      const lockout = await this.loginLockout.recordFailure('password', ip, norm.value);
       await this.penalizeLoginFailure(ip, norm.value);
+      await this.prisma.user
+        .update({
+          where: { id: user.id },
+          data: {
+            failedLoginAttempts: { increment: 1 },
+            ...(lockout.locked && lockout.lockedUntil
+              ? { lockedUntil: new Date(lockout.lockedUntil) }
+              : {}),
+          },
+        })
+        .catch(() => undefined);
       await this.audit.log({
         actorUserId: user.id,
         actorRole: user.role,
-        action: 'AUTH_LOGIN_FAILED',
+        action: lockout.locked ? 'AUTH_LOGIN_LOCKED' : 'AUTH_LOGIN_FAILED',
         entityType: 'User',
         entityId: user.id,
-        metadata: { reason: 'password_mismatch' },
+        metadata: {
+          reason: 'password_mismatch',
+          attemptsRemaining: lockout.attemptsRemaining,
+          lockoutTier: lockout.lockoutTier,
+        },
         ipAddress: ip,
         userAgent,
         requestId: req.requestId,
       });
+      if (lockout.locked) {
+        const msg = this.loginLockout.formatLockedMessage(lockout.retryAfterSeconds);
+        throw new HttpException(
+          {
+            code: 'LOGIN_LOCKED',
+            message: msg,
+            userMessage: msg,
+            retryAfterSeconds: lockout.retryAfterSeconds,
+            lockedUntil: lockout.lockedUntil,
+            lockoutTier: lockout.lockoutTier,
+            attemptsRemaining: 0,
+            maxAttempts: lockout.maxAttempts,
+          },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+      const warnMsg = this.loginLockout.formatRemainingWarning(
+        'password',
+        lockout.attemptsRemaining,
+        lockout.nextLockMinutes,
+      );
       throw new UnauthorizedException({
         code: 'AUTH_INVALID_CREDENTIALS',
-        message: getPlainErrorMessage('AUTH_INVALID_CREDENTIALS'),
-        userMessage: getPlainErrorMessage('AUTH_INVALID_CREDENTIALS'),
+        message: warnMsg,
+        userMessage: warnMsg,
+        attemptsRemaining: lockout.attemptsRemaining,
+        maxAttempts: lockout.maxAttempts,
+        lockoutTier: lockout.lockoutTier,
       });
     }
 
@@ -297,6 +373,7 @@ export class AuthService {
     }
 
     await this.clearLoginFailures(ip, norm.value);
+    await this.loginLockout.reset('password', ip, norm.value);
 
     const rawRefreshToken = createRefreshTokenSecret();
     const refreshHash = sha256Hex(rawRefreshToken);

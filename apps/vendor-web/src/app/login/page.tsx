@@ -2,8 +2,17 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Eye, EyeOff } from 'lucide-react';
+import { Clock, Eye, EyeOff } from 'lucide-react';
+import { ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
+
+const LOCK_STORAGE_KEY = 'oh_login_lock_vendor';
+
+function formatCountdown(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
 
 export default function VendorLoginPage() {
   const { status, login } = useAuth();
@@ -13,6 +22,50 @@ export default function VendorLoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [lockedUntilMs, setLockedUntilMs] = useState<number>(0);
+  const [lockSecondsLeft, setLockSecondsLeft] = useState<number>(0);
+
+  useEffect(() => {
+    try {
+      const stored = window.sessionStorage.getItem(LOCK_STORAGE_KEY);
+      if (stored) {
+        const until = Number.parseInt(stored, 10);
+        if (Number.isFinite(until) && until > Date.now()) {
+          setLockedUntilMs(until);
+          setLockSecondsLeft(Math.ceil((until - Date.now()) / 1000));
+        } else {
+          window.sessionStorage.removeItem(LOCK_STORAGE_KEY);
+        }
+      }
+    } catch {
+      // Ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    if (lockedUntilMs <= Date.now()) {
+      setLockSecondsLeft(0);
+      return;
+    }
+    const tick = () => {
+      const left = Math.ceil((lockedUntilMs - Date.now()) / 1000);
+      if (left <= 0) {
+        setLockSecondsLeft(0);
+        setLockedUntilMs(0);
+        setError(null);
+        try {
+          window.sessionStorage.removeItem(LOCK_STORAGE_KEY);
+        } catch {
+          // Ignore
+        }
+      } else {
+        setLockSecondsLeft(left);
+      }
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [lockedUntilMs]);
 
   useEffect(() => {
     if (status === 'authenticated') {
@@ -22,14 +75,37 @@ export default function VendorLoginPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting) return;
+    if (submitting || lockSecondsLeft > 0) return;
     setError(null);
     setSubmitting(true);
     try {
       await login(identifier.trim(), password);
+      try {
+        window.sessionStorage.removeItem(LOCK_STORAGE_KEY);
+      } catch {
+        // Ignore
+      }
       router.replace('/');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Sign in failed. Please try again.');
+      if (err instanceof ApiClientError) {
+        setError(err.userMessage);
+        if (err.retryAfterSeconds && err.retryAfterSeconds > 0) {
+          const until = err.lockedUntil
+            ? Date.parse(err.lockedUntil)
+            : Date.now() + err.retryAfterSeconds * 1000;
+          if (Number.isFinite(until) && until > Date.now()) {
+            setLockedUntilMs(until);
+            setLockSecondsLeft(Math.ceil((until - Date.now()) / 1000));
+            try {
+              window.sessionStorage.setItem(LOCK_STORAGE_KEY, String(until));
+            } catch {
+              // Ignore
+            }
+          }
+        }
+      } else {
+        setError(err instanceof Error ? err.message : 'Sign in failed. Please try again.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -54,11 +130,23 @@ export default function VendorLoginPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-          {error && (
+          {lockSecondsLeft > 0 ? (
+            <div className="flex items-start gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-3 text-sm text-amber-950">
+              <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+              <div className="space-y-0.5">
+                <p className="font-semibold">
+                  Login temporarily paused ({formatCountdown(lockSecondsLeft)})
+                </p>
+                <p className="text-xs text-amber-900">
+                  {error ?? 'Too many incorrect attempts. Please wait for the timer to finish.'}
+                </p>
+              </div>
+            </div>
+          ) : error ? (
             <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
               {error}
             </div>
-          )}
+          ) : null}
 
           <div>
             <label htmlFor="vendor-id" className="block text-sm font-medium text-hills-text">
@@ -104,10 +192,14 @@ export default function VendorLoginPage() {
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || lockSecondsLeft > 0}
             className="w-full rounded-lg bg-hills-green py-2.5 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-50"
           >
-            {submitting ? 'Signing in...' : 'Sign in'}
+            {lockSecondsLeft > 0
+              ? `Try again in ${formatCountdown(lockSecondsLeft)}`
+              : submitting
+                ? 'Signing in...'
+                : 'Sign in'}
           </button>
         </form>
       </div>

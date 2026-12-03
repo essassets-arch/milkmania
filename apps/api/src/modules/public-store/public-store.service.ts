@@ -1,6 +1,8 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import {
   BadRequestException,
+  HttpException,
+  HttpStatus,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -25,6 +27,7 @@ import { CaptchaService } from '../../common/captcha/captcha.service';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { LoginLockoutService } from '../../common/redis/login-lockout.service';
 import { getTrustedClientIp } from '../../common/utils/ip.util';
 import { normalizePhone } from '../../common/utils/phone.util';
 import { AuthService } from '../auth/auth.service';
@@ -39,6 +42,7 @@ export class PublicStoreService {
     private readonly zonesService: ZonesService,
     private readonly settingsService: SettingsService,
     private readonly captchaService: CaptchaService,
+    private readonly loginLockout: LoginLockoutService,
   ) {}
 
   async getPublicCatalog() {
@@ -228,6 +232,9 @@ export class PublicStoreService {
     const phone = normalizePhone(dto.phone);
     const code = dto.code.trim();
     const clientType = dto.clientType ?? 'web';
+    const ip = getTrustedClientIp(req);
+
+    await this.loginLockout.assertNotLocked('otp', ip, phone);
 
     const latest = await this.prisma.otpVerification.findFirst({
       where: { phone, consumedAt: null },
@@ -235,10 +242,34 @@ export class PublicStoreService {
     });
 
     if (!latest) {
+      const lockout = await this.loginLockout.recordFailure('otp', ip, phone);
+      if (lockout.locked) {
+        const msg = this.loginLockout.formatLockedMessage(lockout.retryAfterSeconds);
+        throw new HttpException(
+          {
+            code: 'LOGIN_LOCKED',
+            message: msg,
+            userMessage: msg,
+            retryAfterSeconds: lockout.retryAfterSeconds,
+            lockedUntil: lockout.lockedUntil,
+            lockoutTier: lockout.lockoutTier,
+            attemptsRemaining: 0,
+            maxAttempts: lockout.maxAttempts,
+          },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+      const warnMsg = this.loginLockout.formatRemainingWarning(
+        'otp',
+        lockout.attemptsRemaining,
+        lockout.nextLockMinutes,
+      );
       throw new BadRequestException({
         code: 'OTP_INVALID',
-        message: getPlainErrorMessage('OTP_INVALID'),
-        userMessage: getPlainErrorMessage('OTP_INVALID'),
+        message: warnMsg,
+        userMessage: warnMsg,
+        attemptsRemaining: lockout.attemptsRemaining,
+        maxAttempts: lockout.maxAttempts,
       });
     }
 
@@ -250,26 +281,44 @@ export class PublicStoreService {
       });
     }
 
-    if (latest.attempts >= 5) {
-      throw new BadRequestException({
-        code: 'OTP_ATTEMPTS_EXCEEDED',
-        message: getPlainErrorMessage('OTP_ATTEMPTS_EXCEEDED'),
-        userMessage: getPlainErrorMessage('OTP_ATTEMPTS_EXCEEDED'),
-      });
-    }
-
     const expectedHash = createHash('sha256').update(`${phone}:${code}`).digest('hex');
     if (expectedHash !== latest.codeHash) {
       await this.prisma.otpVerification.update({
         where: { id: latest.id },
         data: { attempts: { increment: 1 } },
       });
+      const lockout = await this.loginLockout.recordFailure('otp', ip, phone);
+      if (lockout.locked) {
+        const msg = this.loginLockout.formatLockedMessage(lockout.retryAfterSeconds);
+        throw new HttpException(
+          {
+            code: 'LOGIN_LOCKED',
+            message: msg,
+            userMessage: msg,
+            retryAfterSeconds: lockout.retryAfterSeconds,
+            lockedUntil: lockout.lockedUntil,
+            lockoutTier: lockout.lockoutTier,
+            attemptsRemaining: 0,
+            maxAttempts: lockout.maxAttempts,
+          },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+      const warnMsg = this.loginLockout.formatRemainingWarning(
+        'otp',
+        lockout.attemptsRemaining,
+        lockout.nextLockMinutes,
+      );
       throw new BadRequestException({
         code: 'OTP_INVALID',
-        message: getPlainErrorMessage('OTP_INVALID'),
-        userMessage: getPlainErrorMessage('OTP_INVALID'),
+        message: warnMsg,
+        userMessage: warnMsg,
+        attemptsRemaining: lockout.attemptsRemaining,
+        maxAttempts: lockout.maxAttempts,
       });
     }
+
+    await this.loginLockout.reset('otp', ip, phone);
 
     await this.prisma.otpVerification.update({
       where: { id: latest.id },

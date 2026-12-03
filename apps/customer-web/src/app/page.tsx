@@ -25,6 +25,7 @@ import {
 } from '@milkmania/shared';
 import {
   storeApi,
+  StoreApiError,
   type PublicCatalogProduct,
   type PublicCatalogResponse,
   type StoreUser,
@@ -86,6 +87,56 @@ export default function CustomerStorefrontPage() {
   const [lngInput, setLngInput] = useState<number | undefined>(undefined);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authLockedUntilMs, setAuthLockedUntilMs] = useState(0);
+  const [authLockSecondsLeft, setAuthLockSecondsLeft] = useState(0);
+
+  const formatLockCountdown = (secs: number) => {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
+
+  useEffect(() => {
+    try {
+      const stored = window.sessionStorage.getItem('oh_login_lock_store');
+      if (stored) {
+        const until = Number.parseInt(stored, 10);
+        if (Number.isFinite(until) && until > Date.now()) {
+          setAuthLockedUntilMs(until);
+          setAuthLockSecondsLeft(Math.ceil((until - Date.now()) / 1000));
+        } else {
+          window.sessionStorage.removeItem('oh_login_lock_store');
+        }
+      }
+    } catch {
+      // Ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    if (authLockedUntilMs <= Date.now()) {
+      setAuthLockSecondsLeft(0);
+      return;
+    }
+    const tick = () => {
+      const left = Math.ceil((authLockedUntilMs - Date.now()) / 1000);
+      if (left <= 0) {
+        setAuthLockSecondsLeft(0);
+        setAuthLockedUntilMs(0);
+        setAuthError(null);
+        try {
+          window.sessionStorage.removeItem('oh_login_lock_store');
+        } catch {
+          // Ignore
+        }
+      } else {
+        setAuthLockSecondsLeft(left);
+      }
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [authLockedUntilMs]);
 
   useEffect(() => {
     const stored = loadStoredCart();
@@ -252,11 +303,16 @@ export default function CustomerStorefrontPage() {
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (authBusy) return;
+    if (authBusy || authLockSecondsLeft > 0) return;
     setAuthBusy(true);
     setAuthError(null);
     try {
       const res = await storeApi.verifyOtp(phoneInput, otpInput);
+      try {
+        window.sessionStorage.removeItem('oh_login_lock_store');
+      } catch {
+        // Ignore
+      }
       setUser(res.user);
       if (res.needsProfileOnboarding) {
         setFullNameInput(
@@ -273,6 +329,20 @@ export default function CustomerStorefrontPage() {
         setAuthModalOpen(false);
       }
     } catch (err) {
+      if (err instanceof StoreApiError && err.retryAfterSeconds && err.retryAfterSeconds > 0) {
+        const until = err.lockedUntil
+          ? Date.parse(err.lockedUntil)
+          : Date.now() + err.retryAfterSeconds * 1000;
+        if (Number.isFinite(until) && until > Date.now()) {
+          setAuthLockedUntilMs(until);
+          setAuthLockSecondsLeft(Math.ceil((until - Date.now()) / 1000));
+          try {
+            window.sessionStorage.setItem('oh_login_lock_store', String(until));
+          } catch {
+            // Ignore
+          }
+        }
+      }
       setAuthError(err instanceof Error ? err.message : 'Invalid verification code.');
     } finally {
       setAuthBusy(false);
@@ -953,7 +1023,19 @@ export default function CustomerStorefrontPage() {
               </button>
             </div>
 
-            {authError ? (
+            {authLockSecondsLeft > 0 ? (
+              <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-950">
+                <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                <div>
+                  <p className="font-bold">
+                    Login temporarily paused ({formatLockCountdown(authLockSecondsLeft)})
+                  </p>
+                  <p className="mt-0.5 text-amber-900">
+                    {authError ?? 'Too many wrong attempts. Please wait for the timer to finish.'}
+                  </p>
+                </div>
+              </div>
+            ) : authError ? (
               <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-hills-danger">
                 {authError}
               </div>
@@ -996,10 +1078,14 @@ export default function CustomerStorefrontPage() {
                 />
                 <button
                   type="submit"
-                  disabled={authBusy}
-                  className="w-full rounded-xl bg-hills-green py-2.5 text-sm font-semibold text-white"
+                  disabled={authBusy || authLockSecondsLeft > 0}
+                  className="w-full rounded-xl bg-hills-green py-2.5 text-sm font-semibold text-white disabled:opacity-50"
                 >
-                  {authBusy ? 'Verifying...' : 'Verify & Continue'}
+                  {authLockSecondsLeft > 0
+                    ? `Try again in ${formatLockCountdown(authLockSecondsLeft)}`
+                    : authBusy
+                      ? 'Verifying...'
+                      : 'Verify & Continue'}
                 </button>
               </form>
             ) : (

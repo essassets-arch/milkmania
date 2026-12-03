@@ -242,6 +242,33 @@ export interface PublicCatalogResponse {
   faqs?: FaqItemPublic[];
 }
 
+export class StoreApiError extends Error {
+  readonly statusCode: number;
+  readonly code?: string;
+  readonly retryAfterSeconds?: number;
+  readonly lockedUntil?: string;
+  readonly attemptsRemaining?: number;
+
+  constructor(
+    message: string,
+    opts: {
+      statusCode: number;
+      code?: string;
+      retryAfterSeconds?: number;
+      lockedUntil?: string;
+      attemptsRemaining?: number;
+    },
+  ) {
+    super(message);
+    this.name = 'StoreApiError';
+    this.statusCode = opts.statusCode;
+    this.code = opts.code;
+    this.retryAfterSeconds = opts.retryAfterSeconds;
+    this.lockedUntil = opts.lockedUntil;
+    this.attemptsRemaining = opts.attemptsRemaining;
+  }
+}
+
 let csrfToken: string | null = null;
 
 async function ensureCsrf(): Promise<string> {
@@ -285,8 +312,25 @@ async function storeFetch<T>(
     const err = (await res.json().catch(() => null)) as {
       code?: string;
       userMessage?: string;
+      retryAfterSeconds?: number;
+      lockedUntil?: string;
+      attemptsRemaining?: number;
     } | null;
-    throw new Error(getPlainErrorMessage(err?.code, err?.userMessage));
+    const retryHeader = res.headers.get('retry-after');
+    const retryFromHeader = retryHeader ? Number.parseInt(retryHeader, 10) : undefined;
+    const retryAfterSeconds =
+      typeof err?.retryAfterSeconds === 'number'
+        ? err.retryAfterSeconds
+        : Number.isFinite(retryFromHeader) && (retryFromHeader ?? 0) > 0
+          ? retryFromHeader
+          : undefined;
+    throw new StoreApiError(getPlainErrorMessage(err?.code, err?.userMessage), {
+      statusCode: res.status,
+      code: err?.code,
+      retryAfterSeconds,
+      lockedUntil: err?.lockedUntil,
+      attemptsRemaining: err?.attemptsRemaining,
+    });
   }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;

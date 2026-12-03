@@ -144,5 +144,6 @@
 1. Host Postgres uses port `5433` (`127.0.0.1:5433->5432`) to avoid colliding with host `postgresql-x64-18` on `5432`.
 2. Users use soft delete (`deleted_at`); query active users via `deletedAt: null` (`findFirst`, not `findUnique` on `email`/`phone`).
 3. Global 5-stage `APP_GUARD` chain (`IpRateLimitGuard -> JwtAuthGuard -> CsrfGuard -> RolesGuard -> UserRateLimitGuard`) is default-deny unless `@Public()`, `@Authenticated()`, or `@Roles(...)` is applied.
-4. Refresh token rotation checks `revokedAt: null, replacedById: null` atomically inside `prisma.$transaction`; reuse revokes the entire `familyId` in a committed transaction outside before throwing `401 TOKEN_REUSED`.
-5. All money is integer paise (`*Minor`), all business dates use `Asia/Kolkata` (`@db.Date`), and all user-facing messages use plain everyday wording.
+4. Progressive login lockout (`LoginLockoutService` in `apps/api/src/common/redis/login-lockout.service.ts`) protects both `/auth/login` and `/public/otp/verify` across all 6 platforms: 5 wrong attempts → 5m pause, then 4 wrong attempts per cycle → 15m → 30m → 60m pause, with live countdown timers and reset on successful login.
+5. Refresh token rotation checks `revokedAt: null, replacedById: null` atomically inside `prisma.$transaction`; reuse revokes the entire `familyId` in a committed transaction outside before throwing `401 TOKEN_REUSED`.
+6. All money is integer paise (`*Minor`), all business dates use `Asia/Kolkata` (`@db.Date`), and all user-facing messages use plain everyday wording.

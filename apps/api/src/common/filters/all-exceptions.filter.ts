@@ -49,6 +49,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     let code = 'INTERNAL_ERROR';
     let message = getPlainErrorMessage('INTERNAL_ERROR');
     let details: unknown = undefined;
+    let lockoutMeta: Record<string, unknown> | undefined = undefined;
 
     if (exception instanceof RateLimitExceededException) {
       const { limit, remaining, resetEpochSeconds, retryAfterSeconds } =
@@ -90,6 +91,26 @@ export class AllExceptionsFilter implements ExceptionFilter {
         }
         if (obj.details !== undefined) {
           details = obj.details;
+        }
+        const meta: Record<string, unknown> = {};
+        if (typeof obj.attemptsRemaining === 'number') {
+          meta.attemptsRemaining = obj.attemptsRemaining;
+        }
+        if (typeof obj.maxAttempts === 'number') {
+          meta.maxAttempts = obj.maxAttempts;
+        }
+        if (typeof obj.retryAfterSeconds === 'number') {
+          meta.retryAfterSeconds = obj.retryAfterSeconds;
+          res.setHeader('Retry-After', String(obj.retryAfterSeconds));
+        }
+        if (typeof obj.lockedUntil === 'string') {
+          meta.lockedUntil = obj.lockedUntil;
+        }
+        if (typeof obj.lockoutTier === 'number') {
+          meta.lockoutTier = obj.lockoutTier;
+        }
+        if (Object.keys(meta).length > 0) {
+          lockoutMeta = meta;
         }
       } else {
         code = statusToDefaultCode(statusCode);
@@ -184,6 +205,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
     };
     if (details !== undefined) {
       payload.details = details;
+    }
+    if (lockoutMeta !== undefined) {
+      Object.assign(payload, lockoutMeta);
     }
 
     res.status(statusCode).json(payload);

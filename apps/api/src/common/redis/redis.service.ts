@@ -52,11 +52,11 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     this.loginFailIpIdentLimiter = new RateLimiterRedis({
       storeClient: this.client,
       keyPrefix: 'rl:login:ip_ident',
-      points: 5,
+      points: 30,
       duration: 900,
       blockDuration: 900,
       insuranceLimiter: new RateLimiterMemory({
-        points: 5,
+        points: 30,
         duration: 900,
         blockDuration: 900,
       }),

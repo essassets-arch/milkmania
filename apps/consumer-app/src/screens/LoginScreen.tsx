@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -21,6 +21,12 @@ import { useAuth } from '../lib/auth-context';
 import { sanitizePlainText } from '../lib/copy';
 import { colors, commonStyles, spacing } from '../theme';
 
+function formatCountdown(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
 export function LoginScreen() {
   const navigation = useNavigation<any>();
   const { login } = useAuth();
@@ -28,10 +34,32 @@ export function LoginScreen() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [lockedUntilMs, setLockedUntilMs] = useState(0);
+  const [lockSecondsLeft, setLockSecondsLeft] = useState(0);
   const submitLockRef = useRef(false);
 
+  useEffect(() => {
+    if (lockedUntilMs <= Date.now()) {
+      setLockSecondsLeft(0);
+      return;
+    }
+    const tick = () => {
+      const left = Math.ceil((lockedUntilMs - Date.now()) / 1000);
+      if (left <= 0) {
+        setLockSecondsLeft(0);
+        setLockedUntilMs(0);
+        setError(null);
+      } else {
+        setLockSecondsLeft(left);
+      }
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [lockedUntilMs]);
+
   const handleSubmit = async () => {
-    if (submitLockRef.current) return;
+    if (submitLockRef.current || lockSecondsLeft > 0) return;
     const trimmedId = identifier.trim();
     if (!trimmedId) {
       setError('Please enter your phone number or email.');
@@ -50,6 +78,15 @@ export function LoginScreen() {
     } catch (err) {
       if (err instanceof ApiClientError) {
         setError(sanitizePlainText(err.userMessage));
+        if (err.retryAfterSeconds && err.retryAfterSeconds > 0) {
+          const until = err.lockedUntil
+            ? Date.parse(err.lockedUntil)
+            : Date.now() + err.retryAfterSeconds * 1000;
+          if (Number.isFinite(until) && until > Date.now()) {
+            setLockedUntilMs(until);
+            setLockSecondsLeft(Math.ceil((until - Date.now()) / 1000));
+          }
+        }
       } else if (err instanceof Error) {
         setError(sanitizePlainText(err.message));
       } else {
@@ -80,7 +117,14 @@ export function LoginScreen() {
               online payments.
             </Text>
 
-            {error ? (
+            {lockSecondsLeft > 0 ? (
+              <View style={[commonStyles.errorBanner, styles.bannerGap]}>
+                <Text style={commonStyles.errorBannerText}>
+                  Login paused ({formatCountdown(lockSecondsLeft)} remaining).{' '}
+                  {error ?? 'Please wait before trying again.'}
+                </Text>
+              </View>
+            ) : error ? (
               <View style={[commonStyles.errorBanner, styles.bannerGap]}>
                 <Text style={commonStyles.errorBannerText}>{error}</Text>
               </View>
@@ -115,8 +159,15 @@ export function LoginScreen() {
             <View style={styles.submitGap}>
               <PrimaryButton
                 testID="login-submit-button"
-                label={submitting ? 'Signing in...' : 'Sign In'}
+                label={
+                  lockSecondsLeft > 0
+                    ? `Try again in ${formatCountdown(lockSecondsLeft)}`
+                    : submitting
+                      ? 'Signing in...'
+                      : 'Sign In'
+                }
                 loading={submitting}
+                disabled={lockSecondsLeft > 0}
                 onPress={() => void handleSubmit()}
               />
             </View>
