@@ -72,7 +72,13 @@ export default function SupportAndPoliciesPage() {
 
   return (
     <div className="min-h-screen flex flex-col pb-20 md:pb-0">
-      <StoreHeader user={user} />
+      <StoreHeader
+        user={user}
+        onSignedOut={() => {
+          setUser(null);
+          setTickets([]);
+        }}
+      />
       <main className="mx-auto w-full max-w-4xl flex-1 px-3 py-5 sm:px-4 sm:py-8 space-y-6 sm:space-y-8">
         <div>
           <h1 className="text-xl font-bold text-hills-text sm:text-2xl">

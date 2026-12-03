@@ -29,6 +29,12 @@ import {
   type PublicCatalogResponse,
   type StoreUser,
 } from '@/lib/store-api';
+import {
+  loadSavedPincode,
+  loadStoredCart,
+  saveStoredCart,
+  type SavedPincodeInfo,
+} from '@/lib/store-storage';
 import { MobileBottomNav, StoreHeader } from '@/components/StoreChrome';
 import {
   PincodeServiceabilityBar,
@@ -52,7 +58,9 @@ export default function CustomerStorefrontPage() {
 
   // Cart & checkout state
   const [cart, setCart] = useState<Record<string, number>>({});
+  const [cartHydrated, setCartHydrated] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
+  const [checkedPincodeInfo, setCheckedPincodeInfo] = useState<SavedPincodeInfo | null>(null);
   const [couponCode, setCouponCode] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('CASHFREE_ONLINE');
   const [quote, setQuote] = useState<CheckoutQuoteResult | null>(null);
@@ -80,12 +88,49 @@ export default function CustomerStorefrontPage() {
   const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
+    const stored = loadStoredCart();
+    setCart(stored);
+    setCartHydrated(true);
+
+    const savedPin = loadSavedPincode();
+    if (savedPin) {
+      setCheckedPincodeInfo(savedPin);
+      if (savedPin.serviceable) {
+        setPincodeInput((prev) => prev || savedPin.pincode);
+      }
+    }
+
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('openCart') === '1') {
+        setCartOpen(true);
+      } else if (params.get('signIn') === '1') {
+        setAuthStep('PHONE');
+        setAuthModalOpen(true);
+      }
+    }
+
     Promise.all([
       storeApi.getCatalog(),
       storeApi.getMe().catch(() => null),
     ])
       .then(([cat, me]) => {
         setCatalog(cat);
+        // Prune any stored cart product IDs that are no longer in the active catalog
+        const validIds = new Set(cat.products.map((p) => p.id));
+        setCart((prev) => {
+          const pruned: Record<string, number> = {};
+          let changed = false;
+          for (const [id, qty] of Object.entries(prev)) {
+            if (validIds.has(id) && qty > 0) {
+              pruned[id] = qty;
+            } else {
+              changed = true;
+            }
+          }
+          if (changed) saveStoredCart(pruned);
+          return changed ? pruned : prev;
+        });
         if (me?.user?.role === 'CONSUMER') setUser(me.user);
       })
       .catch((err) => {
@@ -93,6 +138,11 @@ export default function CustomerStorefrontPage() {
       })
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    if (!cartHydrated) return;
+    saveStoredCart(cart);
+  }, [cart, cartHydrated]);
 
   const cartItems = useMemo(
     () =>
@@ -213,7 +263,11 @@ export default function CustomerStorefrontPage() {
           res.user.fullName === 'Organic HILLS Customer' ? '' : res.user.fullName,
         );
         setAddressInput(res.user.customerProfile?.addressLine ?? '');
-        setPincodeInput(res.user.customerProfile?.pincode ?? '');
+        setPincodeInput(
+          res.user.customerProfile?.pincode ||
+            (checkedPincodeInfo?.serviceable ? checkedPincodeInfo.pincode : '') ||
+            '',
+        );
         setAuthStep('PROFILE');
       } else {
         setAuthModalOpen(false);
@@ -319,11 +373,23 @@ export default function CustomerStorefrontPage() {
           setAuthStep('PHONE');
           setAuthModalOpen(true);
         }}
+        onSignedOut={() => {
+          setUser(null);
+          setWishlistIds([]);
+        }}
       />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-3 py-5 sm:px-4 sm:py-6 space-y-7 sm:space-y-8">
         {/* Pincode Serviceability Check + Waitlist */}
-        <PincodeServiceabilityBar locale={locale} />
+        <PincodeServiceabilityBar
+          locale={locale}
+          onPincodeChecked={(info) => {
+            setCheckedPincodeInfo(info);
+            if (info.serviceable) {
+              setPincodeInput(info.pincode);
+            }
+          }}
+        />
 
         {/* Dynamic Hero Banner Carousel + 7:00 PM Cutoff Card */}
         <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-hills-green via-emerald-800 to-hills-brown p-6 text-white shadow-lg sm:p-8">
@@ -675,16 +741,28 @@ export default function CustomerStorefrontPage() {
                       Cashfree payment session ready ({orderSuccess.gatewayPaymentSessionId.slice(0, 18)}…)
                     </p>
                   ) : null}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOrderSuccess(null);
-                      setCartOpen(false);
-                    }}
-                    className="mt-2 rounded-xl bg-hills-green px-4 py-2 text-xs font-semibold text-white"
-                  >
-                    Continue Shopping
-                  </button>
+                  <div className="flex flex-wrap justify-center gap-2 pt-2">
+                    <Link
+                      href="/orders"
+                      onClick={() => {
+                        setOrderSuccess(null);
+                        setCartOpen(false);
+                      }}
+                      className="rounded-xl bg-hills-green px-4 py-2 text-xs font-semibold text-white hover:bg-hills-green-hover"
+                    >
+                      View My Orders →
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOrderSuccess(null);
+                        setCartOpen(false);
+                      }}
+                      className="rounded-xl border border-hills-border bg-white px-4 py-2 text-xs font-semibold text-hills-text hover:bg-hills-subtle"
+                    >
+                      Continue Shopping
+                    </button>
+                  </div>
                 </div>
               ) : cartItems.length === 0 ? (
                 <p className="py-12 text-center text-sm text-hills-muted">
@@ -953,6 +1031,15 @@ export default function CustomerStorefrontPage() {
                   placeholder="6-Digit Area Pincode (Auto-Assigns Delivery Route)"
                   className="w-full rounded-xl border border-hills-border px-3.5 py-2.5 text-sm tabular-nums"
                 />
+                {checkedPincodeInfo?.serviceable &&
+                pincodeInput === checkedPincodeInfo.pincode ? (
+                  <p className="text-[11px] font-semibold text-hills-green">
+                    ✓ Pincode {checkedPincodeInfo.pincode} verified
+                    {checkedPincodeInfo.zoneName
+                      ? ` · Delivery Area: ${checkedPincodeInfo.zoneName}`
+                      : ''}
+                  </p>
+                ) : null}
                 <button
                   type="button"
                   onClick={handleUseBrowserGps}

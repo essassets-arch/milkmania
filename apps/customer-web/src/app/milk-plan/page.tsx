@@ -331,7 +331,14 @@ export default function MilkPlanPage() {
 
   return (
     <div className="min-h-screen flex flex-col pb-20 md:pb-0">
-      <StoreHeader user={user} />
+      <StoreHeader
+        user={user}
+        onSignedOut={() => {
+          setUser(null);
+          setMonthData(null);
+          setQuantities({});
+        }}
+      />
 
       <main className="mx-auto w-full max-w-4xl flex-1 px-3 py-5 sm:px-4 sm:py-8 space-y-5 sm:space-y-6">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">

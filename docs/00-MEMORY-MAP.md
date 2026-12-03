@@ -123,6 +123,9 @@
 - **`apps/finance-web` (`@milkmania/finance-web`, port `3001`, `FINANCE` role guard):**
   - `/login`, `/` (Command-Center Overview), `/payments` (receipt zoom/rotate/lightbox + Approve with `Idempotency-Key` / Reject + Admin override history), `/accounts` & `/accounts/[customerId]` (Ledger, Payments, Billing, Milk Calendar tabs), `/billing` (month/range calculator explicitly showing `leaveDaysExcluded`), `/ledger` (double-entry ledger), `/supply` (read-only cost & reconciliation), `/activity` (read-only audit log).
   - Core files: `src/lib/{api-client,finance-api,auth-context,copy,format,env,types}.ts`, `src/components/finance/{ReceiptZoomViewer,PaymentReviewDrawer}.tsx`, `src/components/layout/{AuthGuard,FinanceShell}.tsx`, `public/brand/*`, `src/app/icon.png`.
+- **`apps/customer-web` (`@milkmania/customer-web`, `/store` public storefront + `CONSUMER` self-service):**
+  - `/` (Farm Store with persistent `localStorage` cart, pincode check + waitlist + onboarding handoff, prepaid saver packs, OTP login), `/milk-plan` (Daily Milk Calendar), `/orders` (My Orders 4-step tracker + PDF invoices, UPI/bank payment screenshot upload, Wallet Statement ledger), `/support` (Monthly PDF bills, support tickets, FAQs & policies), `/privacy`.
+  - Core files: `src/lib/{store-api,store-storage,env}.ts`, `src/components/{StoreChrome,StoreV3Widgets,CookieConsentBanner}.tsx`.
 - **Web Auth & Build Contracts:**
   - `src/lib/api-client.ts` holds `csrfToken` in memory, bootstraps `GET /api/v1/auth/csrf` before `/auth/refresh` and `/auth/logout` when null, retries once on `403 CSRF_INVALID`, refreshes once on `401`, and uses `fetchBlob` for private receipt images.
   - `next.config.ts` sets `output: 'standalone'` on Linux/Docker (`infra/Dockerfile.web`) or when `NEXT_OUTPUT_STANDALONE=true`, while avoiding Windows symlink `EPERM` during local `next build`.

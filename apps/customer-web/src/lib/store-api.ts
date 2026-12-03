@@ -106,6 +106,78 @@ export interface FaqItemPublic {
   answer: string;
 }
 
+export interface CustomerOrderItem {
+  id: string;
+  addonProductId: string;
+  productNameSnapshot: string;
+  unitLabelSnapshot: string;
+  quantity: number;
+  unitPriceMinor: number;
+  unitPriceFormatted: string;
+  lineTotalMinor: number;
+  lineTotalFormatted: string;
+}
+
+export interface CustomerOrder {
+  id: string;
+  orderNumber: string;
+  subtotalMinor: number;
+  discountMinor: number;
+  gstMinor: number;
+  gstFormatted: string;
+  deliveryFeeMinor: number;
+  deliveryFeeFormatted: string;
+  couponCode: string | null;
+  totalAmountMinor: number;
+  totalAmountFormatted: string;
+  paymentMethod: string;
+  paymentMethodLabel: string;
+  paymentGatewayStatus: string;
+  paymentGatewayStatusLabel: string;
+  deliveryAddress: string;
+  deliveryNote: string | null;
+  status: 'PLACED' | 'CONFIRMED' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'CANCELLED';
+  statusLabel: string;
+  items: CustomerOrderItem[];
+  createdAt: string;
+}
+
+export interface CustomerBalanceSummary {
+  balanceMinor: number;
+  balanceFormatted: string;
+  amountDueMinor: number;
+  amountDueFormatted: string;
+  advanceCreditMinor: number;
+  advanceCreditFormatted: string;
+}
+
+export interface CustomerP2pPayment {
+  id: string;
+  amountMinor: number;
+  amountFormatted: string;
+  referenceNote: string | null;
+  screenshotUrl: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  statusLabel: string;
+  reviewReason: string | null;
+  isOverridden: boolean;
+  overrideReason: string | null;
+  createdAt: string;
+}
+
+export interface CustomerLedgerEntry {
+  id: string;
+  entryType: string;
+  entryTypeLabel?: string;
+  direction: 'CREDIT' | 'DEBIT';
+  amountMinor: number;
+  amountFormatted: string;
+  balanceAfterMinor: number;
+  balanceAfterFormatted: string;
+  description: string;
+  createdAt: string;
+}
+
 export interface PublicCatalogProduct {
   id: string;
   name: string;
@@ -354,6 +426,62 @@ export const storeApi = {
   },
   getMonthlyInvoicePdfUrl(month: string) {
     return `${env.apiUrl}/invoices/monthly/${month}/pdf`;
+  },
+  getOrderInvoicePdfUrl(orderId: string) {
+    return `${env.apiUrl}/invoices/order/${orderId}/pdf`;
+  },
+  getMyOrders(page = 1, limit = 25) {
+    return storeFetch<{
+      items: CustomerOrder[];
+      meta: { page: number; limit: number; total: number; totalPages: number };
+    }>(`/orders/my?page=${page}&limit=${limit}`);
+  },
+  getMyP2pPayments(page = 1, limit = 25) {
+    return storeFetch<{
+      balanceSummary: CustomerBalanceSummary;
+      items: CustomerP2pPayment[];
+      meta: { page: number; limit: number; total: number; totalPages: number };
+    }>(`/p2p-payments/my?page=${page}&limit=${limit}`);
+  },
+  async submitP2pPayment(params: {
+    amountMinor: number;
+    referenceNote?: string;
+    screenshot: File;
+  }) {
+    const token = await ensureCsrf();
+    const form = new FormData();
+    form.append('amountMinor', String(params.amountMinor));
+    if (params.referenceNote?.trim()) {
+      form.append('referenceNote', params.referenceNote.trim());
+    }
+    form.append('screenshot', params.screenshot);
+
+    const key = `web_p2p_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    const res = await fetch(`${env.apiUrl}/p2p-payments`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'X-CSRF-Token': token,
+        'Idempotency-Key': key,
+      },
+      body: form,
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      const err = (await res.json().catch(() => null)) as {
+        code?: string;
+        userMessage?: string;
+      } | null;
+      throw new Error(getPlainErrorMessage(err?.code, err?.userMessage));
+    }
+    return (await res.json()) as CustomerP2pPayment;
+  },
+  getMyLedger(page = 1, limit = 30) {
+    return storeFetch<{
+      balanceSummary: CustomerBalanceSummary;
+      items: CustomerLedgerEntry[];
+      meta: { page: number; limit: number; total: number; totalPages: number };
+    }>(`/finance/ledger/my?page=${page}&limit=${limit}`);
   },
   purchasePrepaidPack(offerId: string) {
     const key = `pack_${offerId}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;

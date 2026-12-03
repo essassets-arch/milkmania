@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Bell,
@@ -20,19 +20,36 @@ import {
   type PublicCatalogProduct,
   type StoreUser,
 } from '@/lib/store-api';
+import {
+  loadSavedPincode,
+  saveCheckedPincode,
+  type SavedPincodeInfo,
+} from '@/lib/store-storage';
 
-export function PincodeServiceabilityBar({ locale }: { locale: StoreLocale }) {
+export function PincodeServiceabilityBar({
+  locale,
+  onPincodeChecked,
+}: {
+  locale: StoreLocale;
+  onPincodeChecked?: (info: SavedPincodeInfo) => void;
+}) {
   const t = STORE_TRANSLATIONS[locale];
   const [pincode, setPincode] = useState('');
-  const [result, setResult] = useState<{
-    pincode: string;
-    serviceable: boolean;
-    city: string | null;
-    areaName: string | null;
-  } | null>(null);
+  const [result, setResult] = useState<SavedPincodeInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const [waitPhone, setWaitPhone] = useState('');
   const [waitSaved, setWaitSaved] = useState(false);
+
+  useEffect(() => {
+    const saved = loadSavedPincode();
+    if (saved) {
+      setPincode(saved.pincode);
+      setResult(saved);
+      onPincodeChecked?.(saved);
+    }
+    // Run once on mount to hydrate saved pincode
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleCheck = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,7 +59,16 @@ export function PincodeServiceabilityBar({ locale }: { locale: StoreLocale }) {
     setWaitSaved(false);
     try {
       const res = await storeApi.checkPincode(cleaned);
-      setResult(res);
+      const info: SavedPincodeInfo = {
+        pincode: res.pincode,
+        serviceable: res.serviceable,
+        city: res.city,
+        areaName: res.areaName,
+        zoneName: res.zoneName ?? null,
+      };
+      setResult(info);
+      saveCheckedPincode(info);
+      onPincodeChecked?.(info);
     } catch {
       setResult(null);
     } finally {
@@ -98,7 +124,11 @@ export function PincodeServiceabilityBar({ locale }: { locale: StoreLocale }) {
             <CheckCircle2 className="h-4 w-4 shrink-0" />
             <span>
               {t.serviceableMsg}{' '}
-              {result.areaName ? `(${result.areaName}, ${result.city})` : result.city}
+              {result.zoneName
+                ? `(${result.zoneName}${result.city ? ` · ${result.city}` : ''})`
+                : result.areaName
+                  ? `(${result.areaName}, ${result.city})`
+                  : result.city}
             </span>
           </div>
         ) : (
