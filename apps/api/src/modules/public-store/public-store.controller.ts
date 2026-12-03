@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, Header, Post, Req, Res } from '@nestjs/common';
 import { PaymentMethod, UserRole } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
@@ -123,6 +123,7 @@ export class PublicStoreController {
 
   @Get('catalog')
   @Public()
+  @Header('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate')
   getCatalog() {
     return this.publicStoreService.getPublicCatalog();
   }

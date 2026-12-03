@@ -342,7 +342,7 @@ async function storeFetch<T>(
 
 export const storeApi = {
   getCatalog() {
-    return storeFetch<PublicCatalogResponse>('/public/catalog');
+    return storeFetch<PublicCatalogResponse>(`/public/catalog?_t=${Date.now()}`);
   },
   getMe() {
     return storeFetch<{ user: StoreUser | null }>('/auth/session');

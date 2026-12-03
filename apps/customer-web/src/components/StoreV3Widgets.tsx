@@ -379,6 +379,16 @@ export function ProductDetailModal({
           </div>
         </div>
 
+        {product.imageUrl ? (
+          <div className="overflow-hidden rounded-2xl border border-hills-border bg-hills-canvas">
+            <img
+              src={product.imageUrl}
+              alt={product.name}
+              className="h-52 w-full object-cover"
+            />
+          </div>
+        ) : null}
+
         <div className="flex items-baseline gap-2.5">
           <span className="text-2xl font-black text-hills-brown tabular-nums">
             {product.priceFormatted}

@@ -64,7 +64,7 @@ function CatalogInner() {
   const [bSubtitle, setBSubtitle] = useState('');
   const [bImageUrl, setBImageUrl] = useState('');
   const [bTargetProdId, setBTargetProdId] = useState('');
-  const [bOrder, setBOrder] = useState('1');
+  const [bOrder, setBOrder] = useState('0');
   const [bActive, setBActive] = useState(true);
   const [savingBanner, setSavingBanner] = useState(false);
   const savingBannerRef = useRef(false);
@@ -245,7 +245,7 @@ function CatalogInner() {
     setBSubtitle('');
     setBImageUrl('');
     setBTargetProdId(products[0]?.id ?? '');
-    setBOrder(String(banners.length + 1));
+    setBOrder('0');
     setBActive(true);
     setBannerDrawerOpen(true);
   };

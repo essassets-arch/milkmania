@@ -196,6 +196,27 @@ export default function CustomerStorefrontPage() {
     saveStoredCart(cart);
   }, [cart, cartHydrated]);
 
+  // Auto-refresh live catalog when switching back to this tab (so Admin edits appear immediately)
+  useEffect(() => {
+    let lastRefreshMs = Date.now();
+    const refreshCatalog = () => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastRefreshMs < 4000) return;
+      lastRefreshMs = now;
+      storeApi
+        .getCatalog()
+        .then((cat) => setCatalog(cat))
+        .catch(() => undefined);
+    };
+    window.addEventListener('focus', refreshCatalog);
+    document.addEventListener('visibilitychange', refreshCatalog);
+    return () => {
+      window.removeEventListener('focus', refreshCatalog);
+      document.removeEventListener('visibilitychange', refreshCatalog);
+    };
+  }, []);
+
   const cartItems = useMemo(
     () =>
       Object.entries(cart)
@@ -269,6 +290,14 @@ export default function CustomerStorefrontPage() {
   const t = STORE_TRANSLATIONS[locale];
   const banners = catalog?.banners ?? [];
   const activeBanner = banners[activeBannerIdx % Math.max(1, banners.length)];
+
+  useEffect(() => {
+    if (banners.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setActiveBannerIdx((idx) => (idx + 1) % banners.length);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [banners.length]);
 
   const adjustCart = (productId: string, delta: number, minQty = 1) => {
     setCart((prev) => {
@@ -471,7 +500,17 @@ export default function CustomerStorefrontPage() {
 
         {/* Dynamic Hero Banner Carousel + 7:00 PM Cutoff Card */}
         <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-hills-green via-emerald-800 to-hills-brown p-6 text-white shadow-lg sm:p-8">
-          <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
+          {activeBanner?.imageUrl ? (
+            <>
+              <img
+                src={activeBanner.imageUrl}
+                alt={activeBanner.title}
+                className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+              />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/75 via-emerald-950/60 to-black/45" />
+            </>
+          ) : null}
+          <div className="relative z-10 flex flex-col justify-between gap-6 md:flex-row md:items-center">
             <div className="max-w-xl space-y-3">
               <span className="inline-block rounded-full bg-white/15 px-3 py-1 text-xs font-bold uppercase tracking-wider">
                 Direct From Farm · Zero Middlemen
@@ -485,6 +524,20 @@ export default function CustomerStorefrontPage() {
                   'Browse freely without signing up. Verify your mobile number with OTP only when you place your order.'}
               </p>
               <div className="flex flex-wrap gap-3 pt-1">
+                {activeBanner?.targetProductId ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = catalog?.products.find(
+                        (p) => p.id === activeBanner.targetProductId,
+                      );
+                      if (target) setDetailProduct(target);
+                    }}
+                    className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-2.5 text-sm font-bold text-hills-brown shadow-sm hover:bg-amber-300"
+                  >
+                    View Featured Offer
+                  </button>
+                ) : null}
                 <Link
                   href="/milk-plan"
                   className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-hills-green shadow-sm hover:bg-emerald-50"
@@ -712,6 +765,15 @@ export default function CustomerStorefrontPage() {
                         onClick={() => setDetailProduct(product)}
                         className="mt-3 block w-full text-left"
                       >
+                        {product.imageUrl ? (
+                          <div className="mb-2.5 overflow-hidden rounded-xl border border-hills-border/80 bg-hills-canvas">
+                            <img
+                              src={product.imageUrl}
+                              alt={product.name}
+                              className="h-32 w-full object-cover transition duration-300 hover:scale-105"
+                            />
+                          </div>
+                        ) : null}
                         <h3 className="text-base font-bold text-hills-text hover:text-hills-green">
                           {product.name}
                         </h3>
