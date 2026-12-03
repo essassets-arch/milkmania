@@ -341,7 +341,7 @@ export const storeApi = {
     return storeFetch<PublicCatalogResponse>('/public/catalog');
   },
   getMe() {
-    return storeFetch<{ user: StoreUser }>('/auth/me');
+    return storeFetch<{ user: StoreUser | null }>('/auth/session');
   },
   logout() {
     return storeFetch<{ ok: boolean }>('/auth/logout', { method: 'POST', body: {} }).finally(

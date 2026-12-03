@@ -1065,6 +1065,55 @@ export class AuthService {
     return { user: this.toSafeUser(user) };
   }
 
+  async getOptionalSession(req: Request): Promise<{ user: ReturnType<AuthService['toSafeUser']> | null }> {
+    const cookieToken =
+      typeof req.cookies?.[AUTH_COOKIES.ACCESS_TOKEN] === 'string'
+        ? (req.cookies[AUTH_COOKIES.ACCESS_TOKEN] as string)
+        : undefined;
+    const authHeader = req.header('authorization');
+    const bearerToken =
+      authHeader && authHeader.toLowerCase().startsWith('bearer ')
+        ? authHeader.slice(7).trim()
+        : undefined;
+    const token = bearerToken || cookieToken;
+    if (!token) {
+      return { user: null };
+    }
+
+    try {
+      const env = getEnv();
+      const payload = await this.jwtService.verifyAsync<{
+        sub?: string;
+        sid?: string;
+        type?: string;
+      }>(token, {
+        secret: env.JWT_ACCESS_SECRET,
+        algorithms: ['HS256'],
+      });
+      if (!payload?.sub || !payload?.sid || payload.type !== 'access') {
+        return { user: null };
+      }
+
+      const session = await this.prisma.userSession.findFirst({
+        where: {
+          id: payload.sid,
+          userId: payload.sub,
+          revokedAt: null,
+          expiresAt: { gt: new Date() },
+        },
+        select: { id: true },
+      });
+      if (!session) {
+        return { user: null };
+      }
+
+      const me = await this.getMe(payload.sub);
+      return me;
+    } catch {
+      return { user: null };
+    }
+  }
+
   private async penalizeLoginFailure(ip: string, normIdent: string): Promise<void> {
     await this.redis.consumeLoginFailure(ip, normIdent);
   }

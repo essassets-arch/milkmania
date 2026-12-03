@@ -89,4 +89,11 @@ export class AuthController {
   async getMe(@CurrentUser() user: AuthenticatedUser) {
     return this.authService.getMe(user.userId);
   }
+
+  @Get('session')
+  @Public()
+  @RateLimit('skip')
+  async getOptionalSession(@Req() req: RequestWithContext) {
+    return this.authService.getOptionalSession(req);
+  }
 }
