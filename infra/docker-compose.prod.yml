@@ -232,6 +232,43 @@ services:
     networks:
       - milkmania-backend
 
+  delivery-web:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.web
+      args:
+        APP_NAME: delivery-web
+        PORT: 3004
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://organic.emperorsmartsolutions.com/api/v1}
+        NEXT_PUBLIC_MAP_TILE_URL: ${NEXT_PUBLIC_MAP_TILE_URL:-https://tile.openstreetmap.org/{z}/{x}/{y}.png}
+        NEXT_PUBLIC_BASE_PATH: ${DELIVERY_BASE_PATH:-/delivery}
+    container_name: milkmania-delivery-web
+    restart: always
+    environment:
+      NODE_ENV: production
+      PORT: 3004
+      HOSTNAME: 0.0.0.0
+      NEXT_PUBLIC_BASE_PATH: ${DELIVERY_BASE_PATH:-/delivery}
+    user: "1000:1000"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3004${DELIVERY_BASE_PATH:-/delivery}/login"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    networks:
+      - milkmania-backend
+
   nginx:
     image: nginx:1.27-alpine
     container_name: milkmania-nginx
@@ -250,6 +287,8 @@ services:
       vendor-web:
         condition: service_healthy
       customer-web:
+        condition: service_healthy
+      delivery-web:
         condition: service_healthy
     deploy:
       resources:

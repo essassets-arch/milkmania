@@ -571,6 +571,58 @@ importers:
         specifier: ~5.8.3
         version: 5.8.3
 
+  apps/delivery-web:
+    dependencies:
+      '@milkmania/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
+      lucide-react:
+        specifier: ^0.475.0
+        version: 0.475.0(react@19.3.1)
+      next:
+        specifier: ^15.3.0
+        version: 15.5.29(@babel/core@7.29.16(supports-color@8.1.1))(@types/node@22.20.7)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react:
+        specifier: ^19.0.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.0.0
+        version: 19.3.1(react@19.3.1)
+      zod:
+        specifier: ^3.25.76
+        version: 3.25.76
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.7
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: ^19.0.0
+        version: 19.3.0(@types/react@19.3.3)
+      autoprefixer:
+        specifier: ^10.4.20
+        version: 10.7.1(postcss@8.5.34)
+      eslint:
+        specifier: ^8.57.1
+        version: 8.57.1(supports-color@8.1.1)
+      eslint-config-next:
+        specifier: ^15.3.0
+        version: 15.5.29(eslint@8.57.1(supports-color@8.1.1))(supports-color@8.1.1)(typescript@5.8.3)
+      postcss:
+        specifier: ^8.4.49
+        version: 8.5.34
+      tailwindcss:
+        specifier: ^3.4.17
+        version: 3.4.19(tsx@4.23.15)
+      typescript:
+        specifier: ~5.8.3
+        version: 5.8.3
+      vitest:
+        specifier: ^3.2.7
+        version: 3.2.7(@types/node@22.20.7)(jiti@2.7.0)(jsdom@26.1.0(supports-color@8.1.1))(lightningcss@1.33.0)(supports-color@8.1.1)(terser@5.51.4)(tsx@4.23.15)
+
   apps/finance-web:
     dependencies:
       '@milkmania/shared':

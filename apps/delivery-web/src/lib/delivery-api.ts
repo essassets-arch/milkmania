@@ -1,0 +1,224 @@
+import type { CustomerApprovalStatus, UserRole } from '@milkmania/shared';
+import { apiRequest, buildQueryString, setCsrfToken } from './api-client';
+
+export interface DeliveryBoyProfile {
+  id: string;
+  employeeCode: string | null;
+  vehicleType: string | null;
+  vehicleNumber: string | null;
+  isActive: boolean;
+}
+
+export interface DeliveryAuthUser {
+  id: string;
+  role: UserRole;
+  fullName: string;
+  email: string | null;
+  phone: string;
+  isActive: boolean;
+  deliveryBoyProfile: DeliveryBoyProfile | null;
+}
+
+export interface RouteItem {
+  milkPouchId: string;
+  pouchName: string;
+  volumeMl: number;
+  priceMinor: number;
+  quantity: number;
+  totalVolumeMl: number;
+  lineAmountMinor: number;
+}
+
+export interface DeliveryStop {
+  customerId: string;
+  userId: string;
+  fullName: string;
+  phone: string;
+  addressLine: string;
+  landmark: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  zone: { id: string; name: string; color: string } | null;
+  societyGroup?: { id: string; name: string; sortOrder: number } | null;
+  isSubstituteStop?: boolean;
+  originalDeliveryBoyName?: string | null;
+  deliveryStatus?: 'SCHEDULED' | 'DELIVERED' | 'SKIPPED_LEAVE' | 'MISSED';
+  deliveredAt?: string | null;
+  source: 'DEFAULT_PLAN' | 'OVERRIDE';
+  items: RouteItem[];
+  totalPouches: number;
+  totalLitresMl: number;
+}
+
+export interface DeliveryRouteResponse {
+  date: string;
+  deliveryBoyId: string;
+  substitutedOut?: boolean;
+  coveringBoyCount?: number;
+  deliveredCustomersCount?: number;
+  allocation?: {
+    id: string;
+    allocatedPouches: number;
+    returnedPouches: number;
+    leakageClaims: Array<{
+      id: string;
+      wastedPouches: number;
+      status: 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
+      capturedAt: string;
+      notes: string | null;
+    }>;
+  } | null;
+  deliveries: DeliveryStop[];
+  totalsByPouch: Array<{
+    milkPouchId: string;
+    name: string;
+    volumeMl: number;
+    totalQuantity: number;
+    totalVolumeMl: number;
+  }>;
+  totalPouches: number;
+  totalLitresMl: number;
+  activeCustomerCount: number;
+  skippedOnLeaveCount: number;
+}
+
+export interface MyEarningsResponse {
+  periodMonth: string;
+  startDate: string;
+  endDate: string;
+  earnings: {
+    salaryMode: 'PER_LITRE' | 'PERCENTAGE';
+    payPlanType?: 'PER_DELIVERY' | 'SALARIED';
+    baseSalaryMinor?: number;
+    ratePerLitreMinor: number;
+    commissionBps: number;
+    totalLitres: number;
+    deliveredPouches: number;
+    grossSalaryMinor: number;
+    statementStatus: 'DRAFT' | 'APPROVED' | 'PAID' | null;
+  } | null;
+}
+
+export interface MyCodCashResponse {
+  summary: {
+    deliveryBoyId: string;
+    totalCollectedMinor: number;
+    totalHandedOverMinor: number;
+    cashInHandMinor: number;
+  };
+}
+
+export interface SubmittedCustomer {
+  id: string;
+  fullName: string;
+  phone: string;
+  addressLine: string;
+  landmark: string | null;
+  approvalStatus: CustomerApprovalStatus;
+  approvalStatusLabel: string;
+  rejectionReason: string | null;
+  zone: { id: string; name: string } | null;
+  createdAt: string;
+}
+
+export const deliveryAuthApi = {
+  async login(identifier: string, password: string) {
+    const res = await apiRequest<{ user: DeliveryAuthUser; csrfToken?: string }>(
+      '/auth/login',
+      {
+        method: 'POST',
+        body: { identifier, password, clientType: 'web' },
+        skipCsrf: true,
+        skipAutoRefresh: true,
+      },
+    );
+    if (res.csrfToken) setCsrfToken(res.csrfToken);
+    return res;
+  },
+  me() {
+    return apiRequest<{ user: DeliveryAuthUser }>('/auth/me');
+  },
+  async logout() {
+    try {
+      await apiRequest<{ ok: boolean }>('/auth/logout', {
+        method: 'POST',
+        body: {},
+        skipAutoRefresh: true,
+      });
+    } finally {
+      setCsrfToken(null);
+    }
+  },
+};
+
+export const deliveryApi = {
+  getRouteByDate(date: string) {
+    return apiRequest<DeliveryRouteResponse>(
+      `/deliveries/route${buildQueryString({ date })}`,
+    );
+  },
+  markDelivered(payload: {
+    customerId: string;
+    date: string;
+    codCollectedMinor?: number;
+    deliveryLatitude?: number;
+    deliveryLongitude?: number;
+    notes?: string;
+  }) {
+    return apiRequest<{
+      ok: boolean;
+      deliveryStatus: string;
+      distanceMeters?: number | null;
+      tooFarWarning?: boolean;
+    }>('/deliveries/mark-delivered', {
+      method: 'POST',
+      body: payload,
+    });
+  },
+  submitLeakageClaim(params: {
+    date: string;
+    wastedPouches: number;
+    photo: File;
+    notes?: string;
+  }) {
+    const form = new FormData();
+    form.append('date', params.date);
+    form.append('wastedPouches', String(params.wastedPouches));
+    form.append('capturedAt', new Date().toISOString());
+    if (params.notes?.trim()) {
+      form.append('notes', params.notes.trim());
+    }
+    form.append('photo', params.photo);
+    return apiRequest<{ id: string; status: string }>('/deliveries/leakage-claims', {
+      method: 'POST',
+      body: form,
+    });
+  },
+  submitCustomer(input: {
+    fullName: string;
+    phone: string;
+    email?: string;
+    addressLine: string;
+    landmark?: string;
+    latitude?: number | null;
+    longitude?: number | null;
+    notes?: string;
+  }) {
+    return apiRequest<SubmittedCustomer>('/customers/submit', {
+      method: 'POST',
+      body: input,
+    });
+  },
+  listMySubmissions(params?: { page?: number; limit?: number; search?: string }) {
+    return apiRequest<{
+      items: SubmittedCustomer[];
+      meta: { page: number; limit: number; total: number; totalPages: number };
+    }>(`/customers/my-submissions${buildQueryString(params ?? {})}`);
+  },
+  getMyEarnings(month?: string) {
+    return apiRequest<MyEarningsResponse>(`/salary/my${buildQueryString({ month })}`);
+  },
+  getMyCodCash() {
+    return apiRequest<MyCodCashResponse>('/cod-cash/my');
+  },
+};

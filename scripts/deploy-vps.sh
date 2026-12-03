@@ -27,7 +27,7 @@ for arg in "$@"; do
 done
 
 if [ "${#SERVICES[@]}" -eq 0 ]; then
-  SERVICES=(api admin-web finance-web vendor-web customer-web)
+  SERVICES=(api admin-web finance-web vendor-web customer-web delivery-web)
 fi
 
 if [ -d .git ]; then

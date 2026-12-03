@@ -126,6 +126,8 @@
 - **`apps/customer-web` (`@milkmania/customer-web`, `/store` public storefront + `CONSUMER` self-service):**
   - `/` (Farm Store with persistent `localStorage` cart, pincode check + waitlist + onboarding handoff, prepaid saver packs, OTP login), `/milk-plan` (Daily Milk Calendar), `/orders` (My Orders 4-step tracker + PDF invoices, UPI/bank payment screenshot upload, Wallet Statement ledger), `/support` (Monthly PDF bills, support tickets, FAQs & policies), `/privacy`.
   - Core files: `src/lib/{store-api,store-storage,env}.ts`, `src/components/{StoreChrome,StoreV3Widgets,CookieConsentBanner}.tsx`.
+- **`apps/delivery-web` (`@milkmania/delivery-web`, port `3004`, `/delivery`, `DELIVERY_BOY` role guard):**
+  - `/login` (with progressive lockout + countdown), `/` (Daily Delivery Route, Google Maps navigate, 1-tap Mark Delivered, Leakage photo proof), `/add-customer` (browser GPS pin onboarding), `/submissions` (My Customer Requests), `/account` (Monthly Earnings & COD Cash-in-Hand).
 - **Web Auth & Build Contracts:**
   - `src/lib/api-client.ts` holds `csrfToken` in memory, bootstraps `GET /api/v1/auth/csrf` before `/auth/refresh` and `/auth/logout` when null, retries once on `403 CSRF_INVALID`, refreshes once on `401`, and uses `fetchBlob` for private receipt images.
   - `next.config.ts` sets `output: 'standalone'` on Linux/Docker (`infra/Dockerfile.web`) or when `NEXT_OUTPUT_STANDALONE=true`, while avoiding Windows symlink `EPERM` during local `next build`.
