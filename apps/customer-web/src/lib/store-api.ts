@@ -472,8 +472,36 @@ export const storeApi = {
   createTicket(body: { subject: string; description: string; category?: string }) {
     return storeFetch('/tickets', { method: 'POST', body });
   },
+  replyToTicket(ticketId: string, message: string) {
+    return storeFetch(`/tickets/${ticketId}/reply`, {
+      method: 'POST',
+      body: { message },
+    });
+  },
   getMonthlyInvoicePdfUrl(month: string) {
     return `${env.apiUrl}/invoices/monthly/${month}/pdf`;
+  },
+  async downloadMonthlyInvoicePdf(month: string): Promise<void> {
+    const res = await fetch(`${env.apiUrl}/invoices/monthly/${encodeURIComponent(month)}/pdf`, {
+      credentials: 'include',
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      const err = (await res.json().catch(() => null)) as {
+        code?: string;
+        userMessage?: string;
+      } | null;
+      throw new Error(getPlainErrorMessage(err?.code, err?.userMessage));
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Organic-HILLS-Statement-${month}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
   },
   getOrderInvoicePdfUrl(orderId: string) {
     return `${env.apiUrl}/invoices/order/${orderId}/pdf`;
