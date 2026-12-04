@@ -18,6 +18,20 @@ const ALLOWED_RECEIPT_MIMES = new Map<string, string>([
   ['application/pdf', 'pdf'],
 ]);
 
+const ALLOWED_CATALOG_IMAGE_MIMES = new Map<string, string>([
+  ['image/jpeg', 'jpg'],
+  ['image/png', 'png'],
+  ['image/webp', 'webp'],
+]);
+
+const EXT_TO_IMAGE_MIME = new Map<string, string>([
+  ['jpg', 'image/jpeg'],
+  ['png', 'image/png'],
+  ['webp', 'image/webp'],
+]);
+
+const CATALOG_IMAGE_KEY_REGEX = /^cat_[0-9a-f-]{36}\.(jpg|png|webp)$/;
+
 export interface StoredReceiptFile {
   fileKey: string;
   mimeType: string;
@@ -112,6 +126,91 @@ export class ReceiptStorageService {
         code: 'RECEIPT_NOT_FOUND',
         message: getPlainErrorMessage('RECEIPT_NOT_FOUND'),
         userMessage: getPlainErrorMessage('RECEIPT_NOT_FOUND'),
+      });
+    }
+  }
+
+  private getCatalogDir(): string {
+    const dir = path.join(this.getUploadDir(), 'catalog');
+    fs.mkdirSync(dir, { recursive: true });
+    return dir;
+  }
+
+  async savePublicCatalogImage(
+    file: Express.Multer.File | undefined,
+  ): Promise<StoredReceiptFile> {
+    if (!file || !file.buffer || file.buffer.length === 0) {
+      throw new BadRequestException({
+        code: 'INVALID_FILE',
+        message: 'Please select an image file to upload.',
+        userMessage: 'Please select an image file to upload.',
+      });
+    }
+
+    const maxBytes = Math.min(getEnv().MAX_UPLOAD_BYTES, 5 * 1024 * 1024);
+    if (file.buffer.length > maxBytes) {
+      throw new PayloadTooLargeException({
+        code: 'FILE_TOO_LARGE',
+        message: 'Image must be 5 MB or smaller.',
+        userMessage: 'Image must be 5 MB or smaller.',
+      });
+    }
+
+    const detected = await fromBuffer(file.buffer).catch(() => undefined);
+    if (!detected || !ALLOWED_CATALOG_IMAGE_MIMES.has(detected.mime)) {
+      throw new BadRequestException({
+        code: 'INVALID_FILE_TYPE',
+        message: 'Only JPG, PNG, or WebP images are supported.',
+        userMessage: 'Only JPG, PNG, or WebP images are supported.',
+      });
+    }
+
+    const ext = ALLOWED_CATALOG_IMAGE_MIMES.get(detected.mime)!;
+    const fileKey = `cat_${randomUUID()}.${ext}`;
+    const fullPath = path.join(this.getCatalogDir(), fileKey);
+    await fs.promises.writeFile(fullPath, file.buffer);
+
+    return {
+      fileKey,
+      mimeType: detected.mime,
+      sizeBytes: file.buffer.length,
+    };
+  }
+
+  async openPublicCatalogImageStream(
+    fileKey: string,
+  ): Promise<{ stream: fs.ReadStream; sizeBytes: number; mimeType: string }> {
+    const match = CATALOG_IMAGE_KEY_REGEX.exec(fileKey);
+    if (!match) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'Image not found.',
+        userMessage: 'Image not found.',
+      });
+    }
+    const ext = match[1]!;
+    const dir = this.getCatalogDir();
+    const fullPath = path.resolve(dir, fileKey);
+    if (!fullPath.startsWith(dir + path.sep)) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'Image not found.',
+        userMessage: 'Image not found.',
+      });
+    }
+    try {
+      const stat = await fs.promises.stat(fullPath);
+      if (!stat.isFile()) throw new Error('Not a file');
+      return {
+        stream: fs.createReadStream(fullPath),
+        sizeBytes: stat.size,
+        mimeType: EXT_TO_IMAGE_MIME.get(ext) ?? 'application/octet-stream',
+      };
+    } catch {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: 'Image not found.',
+        userMessage: 'Image not found.',
       });
     }
   }

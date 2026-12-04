@@ -2,9 +2,10 @@
 
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Image as ImageIcon, Package, Plus, Trash2 } from 'lucide-react';
-import { addonsApi, promoBannersApi } from '@/lib/admin-api';
+import { Image as ImageIcon, Package, Plus, Trash2, Upload, X } from 'lucide-react';
+import { addonsApi, catalogMediaApi, promoBannersApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
+import { env } from '@/lib/env';
 import { paiseToRupeeInput, rupeesToPaise } from '@/lib/format';
 import type { AddonProductDto, PromoBannerDto } from '@/lib/types';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -14,6 +15,22 @@ import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
+
+const ALLOWED_CATALOG_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_CATALOG_IMG_BYTES = 5 * 1024 * 1024;
+
+function resolvePreviewUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    return trimmed;
+  }
+  if (trimmed.startsWith('/api/v1/')) {
+    const apiBase = env.apiUrl.replace(/\/api\/v1\/?$/, '');
+    return apiBase ? `${apiBase}${trimmed}` : trimmed;
+  }
+  return trimmed;
+}
 
 function CatalogInner() {
   const router = useRouter();
@@ -51,6 +68,8 @@ function CatalogInner() {
   const [pMinQty, setPMinQty] = useState('1');
   const [pMinOrderRs, setPMinOrderRs] = useState('0');
   const [pImageUrl, setPImageUrl] = useState('');
+  const [uploadingProdImg, setUploadingProdImg] = useState(false);
+  const [prodImgBroken, setProdImgBroken] = useState(false);
   const [pDesc, setPDesc] = useState('');
   const [pSort, setPSort] = useState('1');
   const [pActive, setPActive] = useState(true);
@@ -63,6 +82,8 @@ function CatalogInner() {
   const [bTitle, setBTitle] = useState('');
   const [bSubtitle, setBSubtitle] = useState('');
   const [bImageUrl, setBImageUrl] = useState('');
+  const [uploadingBannerImg, setUploadingBannerImg] = useState(false);
+  const [bannerImgBroken, setBannerImgBroken] = useState(false);
   const [bTargetProdId, setBTargetProdId] = useState('');
   const [bOrder, setBOrder] = useState('0');
   const [bActive, setBActive] = useState(true);
@@ -118,6 +139,46 @@ function CatalogInner() {
     const sp = new URLSearchParams(searchParams.toString());
     sp.set('tab', tab);
     router.replace(`${pathname}?${sp.toString()}`);
+  };
+
+  const handleUploadCatalogImage = async (
+    target: 'product' | 'banner',
+    file: File | null,
+  ) => {
+    if (!file) return;
+    if (!ALLOWED_CATALOG_MIMES.has(file.type)) {
+      showToast('Please upload a JPG, PNG, or WebP image.', 'error');
+      return;
+    }
+    if (file.size > MAX_CATALOG_IMG_BYTES) {
+      showToast('Image must be 5 MB or smaller.', 'error');
+      return;
+    }
+
+    if (target === 'product') setUploadingProdImg(true);
+    else setUploadingBannerImg(true);
+
+    try {
+      const uploaded = await catalogMediaApi.uploadImage(file);
+      if (target === 'product') {
+        setPImageUrl(uploaded.imageUrl);
+        setProdImgBroken(false);
+      } else {
+        setBImageUrl(uploaded.imageUrl);
+        setBannerImgBroken(false);
+      }
+      showToast('Image uploaded successfully.');
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError
+          ? err.userMessage
+          : 'Could not upload image right now.',
+        'error',
+      );
+    } finally {
+      if (target === 'product') setUploadingProdImg(false);
+      else setUploadingBannerImg(false);
+    }
   };
 
   const openCreateProd = () => {
@@ -648,18 +709,85 @@ function CatalogInner() {
               />
             </div>
           </div>
-          <div>
-            <label htmlFor="prod-img" className="block text-sm font-medium">
-              Image Link (optional)
+          {/* Product Image Upload + URL + Criteria */}
+          <div className="rounded-xl border border-hills-border bg-hills-canvas/50 p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="prod-img" className="text-sm font-medium text-hills-text">
+                Product Image (Upload or URL)
+              </label>
+              {pImageUrl.trim() ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPImageUrl('');
+                    setProdImgBroken(false);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2 py-0.5 text-xs font-medium text-red-700 hover:bg-red-50"
+                >
+                  <X className="h-3 w-3" />
+                  Clear
+                </button>
+              ) : null}
+            </div>
+
+            {pImageUrl.trim() ? (
+              <div className="overflow-hidden rounded-xl border border-hills-border bg-white">
+                {prodImgBroken ? (
+                  <div className="flex h-36 items-center justify-center bg-amber-50 px-4 text-center text-xs text-amber-800">
+                    Could not load preview from this link. Please check the URL or upload an image file directly.
+                  </div>
+                ) : (
+                  <img
+                    src={resolvePreviewUrl(pImageUrl)}
+                    alt={pName || 'Product preview'}
+                    onError={() => setProdImgBroken(true)}
+                    className="aspect-[4/3] max-h-44 w-full object-cover"
+                  />
+                )}
+              </div>
+            ) : null}
+
+            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-hills-green/50 bg-white px-3 py-2.5 text-xs font-semibold text-hills-green hover:bg-hills-green-soft/40">
+              <Upload className="h-4 w-4" />
+              {uploadingProdImg ? 'Uploading image...' : 'Upload Product Image from Device'}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                disabled={uploadingProdImg}
+                className="hidden"
+                onChange={(e) => {
+                  void handleUploadCatalogImage('product', e.target.files?.[0] ?? null);
+                  e.target.value = '';
+                }}
+              />
             </label>
-            <input
-              id="prod-img"
-              type="text"
-              value={pImageUrl}
-              onChange={(e) => setPImageUrl(e.target.value)}
-              placeholder="/brand/organic-hills-banner.png or https://..."
-              className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
-            />
+
+            <div>
+              <input
+                id="prod-img"
+                type="text"
+                value={pImageUrl}
+                onChange={(e) => {
+                  setPImageUrl(e.target.value);
+                  setProdImgBroken(false);
+                }}
+                placeholder="Or paste image URL: https://... or /brand/organic-hills-banner.png"
+                className="w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div className="rounded-lg bg-white/80 px-3 py-2 text-[11px] leading-relaxed text-hills-secondary border border-hills-border/70">
+              <p className="font-semibold text-hills-text">Image Requirements:</p>
+              <p>
+                • <strong>Ratio &amp; Size:</strong> 4:3 or 1:1 square (recommended 800×600 px or 800×800 px)
+              </p>
+              <p>
+                • <strong>Format &amp; Limit:</strong> JPG, PNG, or WebP · Max file size 5 MB
+              </p>
+              <p>
+                • <strong>Source:</strong> Upload directly or paste any valid <code>https://</code> image link
+              </p>
+            </div>
           </div>
           <div>
             <label htmlFor="prod-desc" className="block text-sm font-medium">
@@ -908,16 +1036,41 @@ function CatalogInner() {
       >
         <form onSubmit={handleSaveBanner} className="space-y-4">
           {/* Live Banner Preview */}
-          <div className="rounded-2xl border border-hills-border bg-hills-green-soft/60 p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-hills-green">
-              Customer App Preview
-            </p>
-            <p className="mt-1 text-base font-bold text-hills-text">
-              {bTitle || 'Banner Headline'}
-            </p>
-            <p className="mt-0.5 text-xs text-hills-secondary">
-              {bSubtitle || 'Promotional subtitle appears here'}
-            </p>
+          <div className="relative overflow-hidden rounded-2xl border border-hills-border bg-hills-green-soft/60 p-4">
+            {bImageUrl.trim() && !bannerImgBroken ? (
+              <>
+                <img
+                  src={resolvePreviewUrl(bImageUrl)}
+                  alt={bTitle || 'Banner preview'}
+                  onError={() => setBannerImgBroken(true)}
+                  className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+                />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/75 via-emerald-950/60 to-black/40" />
+              </>
+            ) : null}
+            <div className="relative z-10">
+              <p
+                className={`text-[11px] font-semibold uppercase tracking-wide ${
+                  bImageUrl.trim() && !bannerImgBroken ? 'text-emerald-200' : 'text-hills-green'
+                }`}
+              >
+                Customer App Preview
+              </p>
+              <p
+                className={`mt-1 text-base font-bold ${
+                  bImageUrl.trim() && !bannerImgBroken ? 'text-white' : 'text-hills-text'
+                }`}
+              >
+                {bTitle || 'Banner Headline'}
+              </p>
+              <p
+                className={`mt-0.5 text-xs ${
+                  bImageUrl.trim() && !bannerImgBroken ? 'text-emerald-50/90' : 'text-hills-secondary'
+                }`}
+              >
+                {bSubtitle || 'Promotional subtitle appears here'}
+              </p>
+            </div>
           </div>
 
           <div>
@@ -963,31 +1116,85 @@ function CatalogInner() {
               ))}
             </select>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="ban-order" className="block text-sm font-medium">
-                Display Order
+          <div>
+            <label htmlFor="ban-order" className="block text-sm font-medium">
+              Display Order
+            </label>
+            <input
+              id="ban-order"
+              type="number"
+              min={0}
+              value={bOrder}
+              onChange={(e) => setBOrder(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm tabular-nums"
+            />
+          </div>
+
+          {/* Banner Image Upload + URL + Criteria */}
+          <div className="rounded-xl border border-hills-border bg-hills-canvas/50 p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="ban-img" className="text-sm font-medium text-hills-text">
+                Banner Image (Upload or URL)
               </label>
-              <input
-                id="ban-order"
-                type="number"
-                min={0}
-                value={bOrder}
-                onChange={(e) => setBOrder(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm tabular-nums"
-              />
+              {bImageUrl.trim() ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBImageUrl('');
+                    setBannerImgBroken(false);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2 py-0.5 text-xs font-medium text-red-700 hover:bg-red-50"
+                >
+                  <X className="h-3 w-3" />
+                  Clear
+                </button>
+              ) : null}
             </div>
-            <div>
-              <label htmlFor="ban-img" className="block text-sm font-medium">
-                Image Link (optional)
-              </label>
+
+            {bImageUrl.trim() && bannerImgBroken ? (
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                Could not load preview from this link. Please verify the URL or upload a banner image directly.
+              </p>
+            ) : null}
+
+            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-hills-green/50 bg-white px-3 py-2.5 text-xs font-semibold text-hills-green hover:bg-hills-green-soft/40">
+              <Upload className="h-4 w-4" />
+              {uploadingBannerImg ? 'Uploading banner...' : 'Upload Banner Image from Device'}
               <input
-                id="ban-img"
-                type="text"
-                value={bImageUrl}
-                onChange={(e) => setBImageUrl(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                disabled={uploadingBannerImg}
+                className="hidden"
+                onChange={(e) => {
+                  void handleUploadCatalogImage('banner', e.target.files?.[0] ?? null);
+                  e.target.value = '';
+                }}
               />
+            </label>
+
+            <input
+              id="ban-img"
+              type="text"
+              value={bImageUrl}
+              onChange={(e) => {
+                setBImageUrl(e.target.value);
+                setBannerImgBroken(false);
+              }}
+              placeholder="Or paste image URL: https://... or /brand/organic-hills-banner.png"
+              className="w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+            />
+
+            <div className="rounded-lg bg-white/80 px-3 py-2 text-[11px] leading-relaxed text-hills-secondary border border-hills-border/70">
+              <p className="font-semibold text-hills-text">Banner Image Requirements:</p>
+              <p>
+                • <strong>Ratio &amp; Size:</strong> 16:9 widescreen (recommended 1600×900 px or 1200×675 px)
+              </p>
+              <p>
+                • <strong>Format &amp; Limit:</strong> JPG, PNG, or WebP · Max file size 5 MB
+              </p>
+              <p>
+                • <strong>Tip:</strong> Keep important visuals centered so they display cleanly on both desktop and mobile
+              </p>
             </div>
           </div>
           <label className="inline-flex items-center gap-2 text-sm">

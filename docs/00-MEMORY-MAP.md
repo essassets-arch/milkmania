@@ -79,8 +79,8 @@
   - `GET /api/v1/salary/summary`, `GET /api/v1/salary/my`, `POST /api/v1/salary/generate`, `POST /api/v1/salary/:id/mark-paid` (`FOR UPDATE` + `Idempotency-Key`)
 - **COD Cash-in-Hand Ledger (`/api/v1/cod-cash`):**
   - `GET /api/v1/cod-cash/balances`, `GET /api/v1/cod-cash/my`, `POST /api/v1/cod-cash/collect` (credits customer balance + `LedgerEntry`), `POST /api/v1/cod-cash/handovers` (`FOR UPDATE` + `Idempotency-Key`)
-- **Public Storefront, OTP Auth & Checkout Quote (`/api/v1/public`):**
-  - `GET /api/v1/public/catalog` (`@Public()`), `GET /api/v1/public/pincode-check` (`@Public()`, returns linked `zoneId`/`zoneName`/`assignedDeliveryBoyId`), `POST /api/v1/public/otp/request` (`@Public()`), `POST /api/v1/public/otp/verify` (`@Public()`), `POST /api/v1/public/onboarding` (`@Roles('CONSUMER')`, auto-assigns zone via GPS polygon or 6-digit `pincode`), `POST /api/v1/public/checkout-quote` (`@Public()`)
+- **Public Storefront, OTP Auth, Catalog Media & Checkout Quote (`/api/v1/public`):**
+  - `GET /api/v1/public/catalog` (`@Public()`), `POST /api/v1/public/media/upload` (`SUPER_ADMIN`, JPG/PNG/WebP <= 5 MB stored in isolated `UPLOAD_DIR/catalog`), `GET /api/v1/public/media/:fileKey` (`@Public()`, immutable cache), `GET /api/v1/public/pincode-check` (`@Public()`, returns linked `zoneId`/`zoneName`/`assignedDeliveryBoyId`), `POST /api/v1/public/otp/request` (`@Public()`), `POST /api/v1/public/otp/verify` (`@Public()`), `POST /api/v1/public/onboarding` (`@Roles('CONSUMER')`, auto-assigns zone via GPS polygon or 6-digit `pincode`), `POST /api/v1/public/checkout-quote` (`@Public()`)
 - **Delivery Zones & Auto-Pincode Detection (`/api/v1/zones`):**
   - `POST /api/v1/zones/detect-pincodes` (`SUPER_ADMIN`, OSM Nominatim reverse-geocoding of polygon centroid + interior midpoints), `POST/PATCH /api/v1/zones` auto-syncs `ServiceablePincode.zoneId`; `CustomerProfile.pincode` enables pincode-based fallback zone & partner auto-assignment across `/auth/register`, `/public/onboarding`, and `/customers`.
 - **Coupons (`/api/v1/coupons`) & Payment Gateway Webhooks (`/api/v1/payments/webhooks`):**

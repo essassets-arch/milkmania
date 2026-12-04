@@ -1,6 +1,20 @@
-import { Body, Controller, Get, Header, Post, Req, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  Param,
+  Post,
+  Req,
+  Res,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { PaymentMethod, UserRole } from '@prisma/client';
 import { Type } from 'class-transformer';
+import { memoryStorage } from 'multer';
 import {
   IsArray,
   IsEnum,
@@ -25,6 +39,7 @@ import { RateLimit } from '../../common/decorators/rate-limit.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { SkipCsrf } from '../../common/decorators/skip-csrf.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
+import { ReceiptStorageService } from '../../common/uploads/receipt-storage.service';
 import { PublicStoreService } from './public-store.service';
 
 class RequestOtpDto {
@@ -119,7 +134,46 @@ class CheckoutQuoteDto {
 
 @Controller('public')
 export class PublicStoreController {
-  constructor(private readonly publicStoreService: PublicStoreService) {}
+  constructor(
+    private readonly publicStoreService: PublicStoreService,
+    private readonly storage: ReceiptStorageService,
+  ) {}
+
+  @Post('media/upload')
+  @Roles(UserRole.SUPER_ADMIN)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: 5 * 1024 * 1024 },
+    }),
+  )
+  async uploadCatalogImage(
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ) {
+    const stored = await this.storage.savePublicCatalogImage(file);
+    return {
+      fileKey: stored.fileKey,
+      imageUrl: `/api/v1/public/media/${stored.fileKey}`,
+      mimeType: stored.mimeType,
+      sizeBytes: stored.sizeBytes,
+    };
+  }
+
+  @Get('media/:fileKey')
+  @Public()
+  @RateLimit('skip')
+  async serveCatalogImage(
+    @Param('fileKey') fileKey: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { stream, mimeType, sizeBytes } =
+      await this.storage.openPublicCatalogImageStream(fileKey);
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Content-Length', String(sizeBytes));
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return new StreamableFile(stream);
+  }
 
   @Get('catalog')
   @Public()

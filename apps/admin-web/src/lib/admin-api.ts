@@ -580,6 +580,22 @@ export const promoBannersApi = {
   },
 };
 
+export const catalogMediaApi = {
+  uploadImage(file: File) {
+    const formData = new FormData();
+    formData.append('file', file);
+    return apiRequest<{
+      fileKey: string;
+      imageUrl: string;
+      mimeType: string;
+      sizeBytes: number;
+    }>('/public/media/upload', {
+      method: 'POST',
+      body: formData,
+    });
+  },
+};
+
 export const ordersApi = {
   list(
     params: {
