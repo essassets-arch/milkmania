@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Power, Trash2 } from 'lucide-react';
 import { milkPouchesApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import {
@@ -45,6 +45,7 @@ export default function MilkPouchesPage() {
   const [deleteTarget, setDeleteTarget] = useState<MilkPouchDto | null>(null);
   const [deleting, setDeleting] = useState(false);
   const deletingRef = useRef(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
 
   const loadPouches = useCallback(
     async (signal?: AbortSignal) => {
@@ -173,6 +174,30 @@ export default function MilkPouchesPage() {
     }
   };
 
+  const handleToggleActive = async (pouch: MilkPouchDto) => {
+    if (togglingId) return;
+    setTogglingId(pouch.id);
+    try {
+      const nextActive = !pouch.isActive;
+      await milkPouchesApi.update(pouch.id, { isActive: nextActive });
+      showToast(
+        nextActive
+          ? `Enabled "${pouch.name}" — now visible in customer & delivery apps.`
+          : `Disabled "${pouch.name}" — hidden from new customer selections.`,
+      );
+      await loadPouches();
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError
+          ? err.userMessage
+          : 'Could not update milk size status.',
+        'error',
+      );
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
   const handleDelete = async () => {
     if (!deleteTarget || deletingRef.current || deleting) return;
     deletingRef.current = true;
@@ -245,26 +270,61 @@ export default function MilkPouchesPage() {
       header: 'Status',
       render: (row) => (
         <StatusBadge
-          label={row.isActive ? 'Active' : 'Inactive'}
+          label={row.isActive ? 'Active' : 'Disabled'}
           tone={row.isActive ? 'green' : 'neutral'}
         />
       ),
     },
     {
       key: 'actions',
-      header: '',
+      header: 'Actions',
       align: 'right',
       render: (row) => (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            openEdit(row);
-          }}
-          className="rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs font-medium hover:bg-hills-subtle"
-        >
-          Edit
-        </button>
+        <div className="inline-flex items-center justify-end gap-1.5">
+          <button
+            type="button"
+            disabled={togglingId === row.id}
+            onClick={(e) => {
+              e.stopPropagation();
+              void handleToggleActive(row);
+            }}
+            className={
+              row.isActive
+                ? 'inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50'
+                : 'inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-hills-green hover:bg-emerald-100 disabled:opacity-50'
+            }
+          >
+            <Power className="h-3.5 w-3.5" />
+            {togglingId === row.id
+              ? 'Updating...'
+              : row.isActive
+                ? 'Disable'
+                : 'Enable'}
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openEdit(row);
+            }}
+            className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            Edit
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setDeleteTarget(row);
+            }}
+            aria-label={`Delete ${row.name}`}
+            className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-hills-danger hover:bg-red-100"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Delete
+          </button>
+        </div>
       ),
     },
   ];
