@@ -26,16 +26,20 @@ export class CreateDeliveryBoyDto {
   @MaxLength(100)
   fullName!: string;
 
-  @Transform(trimString)
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.replace(/[\s()-]/g, '').trim() : value,
+  )
   @IsString()
-  @Matches(/^(?=(?:.*\d){10,15})\+?[0-9\s()-]{10,18}$/, {
-    message: 'Please enter a valid phone number.',
+  @Matches(/^(\+91|91|0)?[6-9]\d{9}$/, {
+    message: 'Please enter a valid 10-digit mobile number.',
   })
   phone!: string;
 
   @IsOptional()
-  @Transform(trimString)
-  @IsEmail()
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim() || undefined : value,
+  )
+  @IsEmail({}, { message: 'Please enter a valid email address.' })
   @MaxLength(160)
   email?: string;
 
@@ -86,9 +90,13 @@ export class CreateDeliveryBoyDto {
   emergencyContactName?: string;
 
   @IsOptional()
-  @Transform(({ value }) => (typeof value === 'string' && value.trim() === '' ? undefined : typeof value === 'string' ? value.trim() : value))
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.replace(/[\s()-]/g, '').trim() || undefined : value,
+  )
   @IsString()
-  @MaxLength(20)
+  @Matches(/^(\+91|91|0)?[6-9]\d{9}$/, {
+    message: 'Emergency phone must be a valid 10-digit mobile number.',
+  })
   emergencyContactPhone?: string;
 
   @IsOptional()
@@ -102,8 +110,8 @@ export class CreateDeliveryBoyDto {
     typeof value === 'string' ? value.replace(/\s+/g, '').trim() || undefined : value,
   )
   @IsString()
-  @Matches(/^\d{12}$/, {
-    message: 'Aadhaar number must be exactly 12 digits.',
+  @Matches(/^[2-9]\d{11}$/, {
+    message: 'Please enter a valid 12-digit Aadhaar number.',
   })
   aadhaarNumber?: string;
 
@@ -113,7 +121,7 @@ export class CreateDeliveryBoyDto {
   )
   @IsString()
   @Matches(/^[A-Z]{5}\d{4}[A-Z]$/, {
-    message: 'PAN number must be 10 characters (e.g. ABCDE1234F).',
+    message: 'Please enter a valid 10-character PAN number (e.g. ABCDE1234F).',
   })
   panNumber?: string;
 

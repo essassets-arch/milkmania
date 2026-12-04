@@ -28,18 +28,23 @@ export class UpdateDeliveryBoyDto {
   fullName?: string;
 
   @ValidateIf((_obj, value) => value !== undefined)
-  @Transform(trimString)
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.replace(/[\s()-]/g, '').trim() : value,
+  )
   @IsString()
-  @Matches(/^(?=(?:.*\d){10,15})\+?[0-9\s()-]{10,18}$/, {
-    message: 'Please enter a valid phone number.',
+  @Matches(/^(\+91|91|0)?[6-9]\d{9}$/, {
+    message: 'Please enter a valid 10-digit mobile number.',
   })
   phone?: string;
 
   @IsOptional()
-  @Transform(trimString)
-  @IsEmail()
+  @ValidateIf((_obj, value) => value !== null && value !== undefined && value !== '')
+  @Transform(({ value }) =>
+    value === null ? null : typeof value === 'string' ? value.trim() || null : value,
+  )
+  @IsEmail({}, { message: 'Please enter a valid email address.' })
   @MaxLength(160)
-  email?: string;
+  email?: string | null;
 
   @ValidateIf((_obj, value) => value !== undefined)
   @IsString()
@@ -91,10 +96,14 @@ export class UpdateDeliveryBoyDto {
   emergencyContactName?: string | null;
 
   @IsOptional()
-  @ValidateIf((_obj, value) => value !== null && value !== undefined)
-  @Transform(trimString)
+  @ValidateIf((_obj, value) => value !== null && value !== undefined && value !== '')
+  @Transform(({ value }) =>
+    value === null ? null : typeof value === 'string' ? value.replace(/[\s()-]/g, '').trim() || null : value,
+  )
   @IsString()
-  @MaxLength(20)
+  @Matches(/^(\+91|91|0)?[6-9]\d{9}$/, {
+    message: 'Emergency phone must be a valid 10-digit mobile number.',
+  })
   emergencyContactPhone?: string | null;
 
   @IsOptional()
@@ -110,8 +119,8 @@ export class UpdateDeliveryBoyDto {
     value === null ? null : typeof value === 'string' ? value.replace(/\s+/g, '').trim() || null : value,
   )
   @IsString()
-  @Matches(/^\d{12}$/, {
-    message: 'Aadhaar number must be exactly 12 digits.',
+  @Matches(/^[2-9]\d{11}$/, {
+    message: 'Please enter a valid 12-digit Aadhaar number.',
   })
   aadhaarNumber?: string | null;
 
@@ -122,7 +131,7 @@ export class UpdateDeliveryBoyDto {
   )
   @IsString()
   @Matches(/^[A-Z]{5}\d{4}[A-Z]$/, {
-    message: 'PAN number must be 10 characters (e.g. ABCDE1234F).',
+    message: 'Please enter a valid 10-character PAN number (e.g. ABCDE1234F).',
   })
   panNumber?: string | null;
 

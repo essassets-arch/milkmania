@@ -322,7 +322,9 @@ export class DeliveryBoysService {
           licenseNumber: dto.licenseNumber?.trim() || null,
           bloodGroup: dto.bloodGroup?.trim().toUpperCase() || null,
           emergencyContactName: dto.emergencyContactName?.trim() || null,
-          emergencyContactPhone: dto.emergencyContactPhone?.trim() || null,
+          emergencyContactPhone: dto.emergencyContactPhone?.trim()
+            ? normalizePhone(dto.emergencyContactPhone.trim())
+            : null,
           address: dto.address?.trim() || null,
           aadhaarNumber: dto.aadhaarNumber?.replace(/\s+/g, '').trim() || null,
           panNumber: dto.panNumber?.replace(/\s+/g, '').trim().toUpperCase() || null,
@@ -532,7 +534,11 @@ export class DeliveryBoysService {
             ? { emergencyContactName: dto.emergencyContactName?.trim() || null }
             : {}),
           ...(dto.emergencyContactPhone !== undefined
-            ? { emergencyContactPhone: dto.emergencyContactPhone?.trim() || null }
+            ? {
+                emergencyContactPhone: dto.emergencyContactPhone?.trim()
+                  ? normalizePhone(dto.emergencyContactPhone.trim())
+                  : null,
+              }
             : {}),
           ...(dto.address !== undefined
             ? { address: dto.address?.trim() || null }

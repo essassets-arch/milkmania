@@ -11,6 +11,7 @@ import {
   Plus,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { deliveryBoysApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
@@ -24,6 +25,25 @@ import { useToast } from '@/components/ui/ToastProvider';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
 
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const;
+const ALLOWED_PROOF_MIMES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'application/pdf',
+]);
+const MAX_PROOF_BYTES = 5 * 1024 * 1024;
+const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+const MOBILE_10_REGEX = /^[6-9]\d{9}$/;
+const AADHAAR_REGEX = /^[2-9]\d{11}$/;
+const PAN_REGEX = /^[A-Z]{5}\d{4}[A-Z]$/;
+
+function toTenDigitMobile(raw: string | null | undefined): string {
+  if (!raw) return '';
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
+  if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1);
+  return digits.slice(0, 10);
+}
 
 function DeliveryBoysInner() {
   const router = useRouter();
@@ -79,7 +99,10 @@ function DeliveryBoysInner() {
   const [aadhaarNumber, setAadhaarNumber] = useState('');
   const [panNumber, setPanNumber] = useState('');
   const [aadhaarFile, setAadhaarFile] = useState<File | null>(null);
+  const [aadhaarPreviewUrl, setAadhaarPreviewUrl] = useState<string | null>(null);
   const [panFile, setPanFile] = useState<File | null>(null);
+  const [panPreviewUrl, setPanPreviewUrl] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [removingDoc, setRemovingDoc] = useState<'aadhaar' | 'pan' | null>(null);
   const [docPreview, setDocPreview] = useState<{
     url: string;
@@ -141,6 +164,73 @@ function DeliveryBoysInner() {
     };
   }, [docPreview]);
 
+  useEffect(() => {
+    return () => {
+      if (aadhaarPreviewUrl) URL.revokeObjectURL(aadhaarPreviewUrl);
+    };
+  }, [aadhaarPreviewUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (panPreviewUrl) URL.revokeObjectURL(panPreviewUrl);
+    };
+  }, [panPreviewUrl]);
+
+  const handleSelectProofFile = (docType: 'aadhaar' | 'pan', file: File | null) => {
+    const errKey = docType === 'aadhaar' ? 'aadhaarFile' : 'panFile';
+    if (!file) {
+      if (docType === 'aadhaar') {
+        if (aadhaarPreviewUrl) URL.revokeObjectURL(aadhaarPreviewUrl);
+        setAadhaarFile(null);
+        setAadhaarPreviewUrl(null);
+      } else {
+        if (panPreviewUrl) URL.revokeObjectURL(panPreviewUrl);
+        setPanFile(null);
+        setPanPreviewUrl(null);
+      }
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next[errKey];
+        return next;
+      });
+      return;
+    }
+
+    if (!ALLOWED_PROOF_MIMES.has(file.type)) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        [errKey]: 'Only JPG, PNG, WebP images or PDF files are allowed.',
+      }));
+      showToast('Please upload a valid JPG, PNG, WebP image or PDF document.', 'error');
+      return;
+    }
+    if (file.size > MAX_PROOF_BYTES) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        [errKey]: 'File is too large. Maximum allowed size is 5 MB.',
+      }));
+      showToast('ID proof file must be 5 MB or smaller.', 'error');
+      return;
+    }
+
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      delete next[errKey];
+      return next;
+    });
+
+    const preview = file.type.startsWith('image/') ? URL.createObjectURL(file) : null;
+    if (docType === 'aadhaar') {
+      if (aadhaarPreviewUrl) URL.revokeObjectURL(aadhaarPreviewUrl);
+      setAadhaarFile(file);
+      setAadhaarPreviewUrl(preview);
+    } else {
+      if (panPreviewUrl) URL.revokeObjectURL(panPreviewUrl);
+      setPanFile(file);
+      setPanPreviewUrl(preview);
+    }
+  };
+
   const openCreate = () => {
     setEditing(null);
     setFullName('');
@@ -157,8 +247,13 @@ function DeliveryBoysInner() {
     setAddress('');
     setAadhaarNumber('');
     setPanNumber('');
+    if (aadhaarPreviewUrl) URL.revokeObjectURL(aadhaarPreviewUrl);
+    if (panPreviewUrl) URL.revokeObjectURL(panPreviewUrl);
     setAadhaarFile(null);
+    setAadhaarPreviewUrl(null);
     setPanFile(null);
+    setPanPreviewUrl(null);
+    setFieldErrors({});
     setSalaryMode('PER_LITRE');
     setRatePerLitreRs('12');
     setCommissionPct('10');
@@ -169,7 +264,7 @@ function DeliveryBoysInner() {
   const openEdit = (boy: DeliveryBoyDto) => {
     setEditing(boy);
     setFullName(boy.fullName);
-    setPhone(boy.phone);
+    setPhone(toTenDigitMobile(boy.phone));
     setEmail(boy.email ?? '');
     setPassword('');
     setShowPassword(false);
@@ -178,12 +273,17 @@ function DeliveryBoysInner() {
     setVehicleNumber(boy.vehicleNumber ?? '');
     setBloodGroup(boy.bloodGroup ?? '');
     setEmergencyContactName(boy.emergencyContactName ?? '');
-    setEmergencyContactPhone(boy.emergencyContactPhone ?? '');
+    setEmergencyContactPhone(toTenDigitMobile(boy.emergencyContactPhone));
     setAddress(boy.address ?? '');
     setAadhaarNumber(boy.aadhaarNumber ?? '');
     setPanNumber(boy.panNumber ?? '');
+    if (aadhaarPreviewUrl) URL.revokeObjectURL(aadhaarPreviewUrl);
+    if (panPreviewUrl) URL.revokeObjectURL(panPreviewUrl);
     setAadhaarFile(null);
+    setAadhaarPreviewUrl(null);
     setPanFile(null);
+    setPanPreviewUrl(null);
+    setFieldErrors({});
     setSalaryMode(boy.salaryMode ?? 'PER_LITRE');
     setRatePerLitreRs(String(((boy.ratePerLitreMinor ?? 1200) / 100).toFixed(2).replace(/\.00$/, '')));
     setCommissionPct(String(((boy.commissionBps ?? 1000) / 100).toFixed(2).replace(/\.00$/, '')));
@@ -241,26 +341,47 @@ function DeliveryBoysInner() {
     e.preventDefault();
     if (savingRef.current || saving) return;
 
+    const errors: Record<string, string> = {};
+    const cleanPhone = toTenDigitMobile(phone);
+    const cleanEmPhone = toTenDigitMobile(emergencyContactPhone);
+    const cleanEmail = email.trim();
+    const cleanAadhaar = aadhaarNumber.replace(/\D/g, '').trim();
+    const cleanPan = panNumber.replace(/[^A-Za-z0-9]/g, '').trim().toUpperCase();
+
+    if (fullName.trim().length < 2) {
+      errors.fullName = 'Please enter a full name (at least 2 characters).';
+    }
+    if (!MOBILE_10_REGEX.test(cleanPhone)) {
+      errors.phone = 'Enter a valid 10-digit Indian mobile number (starts with 6-9).';
+    }
+    if (cleanEmail && !EMAIL_REGEX.test(cleanEmail)) {
+      errors.email = 'Enter a valid email address (e.g. partner@example.com).';
+    }
     if (!editing && password.length < 10) {
-      showToast('Please set a password with at least 10 characters.', 'error');
-      return;
+      errors.password = 'Password must be at least 10 characters.';
     }
     if (editing && password && password.length < 10) {
-      showToast('New password must be at least 10 characters.', 'error');
-      return;
+      errors.password = 'New password must be at least 10 characters.';
+    }
+    if (cleanEmPhone && !MOBILE_10_REGEX.test(cleanEmPhone)) {
+      errors.emergencyContactPhone = 'Emergency phone must be a valid 10-digit mobile number.';
+    }
+    if (cleanAadhaar && !AADHAAR_REGEX.test(cleanAadhaar)) {
+      errors.aadhaarNumber = 'Enter a valid 12-digit Aadhaar number (cannot start with 0 or 1).';
+    }
+    if (cleanPan && !PAN_REGEX.test(cleanPan)) {
+      errors.panNumber = 'Enter a valid 10-character PAN (e.g. ABCDE1234F).';
     }
 
-    const cleanAadhaar = aadhaarNumber.replace(/\s+/g, '').trim();
-    if (cleanAadhaar && !/^\d{12}$/.test(cleanAadhaar)) {
-      showToast('Aadhaar number must be exactly 12 digits.', 'error');
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      showToast(
+        Object.values(errors)[0] ?? 'Please check the highlighted fields.',
+        'error',
+      );
       return;
     }
-
-    const cleanPan = panNumber.replace(/\s+/g, '').trim().toUpperCase();
-    if (cleanPan && !/^[A-Z]{5}\d{4}[A-Z]$/.test(cleanPan)) {
-      showToast('PAN number must be 10 characters (e.g. ABCDE1234F).', 'error');
-      return;
-    }
+    setFieldErrors({});
 
     const parsedRateMinor = Math.max(0, Math.round((Number(ratePerLitreRs) || 0) * 100));
     const parsedCommissionBps = Math.min(10000, Math.max(0, Math.round((Number(commissionPct) || 0) * 100)));
@@ -272,15 +393,15 @@ function DeliveryBoysInner() {
       if (editing) {
         saved = await deliveryBoysApi.update(editing.id, {
           fullName: fullName.trim(),
-          phone: phone.trim(),
-          email: email.trim() || null,
+          phone: `+91${cleanPhone}`,
+          email: cleanEmail || null,
           ...(password ? { password } : {}),
           employeeCode: employeeCode.trim() || undefined,
           vehicleType: vehicleType.trim() || undefined,
           vehicleNumber: vehicleNumber.trim() || undefined,
           bloodGroup: bloodGroup || null,
           emergencyContactName: emergencyContactName.trim() || null,
-          emergencyContactPhone: emergencyContactPhone.trim() || null,
+          emergencyContactPhone: cleanEmPhone ? `+91${cleanEmPhone}` : null,
           address: address.trim() || null,
           aadhaarNumber: cleanAadhaar || null,
           panNumber: cleanPan || null,
@@ -292,15 +413,15 @@ function DeliveryBoysInner() {
       } else {
         saved = await deliveryBoysApi.create({
           fullName: fullName.trim(),
-          phone: phone.trim(),
-          email: email.trim() || undefined,
+          phone: `+91${cleanPhone}`,
+          email: cleanEmail || undefined,
           password,
           employeeCode: employeeCode.trim() || undefined,
           vehicleType: vehicleType.trim() || undefined,
           vehicleNumber: vehicleNumber.trim() || undefined,
           bloodGroup: bloodGroup || undefined,
           emergencyContactName: emergencyContactName.trim() || undefined,
-          emergencyContactPhone: emergencyContactPhone.trim() || undefined,
+          emergencyContactPhone: cleanEmPhone ? `+91${cleanEmPhone}` : undefined,
           address: address.trim() || undefined,
           aadhaarNumber: cleanAadhaar || undefined,
           panNumber: cleanPan || undefined,
@@ -627,35 +748,62 @@ function DeliveryBoysInner() {
           ) : undefined
         }
       >
-        <form onSubmit={handleSave} className="space-y-4">
+        <form onSubmit={handleSave} autoComplete="off" noValidate className="space-y-4">
           <div>
             <label htmlFor="boy-name" className="block text-sm font-medium">
               Full Name <span className="text-hills-danger">*</span>
             </label>
             <input
               id="boy-name"
+              name="partner-full-name"
               type="text"
+              autoComplete="off"
               required
               value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
+              onChange={(e) => {
+                setFullName(e.target.value);
+                if (fieldErrors.fullName) setFieldErrors((p) => ({ ...p, fullName: '' }));
+              }}
               className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
             />
+            {fieldErrors.fullName ? (
+              <p className="mt-1 text-xs text-hills-danger">{fieldErrors.fullName}</p>
+            ) : null}
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label htmlFor="boy-phone" className="block text-sm font-medium">
-                Phone <span className="text-hills-danger">*</span>
-              </label>
-              <input
-                id="boy-phone"
-                type="tel"
-                required
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+919000000011"
-                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
-              />
+              <div className="flex items-center justify-between">
+                <label htmlFor="boy-phone" className="block text-sm font-medium">
+                  Phone (10 digits) <span className="text-hills-danger">*</span>
+                </label>
+                <span className="text-[11px] text-hills-muted">{phone.length}/10</span>
+              </div>
+              <div className="mt-1 flex items-center overflow-hidden rounded-xl border border-hills-border bg-white focus-within:border-hills-green">
+                <span className="border-r border-hills-border bg-hills-canvas/60 px-2.5 py-2 text-sm font-medium text-hills-secondary">
+                  +91
+                </span>
+                <input
+                  id="boy-phone"
+                  name="partner-mobile-10"
+                  type="tel"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={10}
+                  required
+                  value={phone}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                    setPhone(digits);
+                    if (fieldErrors.phone) setFieldErrors((p) => ({ ...p, phone: '' }));
+                  }}
+                  placeholder="9876543210"
+                  className="w-full px-3 py-2 text-sm focus:outline-none"
+                />
+              </div>
+              {fieldErrors.phone ? (
+                <p className="mt-1 text-xs text-hills-danger">{fieldErrors.phone}</p>
+              ) : null}
             </div>
             <div>
               <label htmlFor="boy-email" className="block text-sm font-medium">
@@ -663,11 +811,20 @@ function DeliveryBoysInner() {
               </label>
               <input
                 id="boy-email"
+                name="partner-contact-email"
                 type="email"
+                autoComplete="off"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: '' }));
+                }}
+                placeholder="partner@example.com"
                 className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
               />
+              {fieldErrors.email ? (
+                <p className="mt-1 text-xs text-hills-danger">{fieldErrors.email}</p>
+              ) : null}
             </div>
           </div>
 
@@ -678,10 +835,15 @@ function DeliveryBoysInner() {
             <div className="relative mt-1">
               <input
                 id="boy-password"
+                name="partner-portal-password"
                 type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
                 required={!editing}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: '' }));
+                }}
                 placeholder={editing ? 'Leave blank to keep current password' : 'Min 10 characters'}
                 className="w-full rounded-xl border border-hills-border py-2 pl-3 pr-10 text-sm"
               />
@@ -699,6 +861,9 @@ function DeliveryBoysInner() {
                 )}
               </button>
             </div>
+            {fieldErrors.password ? (
+              <p className="mt-1 text-xs text-hills-danger">{fieldErrors.password}</p>
+            ) : null}
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -785,17 +950,44 @@ function DeliveryBoysInner() {
                 />
               </div>
               <div>
-                <label htmlFor="boy-em-phone" className="block text-xs font-medium">
-                  Emergency Phone
-                </label>
-                <input
-                  id="boy-em-phone"
-                  type="tel"
-                  value={emergencyContactPhone}
-                  onChange={(e) => setEmergencyContactPhone(e.target.value)}
-                  placeholder="+91..."
-                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
-                />
+                <div className="flex items-center justify-between">
+                  <label htmlFor="boy-em-phone" className="block text-xs font-medium">
+                    Emergency Phone
+                  </label>
+                  {emergencyContactPhone ? (
+                    <span className="text-[11px] text-hills-muted">
+                      {emergencyContactPhone.length}/10
+                    </span>
+                  ) : null}
+                </div>
+                <div className="mt-1 flex items-center overflow-hidden rounded-xl border border-hills-border bg-white focus-within:border-hills-green">
+                  <span className="border-r border-hills-border bg-hills-canvas/60 px-2 py-2 text-xs font-medium text-hills-secondary">
+                    +91
+                  </span>
+                  <input
+                    id="boy-em-phone"
+                    name="partner-emergency-mobile"
+                    type="tel"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    maxLength={10}
+                    value={emergencyContactPhone}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                      setEmergencyContactPhone(digits);
+                      if (fieldErrors.emergencyContactPhone) {
+                        setFieldErrors((p) => ({ ...p, emergencyContactPhone: '' }));
+                      }
+                    }}
+                    placeholder="10 digits"
+                    className="w-full px-2.5 py-2 text-sm focus:outline-none"
+                  />
+                </div>
+                {fieldErrors.emergencyContactPhone ? (
+                  <p className="mt-1 text-xs text-hills-danger">
+                    {fieldErrors.emergencyContactPhone}
+                  </p>
+                ) : null}
               </div>
             </div>
 
@@ -806,6 +998,7 @@ function DeliveryBoysInner() {
               <input
                 id="boy-address"
                 type="text"
+                autoComplete="off"
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 placeholder="House / Street / Area"
@@ -817,7 +1010,7 @@ function DeliveryBoysInner() {
             <div className="rounded-xl border border-hills-border bg-white p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="boy-aadhaar-num" className="text-xs font-semibold text-hills-text">
-                  Aadhaar Card
+                  Aadhaar Card {aadhaarNumber ? `(${aadhaarNumber.length}/12)` : ''}
                 </label>
                 {editing?.hasAadhaarImage ? (
                   <div className="flex items-center gap-1.5">
@@ -843,35 +1036,77 @@ function DeliveryBoysInner() {
                 id="boy-aadhaar-num"
                 type="text"
                 inputMode="numeric"
-                maxLength={14}
+                autoComplete="off"
+                maxLength={12}
                 value={aadhaarNumber}
-                onChange={(e) => setAadhaarNumber(e.target.value)}
-                placeholder="12-digit Aadhaar number (optional)"
+                onChange={(e) => {
+                  const digits = e.target.value.replace(/\D/g, '').slice(0, 12);
+                  setAadhaarNumber(digits);
+                  if (fieldErrors.aadhaarNumber) {
+                    setFieldErrors((p) => ({ ...p, aadhaarNumber: '' }));
+                  }
+                }}
+                placeholder="12-digit Aadhaar number (e.g. 234567890123)"
                 className="w-full rounded-lg border border-hills-border px-3 py-1.5 text-sm"
               />
+              {fieldErrors.aadhaarNumber ? (
+                <p className="text-xs text-hills-danger">{fieldErrors.aadhaarNumber}</p>
+              ) : null}
               <label className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-dashed border-hills-border bg-hills-canvas/40 px-3 py-2 text-xs text-hills-secondary hover:bg-hills-subtle">
                 <span className="inline-flex items-center gap-1.5 truncate">
                   <Upload className="h-3.5 w-3.5 shrink-0 text-hills-green" />
                   {aadhaarFile
-                    ? aadhaarFile.name
+                    ? `${aadhaarFile.name} (${(aadhaarFile.size / 1024).toFixed(0)} KB)`
                     : editing?.hasAadhaarImage
-                      ? 'Replace Aadhaar image or PDF'
-                      : 'Upload Aadhaar image or PDF (JPG, PNG, WebP, PDF)'}
+                      ? 'Replace Aadhaar image or PDF (max 5 MB)'
+                      : 'Upload Aadhaar image or PDF (JPG, PNG, WebP, PDF · max 5 MB)'}
                 </span>
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp,application/pdf"
                   className="hidden"
-                  onChange={(e) => setAadhaarFile(e.target.files?.[0] ?? null)}
+                  onChange={(e) => {
+                    handleSelectProofFile('aadhaar', e.target.files?.[0] ?? null);
+                    e.target.value = '';
+                  }}
                 />
               </label>
+              {fieldErrors.aadhaarFile ? (
+                <p className="text-xs text-hills-danger">{fieldErrors.aadhaarFile}</p>
+              ) : null}
+              {aadhaarFile ? (
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-hills-border bg-hills-canvas/30 p-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {aadhaarPreviewUrl ? (
+                      <img
+                        src={aadhaarPreviewUrl}
+                        alt="Aadhaar preview"
+                        className="h-12 w-16 shrink-0 rounded object-cover border border-hills-border"
+                      />
+                    ) : (
+                      <FileText className="h-6 w-6 shrink-0 text-hills-green" />
+                    )}
+                    <p className="truncate text-xs font-medium text-hills-text">
+                      Ready to upload: {aadhaarFile.name}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectProofFile('aadhaar', null)}
+                    aria-label="Clear selected Aadhaar file"
+                    className="rounded p-1 text-hills-muted hover:bg-hills-subtle hover:text-hills-text"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : null}
             </div>
 
             {/* PAN Card */}
             <div className="rounded-xl border border-hills-border bg-white p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="boy-pan-num" className="text-xs font-semibold text-hills-text">
-                  PAN Card
+                  PAN Card {panNumber ? `(${panNumber.length}/10)` : ''}
                 </label>
                 {editing?.hasPanImage ? (
                   <div className="flex items-center gap-1.5">
@@ -896,28 +1131,70 @@ function DeliveryBoysInner() {
               <input
                 id="boy-pan-num"
                 type="text"
+                autoComplete="off"
                 maxLength={10}
                 value={panNumber}
-                onChange={(e) => setPanNumber(e.target.value.toUpperCase())}
+                onChange={(e) => {
+                  const val = e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 10);
+                  setPanNumber(val);
+                  if (fieldErrors.panNumber) {
+                    setFieldErrors((p) => ({ ...p, panNumber: '' }));
+                  }
+                }}
                 placeholder="10-character PAN (e.g. ABCDE1234F)"
                 className="w-full rounded-lg border border-hills-border px-3 py-1.5 text-sm uppercase"
               />
+              {fieldErrors.panNumber ? (
+                <p className="text-xs text-hills-danger">{fieldErrors.panNumber}</p>
+              ) : null}
               <label className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-dashed border-hills-border bg-hills-canvas/40 px-3 py-2 text-xs text-hills-secondary hover:bg-hills-subtle">
                 <span className="inline-flex items-center gap-1.5 truncate">
                   <Upload className="h-3.5 w-3.5 shrink-0 text-hills-green" />
                   {panFile
-                    ? panFile.name
+                    ? `${panFile.name} (${(panFile.size / 1024).toFixed(0)} KB)`
                     : editing?.hasPanImage
-                      ? 'Replace PAN image or PDF'
-                      : 'Upload PAN image or PDF (JPG, PNG, WebP, PDF)'}
+                      ? 'Replace PAN image or PDF (max 5 MB)'
+                      : 'Upload PAN image or PDF (JPG, PNG, WebP, PDF · max 5 MB)'}
                 </span>
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp,application/pdf"
                   className="hidden"
-                  onChange={(e) => setPanFile(e.target.files?.[0] ?? null)}
+                  onChange={(e) => {
+                    handleSelectProofFile('pan', e.target.files?.[0] ?? null);
+                    e.target.value = '';
+                  }}
                 />
               </label>
+              {fieldErrors.panFile ? (
+                <p className="text-xs text-hills-danger">{fieldErrors.panFile}</p>
+              ) : null}
+              {panFile ? (
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-hills-border bg-hills-canvas/30 p-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {panPreviewUrl ? (
+                      <img
+                        src={panPreviewUrl}
+                        alt="PAN preview"
+                        className="h-12 w-16 shrink-0 rounded object-cover border border-hills-border"
+                      />
+                    ) : (
+                      <FileText className="h-6 w-6 shrink-0 text-hills-green" />
+                    )}
+                    <p className="truncate text-xs font-medium text-hills-text">
+                      Ready to upload: {panFile.name}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectProofFile('pan', null)}
+                    aria-label="Clear selected PAN file"
+                    className="rounded p-1 text-hills-muted hover:bg-hills-subtle hover:text-hills-text"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : null}
             </div>
           </div>
 
