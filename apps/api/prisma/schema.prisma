@@ -318,6 +318,7 @@ model CustomerProfile {
   paymentTransactions PaymentTransaction[]
   reviews             CustomerReview[]
   supportTickets      SupportTicket[]
+  assignedVouchers    Coupon[]
 
   @@index([approvalStatus, deletedAt, createdAt(sort: Desc)])
   @@index([assignedDeliveryBoyId, approvalStatus, deletedAt])
@@ -876,22 +877,28 @@ model CodCashHandover {
 }
 
 model Coupon {
-  id               String     @id @default(cuid())
-  code             String     @unique
-  description      String?
-  type             CouponType
-  value            Int
-  minOrderMinor    Int        @default(0) @map("min_order_minor")
-  maxDiscountMinor Int?       @map("max_discount_minor")
-  usageLimit       Int?       @map("usage_limit")
-  usedCount        Int        @default(0) @map("used_count")
-  startsAt         DateTime?  @map("starts_at") @db.Timestamptz(6)
-  endsAt           DateTime?  @map("ends_at") @db.Timestamptz(6)
-  isActive         Boolean    @default(true) @map("is_active")
-  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                 String           @id @default(cuid())
+  code               String           @unique
+  description        String?
+  isVoucher          Boolean          @default(false) @map("is_voucher")
+  assignedCustomerId String?          @map("assigned_customer_id")
+  sharedAt           DateTime?        @map("shared_at") @db.Timestamptz(6)
+  type               CouponType
+  value              Int
+  minOrderMinor      Int              @default(0) @map("min_order_minor")
+  maxDiscountMinor   Int?             @map("max_discount_minor")
+  usageLimit         Int?             @map("usage_limit")
+  usedCount          Int              @default(0) @map("used_count")
+  startsAt           DateTime?        @map("starts_at") @db.Timestamptz(6)
+  endsAt             DateTime?        @map("ends_at") @db.Timestamptz(6)
+  isActive           Boolean          @default(true) @map("is_active")
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  assignedCustomer CustomerProfile? @relation(fields: [assignedCustomerId], references: [id], onDelete: SetNull)
 
   @@index([isActive, code])
+  @@index([isVoucher, assignedCustomerId])
   @@map("coupons")
 }
 

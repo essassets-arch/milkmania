@@ -1,42 +1,108 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { Plus, RefreshCw, Tag, Trash2 } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Check,
+  Copy,
+  Gift,
+  MessageCircle,
+  PauseCircle,
+  PlayCircle,
+  Plus,
+  RefreshCw,
+  Sparkles,
+  Tag,
+  Trash2,
+  User,
+} from 'lucide-react';
 import { formatInrFromMinor } from '@milkmania/shared';
-import { couponsApi } from '@/lib/admin-api';
+import { couponsApi, customersApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
-import type { CouponDto } from '@/lib/types';
+import type { CouponDto, CustomerDto } from '@/lib/types';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
 
+function generateVoucherCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let suffix = '';
+  for (let i = 0; i < 6; i++) {
+    suffix += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return `OH-VCH-${suffix}`;
+}
+
+function buildShareMessage(c: CouponDto): string {
+  const customerGreeting = c.assignedCustomer
+    ? `Hi ${c.assignedCustomer.fullName},`
+    : 'Hello,';
+  const discountText =
+    c.type === 'PERCENTAGE'
+      ? `${c.value}% off${c.maxDiscountMinor ? ` (up to ${formatInrFromMinor(c.maxDiscountMinor)})` : ''}`
+      : `${formatInrFromMinor(c.value)} off`;
+  const minText =
+    c.minOrderMinor > 0 ? ` on orders above ${formatInrFromMinor(c.minOrderMinor)}` : '';
+  const expiryText = c.endsAt
+    ? ` Valid until ${new Date(c.endsAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}.`
+    : '';
+  const storeUrl =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}/store`
+      : 'https://organic.emperorsmartsolutions.com/store';
+
+  return `${customerGreeting} here is your exclusive Organic HILLS™ voucher code ${c.code} for ${discountText}${minText}!${expiryText} Apply it during checkout or in your Billing Wallet at ${storeUrl}`;
+}
+
+function toWhatsAppDigits(phone: string | null | undefined): string {
+  if (!phone) return '';
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length === 10) return `91${digits}`;
+  return digits;
+}
+
 export default function CouponsPage() {
   const { showToast } = useToast();
   const [items, setItems] = useState<CouponDto[]>([]);
+  const [customers, setCustomers] = useState<CustomerDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'all' | 'vouchers' | 'coupons'>('all');
 
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [isVoucher, setIsVoucher] = useState(false);
   const [code, setCode] = useState('');
   const [description, setDescription] = useState('');
+  const [assignedCustomerId, setAssignedCustomerId] = useState('');
+  const [customerSearch, setCustomerSearch] = useState('');
   const [type, setType] = useState<'PERCENTAGE' | 'FLAT_MINOR'>('PERCENTAGE');
   const [valueInput, setValueInput] = useState('10');
   const [minOrderRs, setMinOrderRs] = useState('500');
   const [maxDiscountRs, setMaxDiscountRs] = useState('150');
   const [usageLimit, setUsageLimit] = useState('200');
+  const [endsAtDate, setEndsAtDate] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const loadCoupons = useCallback(async (signal?: AbortSignal) => {
+  const [recentlyCreatedVoucher, setRecentlyCreatedVoucher] = useState<CouponDto | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<CouponDto | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const loadData = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const res = await couponsApi.list(signal);
-      setItems(res.items);
+      const [cRes, custRes] = await Promise.all([
+        couponsApi.list(signal),
+        customersApi.list({ limit: 100 }, signal).catch(() => ({ items: [] as CustomerDto[] })),
+      ]);
+      setItems(cRes.items);
+      setCustomers(custRes.items);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
       setErrorMsg(
-        err instanceof ApiClientError ? err.userMessage : 'Could not load coupons.',
+        err instanceof ApiClientError ? err.userMessage : 'Could not load coupons and vouchers.',
       );
     } finally {
       setLoading(false);
@@ -45,36 +111,87 @@ export default function CouponsPage() {
 
   useEffect(() => {
     const c = new AbortController();
-    void loadCoupons(c.signal);
+    void loadData(c.signal);
     return () => c.abort();
-  }, [loadCoupons]);
+  }, [loadData]);
+
+  const filteredItems = useMemo(() => {
+    if (activeTab === 'vouchers') return items.filter((i) => i.isVoucher);
+    if (activeTab === 'coupons') return items.filter((i) => !i.isVoucher);
+    return items;
+  }, [items, activeTab]);
+
+  const voucherCount = useMemo(() => items.filter((i) => i.isVoucher).length, [items]);
+  const couponCount = useMemo(() => items.filter((i) => !i.isVoucher).length, [items]);
+
+  const filteredCustomers = useMemo(() => {
+    const q = customerSearch.trim().toLowerCase();
+    if (!q) return customers;
+    return customers.filter(
+      (c) =>
+        c.fullName.toLowerCase().includes(q) ||
+        c.phone.toLowerCase().includes(q),
+    );
+  }, [customers, customerSearch]);
+
+  const openCreateModal = (mode: 'coupon' | 'voucher') => {
+    const voucherMode = mode === 'voucher';
+    setIsVoucher(voucherMode);
+    setCode(voucherMode ? generateVoucherCode() : '');
+    setDescription('');
+    setAssignedCustomerId('');
+    setCustomerSearch('');
+    setType(voucherMode ? 'FLAT_MINOR' : 'PERCENTAGE');
+    setValueInput(voucherMode ? '100' : '10');
+    setMinOrderRs(voucherMode ? '0' : '500');
+    setMaxDiscountRs(voucherMode ? '' : '150');
+    setUsageLimit(voucherMode ? '1' : '200');
+    setEndsAtDate('');
+    setDrawerOpen(true);
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving) return;
+    const normCode = code.trim().toUpperCase();
+    if (normCode.length < 3) {
+      showToast('Code must be at least 3 characters.', 'error');
+      return;
+    }
+
     setSaving(true);
     try {
       const rawVal = Number(valueInput) || 0;
       const value = type === 'PERCENTAGE' ? Math.round(rawVal) : Math.round(rawVal * 100);
-      await couponsApi.create({
-        code: code.trim().toUpperCase(),
+      const created = await couponsApi.create({
+        code: normCode,
         description: description.trim() || undefined,
+        isVoucher,
+        assignedCustomerId: assignedCustomerId || null,
         type,
         value,
         minOrderMinor: Math.max(0, Math.round((Number(minOrderRs) || 0) * 100)),
-        maxDiscountMinor: maxDiscountRs.trim()
-          ? Math.max(0, Math.round((Number(maxDiscountRs) || 0) * 100))
-          : null,
+        maxDiscountMinor:
+          type === 'PERCENTAGE' && maxDiscountRs.trim()
+            ? Math.max(0, Math.round((Number(maxDiscountRs) || 0) * 100))
+            : null,
         usageLimit: usageLimit.trim() ? Math.max(1, Number.parseInt(usageLimit, 10) || 1) : null,
+        endsAt: endsAtDate ? `${endsAtDate}T23:59:59+05:30` : null,
       });
-      showToast(`Created coupon "${code.trim().toUpperCase()}".`);
+      showToast(
+        created.isVoucher
+          ? `Created voucher "${created.code}" — ready to share!`
+          : `Created coupon "${created.code}".`,
+      );
       setDrawerOpen(false);
-      setCode('');
-      setDescription('');
-      await loadCoupons();
+      if (created.isVoucher) {
+        setRecentlyCreatedVoucher(created);
+        setActiveTab('vouchers');
+      }
+      await loadData();
     } catch (err) {
       showToast(
-        err instanceof ApiClientError ? err.userMessage : 'Could not create coupon.',
+        err instanceof ApiClientError ? err.userMessage : 'Could not create code.',
         'error',
       );
     } finally {
@@ -82,16 +199,72 @@ export default function CouponsPage() {
     }
   };
 
+  const handleCopyText = async (text: string, idKey: string, label: string, markVoucher?: CouponDto) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(idKey);
+      showToast(label);
+      setTimeout(() => setCopiedId((prev) => (prev === idKey ? null : prev)), 2000);
+      if (markVoucher && markVoucher.isVoucher && !markVoucher.sharedAt) {
+        await couponsApi.markShared(markVoucher.id).catch(() => undefined);
+        await loadData();
+      }
+    } catch {
+      showToast('Could not copy to clipboard.', 'error');
+    }
+  };
+
+  const handleShareWhatsApp = async (c: CouponDto) => {
+    const msg = buildShareMessage(c);
+    const digits = toWhatsAppDigits(c.assignedCustomer?.phone);
+    const waUrl = digits
+      ? `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`
+      : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+    if (c.isVoucher) {
+      try {
+        const updated = await couponsApi.markShared(c.id);
+        if (recentlyCreatedVoucher?.id === c.id) {
+          setRecentlyCreatedVoucher(updated);
+        }
+        await loadData();
+      } catch {
+        // Non-blocking
+      }
+    }
+  };
+
   const handleToggle = async (coupon: CouponDto) => {
     try {
       await couponsApi.update(coupon.id, { isActive: !coupon.isActive });
       showToast(`${coupon.code} is now ${coupon.isActive ? 'paused' : 'active'}.`);
-      await loadCoupons();
+      await loadData();
     } catch (err) {
       showToast(
-        err instanceof ApiClientError ? err.userMessage : 'Could not update coupon.',
+        err instanceof ApiClientError ? err.userMessage : 'Could not update status.',
         'error',
       );
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
+    try {
+      await couponsApi.remove(deleteTarget.id);
+      showToast(`Removed "${deleteTarget.code}".`);
+      if (recentlyCreatedVoucher?.id === deleteTarget.id) {
+        setRecentlyCreatedVoucher(null);
+      }
+      setDeleteTarget(null);
+      await loadData();
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError ? err.userMessage : 'Could not remove code.',
+        'error',
+      );
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -100,16 +273,16 @@ export default function CouponsPage() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-hills-text">
-            Coupons &amp; Promotions
+            Coupons &amp; Customer Vouchers
           </h1>
           <p className="mt-0.5 text-sm text-hills-secondary">
-            Create discount codes for customer website and mobile app checkout
+            Create promo coupons or personal customer vouchers, share manually via WhatsApp, and auto-apply discounts at checkout &amp; billing
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => void loadCoupons()}
+            onClick={() => void loadData()}
             className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-white px-3 py-2 text-sm font-medium hover:bg-hills-subtle"
           >
             <RefreshCw className="h-4 w-4" />
@@ -117,7 +290,15 @@ export default function CouponsPage() {
           </button>
           <button
             type="button"
-            onClick={() => setDrawerOpen(true)}
+            onClick={() => openCreateModal('voucher')}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-hills-green bg-hills-green-soft px-4 py-2 text-sm font-semibold text-hills-green hover:bg-emerald-100"
+          >
+            <Gift className="h-4 w-4" />
+            Create Voucher
+          </button>
+          <button
+            type="button"
+            onClick={() => openCreateModal('coupon')}
             className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-sm font-semibold text-white hover:bg-hills-green-hover"
           >
             <Plus className="h-4 w-4" />
@@ -126,79 +307,278 @@ export default function CouponsPage() {
         </div>
       </div>
 
-      {errorMsg ? <ErrorBanner message={errorMsg} onRetry={() => void loadCoupons()} /> : null}
+      {/* Recently Created Voucher Quick-Share Banner */}
+      {recentlyCreatedVoucher ? (
+        <div className="flex flex-col justify-between gap-3 rounded-2xl border border-emerald-200 bg-hills-green-soft/70 p-4 sm:flex-row sm:items-center">
+          <div className="space-y-1">
+            <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-hills-green">
+              <Gift className="h-4 w-4" />
+              Voucher Ready to Share
+            </p>
+            <p className="text-sm font-semibold text-hills-text">
+              Code <code className="rounded bg-white px-2 py-0.5 font-bold">{recentlyCreatedVoucher.code}</code>
+              {recentlyCreatedVoucher.assignedCustomer
+                ? ` for ${recentlyCreatedVoucher.assignedCustomer.fullName} (${recentlyCreatedVoucher.assignedCustomer.phone})`
+                : ' (shareable with any customer)'}
+            </p>
+            <p className="text-xs text-hills-secondary">
+              Customer enters this code at checkout or in their Billing Wallet to receive the discount automatically.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleShareWhatsApp(recentlyCreatedVoucher)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-3.5 py-2 text-xs font-semibold text-white hover:bg-hills-green-hover"
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              Share on WhatsApp
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                void handleCopyText(
+                  buildShareMessage(recentlyCreatedVoucher),
+                  `banner-${recentlyCreatedVoucher.id}`,
+                  'Share message copied!',
+                  recentlyCreatedVoucher,
+                )
+              }
+              className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-white px-3 py-2 text-xs font-semibold text-hills-text hover:bg-hills-subtle"
+            >
+              <Copy className="h-3.5 w-3.5" />
+              Copy Message
+            </button>
+            <button
+              type="button"
+              onClick={() => setRecentlyCreatedVoucher(null)}
+              className="rounded-xl px-2.5 py-2 text-xs font-medium text-hills-secondary hover:bg-white/60"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Filter Tabs */}
+      <div className="flex flex-wrap gap-2">
+        {(
+          [
+            { key: 'all', label: `All (${items.length})` },
+            { key: 'vouchers', label: `Customer Vouchers (${voucherCount})` },
+            { key: 'coupons', label: `Promo Coupons (${couponCount})` },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setActiveTab(tab.key)}
+            className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition ${
+              activeTab === tab.key
+                ? 'border-hills-green bg-hills-green text-white'
+                : 'border-hills-border bg-white text-hills-secondary hover:bg-hills-subtle'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {errorMsg ? <ErrorBanner message={errorMsg} onRetry={() => void loadData()} /> : null}
 
       <div className="rounded-2xl border border-hills-border bg-hills-surface p-5">
         {loading ? (
-          <TableSkeleton rows={4} cols={5} />
-        ) : items.length === 0 ? (
+          <TableSkeleton rows={4} cols={6} />
+        ) : filteredItems.length === 0 ? (
           <EmptyState
-            title="No coupons created yet"
-            description="Create promotional codes like FRESH10 or MANGO100 to boost seasonal orders."
-            actionLabel="Create Coupon"
-            onAction={() => setDrawerOpen(true)}
+            title={
+              activeTab === 'vouchers'
+                ? 'No customer vouchers created yet'
+                : 'No coupons created yet'
+            }
+            description={
+              activeTab === 'vouchers'
+                ? 'Create a personal voucher code and share it with a specific customer via WhatsApp or SMS.'
+                : 'Create promotional codes like FRESH10 or MANGO100 to boost seasonal orders.'
+            }
+            actionLabel={activeTab === 'vouchers' ? 'Create Voucher' : 'Create Coupon'}
+            onAction={() => openCreateModal(activeTab === 'vouchers' ? 'voucher' : 'coupon')}
           />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-hills-border text-xs uppercase tracking-wider text-hills-muted">
-                  <th className="py-2.5 pr-4">Code</th>
+                  <th className="py-2.5 pr-4">Code &amp; Type</th>
+                  <th className="py-2.5 px-3">Assigned Customer</th>
                   <th className="py-2.5 px-3">Discount</th>
-                  <th className="py-2.5 px-3">Min Order</th>
                   <th className="py-2.5 px-3 text-right">Used</th>
                   <th className="py-2.5 px-3">Status</th>
-                  <th className="py-2.5 pl-3 text-right">Action</th>
+                  <th className="py-2.5 pl-3 text-right">Share &amp; Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-hills-border">
-                {items.map((c) => (
-                  <tr key={c.id} className="hover:bg-hills-canvas/40">
-                    <td className="py-3 pr-4">
-                      <p className="inline-flex items-center gap-1.5 font-bold text-hills-text">
-                        <Tag className="h-3.5 w-3.5 text-hills-green" />
-                        {c.code}
-                      </p>
-                      {c.description ? (
-                        <p className="text-xs text-hills-muted">{c.description}</p>
-                      ) : null}
-                    </td>
-                    <td className="py-3 px-3 font-medium">
-                      {c.type === 'PERCENTAGE'
-                        ? `${c.value}% off${c.maxDiscountMinor ? ` (max ${formatInrFromMinor(c.maxDiscountMinor)})` : ''}`
-                        : `${formatInrFromMinor(c.value)} flat off`}
-                    </td>
-                    <td className="py-3 px-3 text-hills-secondary">
-                      {c.minOrderMinor > 0 ? formatInrFromMinor(c.minOrderMinor) : 'None'}
-                    </td>
-                    <td className="py-3 px-3 text-right tabular-nums">
-                      {c.usedCount}
-                      {c.usageLimit ? ` / ${c.usageLimit}` : ''}
-                    </td>
-                    <td className="py-3 px-3">
-                      <StatusBadge
-                        label={c.isActive ? 'Active' : 'Paused'}
-                        tone={c.isActive ? 'green' : 'neutral'}
-                      />
-                    </td>
-                    <td className="py-3 pl-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => void handleToggle(c)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs font-medium hover:bg-hills-subtle"
-                      >
-                        {c.isActive ? (
-                          <>
-                            <Trash2 className="h-3.5 w-3.5 text-hills-danger" />
-                            Pause
-                          </>
+                {filteredItems.map((c) => {
+                  const isExpired = Boolean(c.endsAt && new Date(c.endsAt) < new Date());
+                  const isUsedUp = c.usageLimit !== null && c.usedCount >= c.usageLimit;
+                  return (
+                    <tr key={c.id} className="hover:bg-hills-canvas/40">
+                      <td className="py-3 pr-4">
+                        <div className="flex items-center gap-2">
+                          <span className="inline-flex items-center gap-1.5 font-bold text-hills-text">
+                            {c.isVoucher ? (
+                              <Gift className="h-3.5 w-3.5 text-amber-600" />
+                            ) : (
+                              <Tag className="h-3.5 w-3.5 text-hills-green" />
+                            )}
+                            {c.code}
+                          </span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              c.isVoucher
+                                ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                : 'bg-emerald-50 text-hills-green border border-emerald-200'
+                            }`}
+                          >
+                            {c.isVoucher ? 'Voucher' : 'Coupon'}
+                          </span>
+                        </div>
+                        {c.description ? (
+                          <p className="mt-0.5 text-xs text-hills-muted">{c.description}</p>
+                        ) : null}
+                        {c.endsAt ? (
+                          <p className="mt-0.5 text-[11px] text-hills-muted">
+                            Expires:{' '}
+                            {new Date(c.endsAt).toLocaleDateString('en-IN', {
+                              day: 'numeric',
+                              month: 'short',
+                              year: 'numeric',
+                            })}
+                          </p>
+                        ) : null}
+                      </td>
+                      <td className="py-3 px-3">
+                        {c.assignedCustomer ? (
+                          <div>
+                            <p className="inline-flex items-center gap-1 text-xs font-semibold text-hills-text">
+                              <User className="h-3 w-3 text-hills-green" />
+                              {c.assignedCustomer.fullName}
+                            </p>
+                            <p className="text-[11px] text-hills-secondary">
+                              {c.assignedCustomer.phone}
+                            </p>
+                          </div>
                         ) : (
-                          'Activate'
+                          <span className="text-xs text-hills-muted">Any customer</span>
                         )}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td className="py-3 px-3 font-medium">
+                        <p>
+                          {c.type === 'PERCENTAGE'
+                            ? `${c.value}% off${c.maxDiscountMinor ? ` (max ${formatInrFromMinor(c.maxDiscountMinor)})` : ''}`
+                            : `${formatInrFromMinor(c.value)} flat off`}
+                        </p>
+                        <p className="text-[11px] text-hills-muted">
+                          {c.minOrderMinor > 0
+                            ? `Min order: ${formatInrFromMinor(c.minOrderMinor)}`
+                            : 'No min order'}
+                        </p>
+                      </td>
+                      <td className="py-3 px-3 text-right tabular-nums">
+                        {c.usedCount}
+                        {c.usageLimit ? ` / ${c.usageLimit}` : ''}
+                      </td>
+                      <td className="py-3 px-3">
+                        <div className="flex flex-col items-start gap-1">
+                          <StatusBadge
+                            label={
+                              isUsedUp
+                                ? 'Redeemed'
+                                : isExpired
+                                  ? 'Expired'
+                                  : c.isActive
+                                    ? 'Active'
+                                    : 'Paused'
+                            }
+                            tone={
+                              isUsedUp
+                                ? 'neutral'
+                                : isExpired
+                                  ? 'amber'
+                                  : c.isActive
+                                    ? 'green'
+                                    : 'neutral'
+                            }
+                          />
+                          {c.sharedAt ? (
+                            <span className="text-[10px] font-medium text-hills-green">
+                              Shared ✓
+                            </span>
+                          ) : null}
+                        </div>
+                      </td>
+                      <td className="py-3 pl-3 text-right">
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void handleShareWhatsApp(c)}
+                            title="Share via WhatsApp"
+                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-hills-green hover:bg-emerald-100"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" />
+                            WhatsApp
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleCopyText(
+                                buildShareMessage(c),
+                                `msg-${c.id}`,
+                                `Copied share message for ${c.code}.`,
+                                c,
+                              )
+                            }
+                            title="Copy share message"
+                            className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+                          >
+                            {copiedId === `msg-${c.id}` ? (
+                              <Check className="h-3.5 w-3.5 text-hills-green" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" />
+                            )}
+                            Copy
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleToggle(c)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium hover:bg-hills-subtle"
+                          >
+                            {c.isActive ? (
+                              <>
+                                <PauseCircle className="h-3.5 w-3.5 text-amber-700" />
+                                Pause
+                              </>
+                            ) : (
+                              <>
+                                <PlayCircle className="h-3.5 w-3.5 text-hills-green" />
+                                Activate
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(c)}
+                            aria-label={`Delete ${c.code}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-hills-danger hover:bg-red-100"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Delete
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -208,24 +588,109 @@ export default function CouponsPage() {
       <SlideOverDrawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        title="Create Coupon Code"
-        subtitle="Coupons work automatically on both Customer Website and Mobile App"
+        title={isVoucher ? 'Create Customer Voucher' : 'Create Promo Coupon'}
+        subtitle={
+          isVoucher
+            ? 'Assign a personal voucher to a customer and share it manually via WhatsApp or message'
+            : 'Promo coupons work on both Customer Website and Mobile App checkout'
+        }
       >
         <form onSubmit={handleCreate} className="space-y-4">
+          {/* Type Switcher */}
+          <div className="grid grid-cols-2 gap-2 rounded-xl border border-hills-border bg-hills-canvas/60 p-1">
+            <button
+              type="button"
+              onClick={() => {
+                setIsVoucher(true);
+                if (!code) setCode(generateVoucherCode());
+                setType('FLAT_MINOR');
+                setValueInput('100');
+                setMinOrderRs('0');
+                setUsageLimit('1');
+              }}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${
+                isVoucher ? 'bg-hills-green text-white shadow-sm' : 'text-hills-secondary'
+              }`}
+            >
+              <Gift className="h-3.5 w-3.5" />
+              Customer Voucher
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsVoucher(false);
+                setAssignedCustomerId('');
+                setType('PERCENTAGE');
+                setValueInput('10');
+                setMinOrderRs('500');
+                setUsageLimit('200');
+              }}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${
+                !isVoucher ? 'bg-hills-green text-white shadow-sm' : 'text-hills-secondary'
+              }`}
+            >
+              <Tag className="h-3.5 w-3.5" />
+              Promo Coupon
+            </button>
+          </div>
+
           <div>
-            <label htmlFor="c-code" className="block text-sm font-medium">
-              Coupon Code *
-            </label>
+            <div className="flex items-center justify-between">
+              <label htmlFor="c-code" className="block text-sm font-medium">
+                {isVoucher ? 'Voucher Code *' : 'Coupon Code *'}
+              </label>
+              <button
+                type="button"
+                onClick={() => setCode(generateVoucherCode())}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-hills-green hover:underline"
+              >
+                <Sparkles className="h-3 w-3" />
+                Auto-Generate
+              </button>
+            </div>
             <input
               id="c-code"
               type="text"
               required
               value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder="FRESH10"
+              onChange={(e) => setCode(e.target.value.toUpperCase().replace(/\s+/g, ''))}
+              placeholder={isVoucher ? 'OH-VCH-8K4P2M' : 'FRESH10'}
               className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm uppercase"
             />
           </div>
+
+          {isVoucher ? (
+            <div className="rounded-xl border border-hills-border bg-hills-canvas/50 p-3.5 space-y-2">
+              <label htmlFor="c-cust-search" className="block text-xs font-semibold text-hills-text">
+                Assign to Specific Customer (Recommended)
+              </label>
+              <input
+                id="c-cust-search"
+                type="text"
+                value={customerSearch}
+                onChange={(e) => setCustomerSearch(e.target.value)}
+                placeholder="Search customer by name or phone..."
+                className="w-full rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs"
+              />
+              <select
+                aria-label="Select assigned customer"
+                value={assignedCustomerId}
+                onChange={(e) => setAssignedCustomerId(e.target.value)}
+                className="w-full rounded-lg border border-hills-border bg-white px-3 py-2 text-sm"
+              >
+                <option value="">Any customer (not locked to one account)</option>
+                {filteredCustomers.map((cust) => (
+                  <option key={cust.id} value={cust.id}>
+                    {cust.fullName} ({cust.phone})
+                  </option>
+                ))}
+              </select>
+              <p className="text-[11px] text-hills-muted">
+                When locked to a customer, only that customer can apply this voucher during billing or checkout.
+              </p>
+            </div>
+          ) : null}
+
           <div>
             <label htmlFor="c-desc" className="block text-sm font-medium">
               Short Description
@@ -235,10 +700,15 @@ export default function CouponsPage() {
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="10% off on orders above ₹500"
+              placeholder={
+                isVoucher
+                  ? 'Festival thank-you gift ₹100 off'
+                  : '10% off on orders above ₹500'
+              }
               className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
             />
           </div>
+
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor="c-type" className="block text-xs font-medium">
@@ -250,26 +720,28 @@ export default function CouponsPage() {
                 onChange={(e) => setType(e.target.value as 'PERCENTAGE' | 'FLAT_MINOR')}
                 className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
               >
-                <option value="PERCENTAGE">Percentage (%)</option>
                 <option value="FLAT_MINOR">Flat Rupees (₹)</option>
+                <option value="PERCENTAGE">Percentage (%)</option>
               </select>
             </div>
             <div>
               <label htmlFor="c-val" className="block text-xs font-medium">
-                {type === 'PERCENTAGE' ? 'Percent (1–100) *' : 'Flat Amount (₹) *'}
+                {type === 'PERCENTAGE' ? 'Percent (1–100) *' : 'Flat Discount (₹) *'}
               </label>
               <input
                 id="c-val"
                 type="number"
+                min="1"
+                max={type === 'PERCENTAGE' ? 100 : undefined}
                 required
-                min={1}
                 value={valueInput}
                 onChange={(e) => setValueInput(e.target.value)}
                 className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
               />
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-3">
+
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor="c-min" className="block text-xs font-medium">
                 Min Order (₹)
@@ -277,48 +749,101 @@ export default function CouponsPage() {
               <input
                 id="c-min"
                 type="number"
-                min={0}
+                min="0"
                 value={minOrderRs}
                 onChange={(e) => setMinOrderRs(e.target.value)}
                 className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
               />
             </div>
-            <div>
-              <label htmlFor="c-max" className="block text-xs font-medium">
-                Max Cap (₹)
+            {type === 'PERCENTAGE' ? (
+              <div>
+                <label htmlFor="c-max" className="block text-xs font-medium">
+                  Max Discount (₹)
+                </label>
+                <input
+                  id="c-max"
+                  type="number"
+                  min="0"
+                  value={maxDiscountRs}
+                  onChange={(e) => setMaxDiscountRs(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+                />
+              </div>
+            ) : (
+              <div>
+                <label htmlFor="c-limit" className="block text-xs font-medium">
+                  Usage Limit
+                </label>
+                <input
+                  id="c-limit"
+                  type="number"
+                  min="1"
+                  value={usageLimit}
+                  onChange={(e) => setUsageLimit(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            {type === 'PERCENTAGE' ? (
+              <div>
+                <label htmlFor="c-limit-pct" className="block text-xs font-medium">
+                  Usage Limit
+                </label>
+                <input
+                  id="c-limit-pct"
+                  type="number"
+                  min="1"
+                  value={usageLimit}
+                  onChange={(e) => setUsageLimit(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+                />
+              </div>
+            ) : null}
+            <div className={type === 'FLAT_MINOR' ? 'col-span-2' : ''}>
+              <label htmlFor="c-expiry" className="block text-xs font-medium">
+                Expiry Date (optional)
               </label>
               <input
-                id="c-max"
-                type="number"
-                min={0}
-                value={maxDiscountRs}
-                onChange={(e) => setMaxDiscountRs(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="c-lim" className="block text-xs font-medium">
-                Usage Limit
-              </label>
-              <input
-                id="c-lim"
-                type="number"
-                min={1}
-                value={usageLimit}
-                onChange={(e) => setUsageLimit(e.target.value)}
+                id="c-expiry"
+                type="date"
+                value={endsAtDate}
+                onChange={(e) => setEndsAtDate(e.target.value)}
                 className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
               />
             </div>
           </div>
+
           <button
             type="submit"
             disabled={saving}
-            className="w-full rounded-xl bg-hills-green py-2.5 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
+            className="w-full rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
           >
-            {saving ? 'Saving...' : 'Create Coupon'}
+            {saving
+              ? 'Creating...'
+              : isVoucher
+                ? 'Create Customer Voucher'
+                : 'Create Promo Coupon'}
           </button>
         </form>
       </SlideOverDrawer>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => void handleDelete()}
+        isSubmitting={deleting}
+        title={`Remove "${deleteTarget?.code ?? ''}"?`}
+        description={
+          deleteTarget && deleteTarget.usedCount > 0
+            ? 'This code has already been used on orders, so it will be paused to preserve billing history.'
+            : 'This unused code will be permanently removed.'
+        }
+        confirmLabel="Remove"
+        tone="danger"
+      />
     </div>
   );
 }

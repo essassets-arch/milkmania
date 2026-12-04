@@ -343,6 +343,14 @@ export interface CouponDto {
   id: string;
   code: string;
   description: string | null;
+  isVoucher: boolean;
+  assignedCustomerId: string | null;
+  assignedCustomer: {
+    id: string;
+    fullName: string;
+    phone: string;
+  } | null;
+  sharedAt: string | null;
   type: 'PERCENTAGE' | 'FLAT_MINOR';
   value: number;
   minOrderMinor: number;

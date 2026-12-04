@@ -908,17 +908,35 @@ export const couponsApi = {
   create(body: {
     code: string;
     description?: string;
+    isVoucher?: boolean;
+    assignedCustomerId?: string | null;
     type: 'PERCENTAGE' | 'FLAT_MINOR';
     value: number;
     minOrderMinor?: number;
     maxDiscountMinor?: number | null;
     usageLimit?: number | null;
+    endsAt?: string | null;
     isActive?: boolean;
   }) {
     return apiRequest<CouponDto>('/coupons', { method: 'POST', body });
   },
-  update(id: string, body: Partial<{ isActive: boolean; value: number; minOrderMinor: number }>) {
+  update(
+    id: string,
+    body: Partial<{
+      isActive: boolean;
+      value: number;
+      minOrderMinor: number;
+      assignedCustomerId: string | null;
+      endsAt: string | null;
+    }>,
+  ) {
     return apiRequest<CouponDto>(`/coupons/${id}`, { method: 'PATCH', body });
+  },
+  markShared(id: string) {
+    return apiRequest<CouponDto>(`/coupons/${id}/mark-shared`, { method: 'POST', body: {} });
+  },
+  remove(id: string) {
+    return apiRequest<{ deleted?: true; id: string }>(`/coupons/${id}`, { method: 'DELETE' });
   },
   deactivate(id: string) {
     return apiRequest<CouponDto>(`/coupons/${id}`, { method: 'DELETE' });

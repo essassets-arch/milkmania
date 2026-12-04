@@ -947,20 +947,36 @@ export default function CustomerStorefrontPage() {
                     })}
                   </div>
 
-                  {/* Coupon Code */}
+                  {/* Coupon / Voucher Code */}
                   <div className="rounded-xl border border-hills-border bg-hills-canvas/60 p-3 space-y-2">
-                    <label htmlFor="coupon-input" className="flex items-center gap-1.5 text-xs font-semibold text-hills-secondary">
-                      <Tag className="h-3.5 w-3.5 text-hills-green" />
-                      Have a Coupon Code?
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="coupon-input" className="flex items-center gap-1.5 text-xs font-semibold text-hills-secondary">
+                        <Tag className="h-3.5 w-3.5 text-hills-green" />
+                        Have a Coupon or Voucher Code?
+                      </label>
+                      {couponCode.trim() ? (
+                        <button
+                          type="button"
+                          onClick={() => setCouponCode('')}
+                          className="text-[11px] font-semibold text-hills-muted hover:text-hills-danger"
+                        >
+                          Clear
+                        </button>
+                      ) : null}
+                    </div>
                     <input
                       id="coupon-input"
                       type="text"
                       value={couponCode}
                       onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-                      placeholder="e.g. FRESH10"
+                      placeholder="e.g. OH-VCH-8K4P2M or FRESH10"
                       className="w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm uppercase"
                     />
+                    {quote && quote.discountMinor > 0 && quote.appliedCouponCode ? (
+                      <p className="text-xs font-semibold text-hills-green">
+                        ✓ Code {quote.appliedCouponCode} applied — saving {formatInrFromMinor(quote.discountMinor)}!
+                      </p>
+                    ) : null}
                   </div>
 
                   {/* Payment Method Selector */}
@@ -1009,7 +1025,7 @@ export default function CustomerStorefrontPage() {
                       </div>
                       {quote.discountMinor > 0 ? (
                         <div className="flex justify-between font-semibold text-hills-green">
-                          <span>Coupon ({quote.appliedCouponCode})</span>
+                          <span>Discount ({quote.appliedCouponCode})</span>
                           <span className="tabular-nums">− {formatInrFromMinor(quote.discountMinor)}</span>
                         </div>
                       ) : null}

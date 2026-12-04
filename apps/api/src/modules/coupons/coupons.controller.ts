@@ -78,6 +78,15 @@ class CreateCouponDto {
 
   @IsOptional()
   @IsBoolean()
+  isVoucher?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  assignedCustomerId?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
   isActive?: boolean;
 }
 
@@ -86,6 +95,15 @@ class UpdateCouponDto {
   @IsString()
   @MaxLength(200)
   description?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  isVoucher?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  assignedCustomerId?: string | null;
 
   @IsOptional()
   @IsEnum(CouponType)
@@ -140,6 +158,13 @@ class ValidateCouponDto {
   subtotalMinor!: number;
 }
 
+class RedeemVoucherToWalletDto {
+  @IsString()
+  @MinLength(2)
+  @MaxLength(32)
+  code!: string;
+}
+
 @Controller('coupons')
 export class CouponsController {
   constructor(private readonly couponsService: CouponsService) {}
@@ -178,7 +203,27 @@ export class CouponsController {
     @CurrentUser() user: AuthenticatedUser,
     @Req() req: RequestWithContext,
   ) {
-    return this.couponsService.deactivate(id, user, req);
+    return this.couponsService.remove(id, user, req);
+  }
+
+  @Post(':id/mark-shared')
+  @Roles(UserRole.SUPER_ADMIN)
+  markShared(
+    @Param('id', ParseEntityIdPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.couponsService.markShared(id, user, req);
+  }
+
+  @Post('redeem-to-wallet')
+  @Roles(UserRole.CONSUMER)
+  redeemToWallet(
+    @Body() dto: RedeemVoucherToWalletDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.couponsService.redeemToWallet(dto.code, user, req);
   }
 
   @Post('validate')

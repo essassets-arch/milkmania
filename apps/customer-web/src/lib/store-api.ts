@@ -610,4 +610,17 @@ export const storeApi = {
   getPublicFaqs() {
     return storeFetch<{ items: FaqItemPublic[] }>('/policies/faqs/public');
   },
+  redeemVoucherToWallet(code: string) {
+    return storeFetch<{
+      code: string;
+      creditedMinor: number;
+      creditedFormatted: string;
+      newBalanceMinor: number;
+      newBalanceFormatted: string;
+      message: string;
+    }>('/coupons/redeem-to-wallet', {
+      method: 'POST',
+      body: { code },
+    });
+  },
 };

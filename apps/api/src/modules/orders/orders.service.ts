@@ -362,6 +362,13 @@ export class OrdersService {
               userMessage: getPlainErrorMessage('COUPON_INVALID'),
             });
           }
+          if (found.assignedCustomerId && found.assignedCustomerId !== customer.id) {
+            throw new BadRequestException({
+              code: 'COUPON_INVALID',
+              message: 'This voucher code is reserved for another customer.',
+              userMessage: 'This voucher code is reserved for another customer.',
+            });
+          }
           lockedCoupon = found;
         }
 

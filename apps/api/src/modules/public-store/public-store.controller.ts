@@ -214,7 +214,7 @@ export class PublicStoreController {
   @Post('checkout-quote')
   @Public()
   @SkipCsrf()
-  computeQuote(@Body() dto: CheckoutQuoteDto) {
-    return this.publicStoreService.computeQuote(dto);
+  computeQuote(@Body() dto: CheckoutQuoteDto, @Req() req: RequestWithContext) {
+    return this.publicStoreService.computeQuote(dto, req);
   }
 }

@@ -9,6 +9,7 @@ import {
   Clock,
   Download,
   FileText,
+  Gift,
   Package,
   Receipt,
   RefreshCw,
@@ -88,6 +89,9 @@ export default function OrdersAndWalletPage() {
   const [amountRupees, setAmountRupees] = useState('');
   const [referenceNote, setReferenceNote] = useState('');
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [voucherCodeInput, setVoucherCodeInput] = useState('');
+  const [redeemingVoucher, setRedeemingVoucher] = useState(false);
+  const [voucherMsg, setVoucherMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadMsg, setUploadMsg] = useState<string | null>(null);
@@ -340,6 +344,71 @@ export default function OrdersAndWalletPage() {
                   </Link>
                 </div>
               </div>
+            </section>
+
+            {/* Redeem Customer Voucher to Billing Wallet */}
+            <section className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4 space-y-2.5">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="inline-flex items-center gap-1.5 text-sm font-bold text-hills-text">
+                    <Gift className="h-4 w-4 text-amber-700" />
+                    Have a Bill Voucher Code?
+                  </p>
+                  <p className="text-xs text-hills-secondary">
+                    Enter your Organic HILLS™ flat ₹ voucher code to apply the discount directly to your milk billing wallet.
+                  </p>
+                </div>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const trimmed = voucherCodeInput.trim().toUpperCase();
+                    if (!trimmed || redeemingVoucher) return;
+                    setRedeemingVoucher(true);
+                    setVoucherMsg(null);
+                    try {
+                      const res = await storeApi.redeemVoucherToWallet(trimmed);
+                      setVoucherMsg({ type: 'ok', text: res.message });
+                      setVoucherCodeInput('');
+                      await loadAll();
+                    } catch (err) {
+                      setVoucherMsg({
+                        type: 'err',
+                        text:
+                          err instanceof Error
+                            ? err.message
+                            : 'Could not redeem voucher code right now.',
+                      });
+                    } finally {
+                      setRedeemingVoucher(false);
+                    }
+                  }}
+                  className="flex w-full gap-2 sm:w-auto"
+                >
+                  <input
+                    type="text"
+                    value={voucherCodeInput}
+                    onChange={(e) => setVoucherCodeInput(e.target.value.toUpperCase())}
+                    placeholder="e.g. OH-VCH-8K4P2M"
+                    className="flex-1 rounded-xl border border-hills-border bg-white px-3 py-2 text-xs font-semibold uppercase sm:w-48"
+                  />
+                  <button
+                    type="submit"
+                    disabled={redeemingVoucher || !voucherCodeInput.trim()}
+                    className="shrink-0 rounded-xl bg-hills-green px-4 py-2 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-50"
+                  >
+                    {redeemingVoucher ? 'Applying...' : 'Apply Voucher'}
+                  </button>
+                </form>
+              </div>
+              {voucherMsg ? (
+                <p
+                  className={`text-xs font-semibold ${
+                    voucherMsg.type === 'ok' ? 'text-hills-green' : 'text-hills-danger'
+                  }`}
+                >
+                  {voucherMsg.text}
+                </p>
+              ) : null}
             </section>
 
             {/* Section Tabs */}

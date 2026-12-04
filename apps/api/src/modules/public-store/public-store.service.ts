@@ -465,11 +465,14 @@ export class PublicStoreService {
     };
   }
 
-  async computeQuote(dto: {
-    items: Array<{ addonProductId: string; quantity: number }>;
-    paymentMethod?: PaymentMethod;
-    couponCode?: string;
-  }) {
+  async computeQuote(
+    dto: {
+      items: Array<{ addonProductId: string; quantity: number }>;
+      paymentMethod?: PaymentMethod;
+      couponCode?: string;
+    },
+    req?: RequestWithContext,
+  ) {
     const productIds = Array.from(new Set(dto.items.map((i) => i.addonProductId)));
     const products = await this.prisma.addonProduct.findMany({
       where: { id: { in: productIds }, isActive: true, deletedAt: null },
@@ -510,6 +513,25 @@ export class PublicStoreService {
         message: getPlainErrorMessage('COUPON_INVALID'),
         userMessage: getPlainErrorMessage('COUPON_INVALID'),
       });
+    }
+
+    if (coupon?.assignedCustomerId) {
+      const session = req ? await this.authService.getOptionalSession(req) : { user: null };
+      const customerProfileId = session.user?.customerProfile?.id ?? null;
+      if (!customerProfileId) {
+        throw new BadRequestException({
+          code: 'COUPON_INVALID',
+          message: 'Please sign in with your mobile number to apply this personal voucher.',
+          userMessage: 'Please sign in with your mobile number to apply this personal voucher.',
+        });
+      }
+      if (coupon.assignedCustomerId !== customerProfileId) {
+        throw new BadRequestException({
+          code: 'COUPON_INVALID',
+          message: 'This voucher code is reserved for another customer.',
+          userMessage: 'This voucher code is reserved for another customer.',
+        });
+      }
     }
 
     const ruleRow = await this.prisma.operationalRule.findUnique({ where: { id: 'default' } });
