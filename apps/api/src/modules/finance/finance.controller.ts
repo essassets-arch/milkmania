@@ -1,4 +1,4 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Body, Controller, Get, Post, Query, Req } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import {
   type AuthenticatedUser,
@@ -6,6 +6,8 @@ import {
 } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
+import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
+import { CreateBillingAdjustmentDto } from './dto/create-billing-adjustment.dto';
 import {
   FinanceBillingQueryDto,
   FinanceDateRangeQueryDto,
@@ -49,5 +51,15 @@ export class FinanceController {
   @Roles(UserRole.FINANCE, UserRole.SUPER_ADMIN)
   async getLedger(@Query() query: ListLedgerDto) {
     return this.financeService.getLedger(query);
+  }
+
+  @Post('adjustments')
+  @Roles(UserRole.SUPER_ADMIN)
+  async createBillingAdjustment(
+    @Body() dto: CreateBillingAdjustmentDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.financeService.createBillingAdjustment(dto, user, req);
   }
 }

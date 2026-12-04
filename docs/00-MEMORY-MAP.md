@@ -104,6 +104,7 @@
   - `POST /api/v1/p2p-payments/:id/override` (`@Roles('SUPER_ADMIN')`, `APPROVED <-> REJECTED` with compensating `LedgerEntry` + `AuditLog`)
 - **Finance & Double-Entry Ledger (`/api/v1/finance`):**
   - `GET /api/v1/finance/summary`, `GET /api/v1/finance/billing`, `GET /api/v1/finance/accounts`, `GET /api/v1/finance/ledger` (`@Roles('FINANCE', 'SUPER_ADMIN')`)
+  - `POST /api/v1/finance/adjustments` (`@Roles('SUPER_ADMIN')`, atomic `FOR UPDATE` double-entry `MANUAL_ADJUSTMENT_CREDIT`/`MANUAL_ADJUSTMENT_DEBIT` supporting `CREDIT`, `DEBIT`, and `SET_EXACT_BALANCE`, updating `CustomerProfile.balanceMinor` + `LedgerEntry` + `AuditLog`)
   - `GET /api/v1/finance/ledger/my` (`@Roles('CONSUMER')`, scoped to own `customerProfileId`)
 - **Extra Products, Promo Banners & Add-on Orders:**
   - `GET /api/v1/addons`, `GET /api/v1/addons/:id` (`@Authenticated()`, active-only for `CONSUMER` & `DELIVERY_BOY`); `POST/PATCH/DELETE /api/v1/addons` (`@Roles('SUPER_ADMIN')`, soft-delete)

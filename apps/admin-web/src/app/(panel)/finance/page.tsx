@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Pencil } from 'lucide-react';
 import { financeApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import { LEDGER_DIRECTION_LABELS, LEDGER_TYPE_LABELS } from '@/lib/copy';
@@ -10,6 +11,7 @@ import {
   formatLitresFromMl,
   getIstMonthBounds,
   getTodayIst,
+  rupeesToPaise,
 } from '@/lib/format';
 import type {
   FinanceAccountDto,
@@ -18,12 +20,23 @@ import type {
   LedgerEntryDto,
 } from '@/lib/types';
 import { DataTable, type TableColumn } from '@/components/ui/DataTable';
+import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { useToast } from '@/components/ui/ToastProvider';
 import { CardGridSkeleton, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
 
 type SubTab = 'billing' | 'accounts' | 'ledger';
+type AdjustMode = 'CREDIT' | 'DEBIT' | 'SET_EXACT_BALANCE';
+
+interface AdjustTarget {
+  customerId: string;
+  fullName: string;
+  phone: string;
+  currentBalanceMinor: number;
+}
 
 export default function AdminFinancePage() {
+  const { showToast } = useToast();
   const todayParts = useMemo(() => {
     const [y, m] = getTodayIst().split('-');
     return { year: Number(y), month: Number(m) };
@@ -67,6 +80,15 @@ export default function AdminFinancePage() {
   const [loadingAccounts, setLoadingAccounts] = useState(true);
   const [loadingLedger, setLoadingLedger] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Billing Adjustment Drawer state
+  const [adjustTarget, setAdjustTarget] = useState<AdjustTarget | null>(null);
+  const [adjustMode, setAdjustMode] = useState<AdjustMode>('CREDIT');
+  const [exactDirection, setExactDirection] = useState<'DUE' | 'CREDIT'>('DUE');
+  const [amountRupees, setAmountRupees] = useState('');
+  const [adjustReason, setAdjustReason] = useState('');
+  const [adjustDate, setAdjustDate] = useState(() => getTodayIst());
+  const [submittingAdjust, setSubmittingAdjust] = useState(false);
 
   const loadSummary = useCallback(
     async (signal?: AbortSignal) => {
@@ -197,6 +219,87 @@ export default function AdminFinancePage() {
     ]);
   }, [loadSummary, loadBilling, loadAccounts, loadLedger]);
 
+  const openAdjustDrawer = (target: AdjustTarget) => {
+    setAdjustTarget(target);
+    setAdjustMode('CREDIT');
+    setExactDirection(target.currentBalanceMinor < 0 ? 'DUE' : 'CREDIT');
+    setAmountRupees('');
+    setAdjustReason('');
+    setAdjustDate(getTodayIst());
+  };
+
+  const previewNewBalanceMinor = useMemo(() => {
+    if (!adjustTarget) return null;
+    const raw = amountRupees.trim();
+    if (!raw) return adjustTarget.currentBalanceMinor;
+    let paise: number;
+    try {
+      paise = rupeesToPaise(raw);
+    } catch {
+      return null;
+    }
+    if (paise < 0) return null;
+    if (adjustMode === 'CREDIT') {
+      return adjustTarget.currentBalanceMinor + paise;
+    }
+    if (adjustMode === 'DEBIT') {
+      return adjustTarget.currentBalanceMinor - paise;
+    }
+    return exactDirection === 'DUE' ? -paise : paise;
+  }, [adjustTarget, adjustMode, exactDirection, amountRupees]);
+
+  const handleSaveAdjustment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adjustTarget || submittingAdjust) return;
+
+    let paise: number;
+    try {
+      paise = rupeesToPaise(amountRupees);
+    } catch {
+      showToast('Please enter a valid rupee amount (up to 2 decimal places).', 'error');
+      return;
+    }
+
+    if ((adjustMode === 'CREDIT' || adjustMode === 'DEBIT') && paise < 1) {
+      showToast('Please enter an amount greater than ₹0.', 'error');
+      return;
+    }
+    if (adjustReason.trim().length < 3) {
+      showToast('Please enter a short reason (at least 3 characters) for the customer statement.', 'error');
+      return;
+    }
+
+    const signedAmountMinor =
+      adjustMode === 'SET_EXACT_BALANCE'
+        ? exactDirection === 'DUE'
+          ? -paise
+          : paise
+        : paise;
+
+    setSubmittingAdjust(true);
+    try {
+      const res = await financeApi.createAdjustment({
+        customerId: adjustTarget.customerId,
+        mode: adjustMode,
+        amountMinor: signedAmountMinor,
+        reason: adjustReason.trim(),
+        referenceDate: adjustDate || undefined,
+      });
+      showToast(`${adjustTarget.fullName}: ${res.message}`);
+      setAdjustTarget(null);
+      retryAll();
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError
+          ? err.userMessage
+          : 'Could not save billing adjustment right now.',
+        'error',
+      );
+    } finally {
+      setSubmittingAdjust(false);
+    }
+  };
+
   const billingCols: TableColumn<FinanceBillingResponseDto['items'][number]>[] = [
     {
       key: 'cust',
@@ -244,6 +347,29 @@ export default function AdminFinancePage() {
         <span className="font-semibold text-hills-text">{r.totalBilledFormatted}</span>
       ),
     },
+    {
+      key: 'action',
+      header: 'Action',
+      align: 'right',
+      render: (r) => (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            openAdjustDrawer({
+              customerId: r.customerId,
+              fullName: r.fullName,
+              phone: r.phone,
+              currentBalanceMinor: r.currentBalanceMinor,
+            });
+          }}
+          className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+        >
+          <Pencil className="h-3.5 w-3.5 text-hills-green" />
+          Adjust Bill
+        </button>
+      ),
+    },
   ];
 
   const accountCols: TableColumn<FinanceAccountDto>[] = [
@@ -289,6 +415,29 @@ export default function AdminFinancePage() {
           </span>
         );
       },
+    },
+    {
+      key: 'action',
+      header: 'Action',
+      align: 'right',
+      render: (r) => (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            openAdjustDrawer({
+              customerId: r.customerId,
+              fullName: r.fullName,
+              phone: r.phone,
+              currentBalanceMinor: r.balanceMinor,
+            });
+          }}
+          className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+        >
+          <Pencil className="h-3.5 w-3.5 text-hills-green" />
+          Adjust Bill
+        </button>
+      ),
     },
   ];
 
@@ -511,6 +660,165 @@ export default function AdminFinancePage() {
           }}
         />
       )}
+
+      {/* Correct / Adjust Customer Bill Drawer */}
+      <SlideOverDrawer
+        open={Boolean(adjustTarget)}
+        onClose={() => setAdjustTarget(null)}
+        title={adjustTarget ? `Adjust Bill — ${adjustTarget.fullName}` : 'Adjust Bill'}
+        subtitle="Changes automatically update the customer's account balance and wallet statement"
+      >
+        {adjustTarget ? (
+          <form onSubmit={handleSaveAdjustment} className="space-y-4">
+            <div className="rounded-xl border border-hills-border bg-hills-canvas/60 p-3.5">
+              <p className="text-xs font-medium text-hills-muted">Customer</p>
+              <p className="text-sm font-bold text-hills-text">
+                {adjustTarget.fullName} · {adjustTarget.phone}
+              </p>
+              <div className="mt-2 flex items-center justify-between border-t border-hills-border pt-2 text-xs">
+                <span className="text-hills-secondary">Current Balance:</span>
+                <span className="font-bold text-hills-text">
+                  {formatBalanceLabel(adjustTarget.currentBalanceMinor).label}
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-hills-secondary">
+                Correction Type
+              </p>
+              <div className="grid grid-cols-1 gap-2">
+                {(
+                  [
+                    {
+                      id: 'CREDIT',
+                      title: 'Reduce Bill / Add Credit (₹)',
+                      desc: 'Lowers amount due or adds advance credit (e.g. waiver, rate discount)',
+                    },
+                    {
+                      id: 'DEBIT',
+                      title: 'Add Charge / Increase Bill (₹)',
+                      desc: 'Adds a billing charge to the customer account',
+                    },
+                    {
+                      id: 'SET_EXACT_BALANCE',
+                      title: 'Set Exact Corrected Balance (₹)',
+                      desc: 'Directly set the exact Amount Due, Advance Credit, or ₹0 Settled',
+                    },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setAdjustMode(opt.id)}
+                    className={`rounded-xl border p-3 text-left transition ${
+                      adjustMode === opt.id
+                        ? 'border-hills-green bg-hills-green-soft/60'
+                        : 'border-hills-border bg-white hover:bg-hills-subtle'
+                    }`}
+                  >
+                    <p className="text-xs font-bold text-hills-text">{opt.title}</p>
+                    <p className="mt-0.5 text-[11px] text-hills-secondary">{opt.desc}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {adjustMode === 'SET_EXACT_BALANCE' ? (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setExactDirection('DUE')}
+                  className={`rounded-xl border py-2 text-xs font-semibold ${
+                    exactDirection === 'DUE'
+                      ? 'border-red-300 bg-red-50 text-hills-danger'
+                      : 'border-hills-border bg-white text-hills-secondary'
+                  }`}
+                >
+                  Amount Due (Owed)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExactDirection('CREDIT')}
+                  className={`rounded-xl border py-2 text-xs font-semibold ${
+                    exactDirection === 'CREDIT'
+                      ? 'border-emerald-300 bg-emerald-50 text-hills-green'
+                      : 'border-hills-border bg-white text-hills-secondary'
+                  }`}
+                >
+                  Advance Credit
+                </button>
+              </div>
+            ) : null}
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="adj-amount" className="block text-sm font-medium">
+                  {adjustMode === 'SET_EXACT_BALANCE' ? 'Target Amount (₹) *' : 'Amount (₹) *'}
+                </label>
+                <input
+                  id="adj-amount"
+                  type="text"
+                  inputMode="decimal"
+                  required
+                  value={amountRupees}
+                  onChange={(e) => setAmountRupees(e.target.value)}
+                  placeholder="e.g. 150 or 0"
+                  className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm tabular-nums"
+                />
+              </div>
+              <div>
+                <label htmlFor="adj-date" className="block text-sm font-medium">
+                  Effective Date
+                </label>
+                <input
+                  id="adj-date"
+                  type="date"
+                  value={adjustDate}
+                  onChange={(e) => setAdjustDate(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+
+            {previewNewBalanceMinor !== null ? (
+              <div className="rounded-xl border border-emerald-200 bg-hills-green-soft/50 px-3.5 py-2.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-hills-secondary">Updated Customer Balance:</span>
+                  <span className="font-bold text-hills-green">
+                    {formatBalanceLabel(previewNewBalanceMinor).label}
+                  </span>
+                </div>
+              </div>
+            ) : null}
+
+            <div>
+              <label htmlFor="adj-reason" className="block text-sm font-medium">
+                Reason / Note for Customer Statement *
+              </label>
+              <textarea
+                id="adj-reason"
+                rows={3}
+                required
+                minLength={3}
+                maxLength={300}
+                value={adjustReason}
+                onChange={(e) => setAdjustReason(e.target.value)}
+                placeholder="e.g. Corrected December milk bill price for 2 missed morning deliveries"
+                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={submittingAdjust}
+              className="w-full rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
+            >
+              {submittingAdjust ? 'Saving Correction...' : 'Save Bill Correction'}
+            </button>
+          </form>
+        ) : null}
+      </SlideOverDrawer>
     </div>
   );
 }

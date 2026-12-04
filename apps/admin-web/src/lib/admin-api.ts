@@ -742,6 +742,32 @@ export const financeApi = {
       { signal },
     );
   },
+  createAdjustment(
+    body: {
+      customerId: string;
+      mode: 'CREDIT' | 'DEBIT' | 'SET_EXACT_BALANCE';
+      amountMinor: number;
+      reason: string;
+      referenceDate?: string;
+    },
+    idempotencyKey?: string,
+  ) {
+    return apiRequest<{
+      ledgerEntryId: string;
+      customerId: string;
+      previousBalanceMinor: number;
+      newBalanceMinor: number;
+      newBalanceFormatted: string;
+      deltaMinor: number;
+      deltaFormatted: string;
+      direction: 'CREDIT' | 'DEBIT';
+      message: string;
+    }>('/finance/adjustments', {
+      method: 'POST',
+      body,
+      idempotencyKey: idempotencyKey ?? generateIdempotencyKey('adm_adj'),
+    });
+  },
 };
 
 export const auditApi = {

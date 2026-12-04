@@ -1,12 +1,14 @@
 import {
   BadRequestException,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import {
   AddonOrderStatus,
   CustomerApprovalStatus,
   LedgerDirection,
+  LedgerEntryType,
   P2pPaymentStatus,
   Prisma,
 } from '@prisma/client';
@@ -25,9 +27,13 @@ import {
 } from '@milkmania/shared';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
+import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { getTrustedClientIp } from '../../common/utils/ip.util';
 import { istDateEndUtc, istDateStartUtc } from '../../common/utils/ist-range.util';
+import { AuditService } from '../audit/audit.service';
 import { EffectiveMilkResolver } from '../calendar/effective-milk.resolver';
+import type { CreateBillingAdjustmentDto } from './dto/create-billing-adjustment.dto';
 import type {
   FinanceBillingQueryDto,
   FinanceDateRangeQueryDto,
@@ -40,6 +46,7 @@ export class FinanceService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly resolver: EffectiveMilkResolver,
+    private readonly audit: AuditService,
   ) {}
 
   private resolveDateBounds(params: {
@@ -837,5 +844,131 @@ export class FinanceService {
         totalPages: total === 0 ? 0 : Math.ceil(total / query.limit),
       },
     };
+  }
+
+  async createBillingAdjustment(
+    dto: CreateBillingAdjustmentDto,
+    actor: AuthenticatedUser,
+    req: RequestWithContext,
+  ) {
+    if ((dto.mode === 'CREDIT' || dto.mode === 'DEBIT') && dto.amountMinor < 1) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Adjustment amount must be greater than zero.',
+        userMessage: 'Please enter an adjustment amount greater than zero.',
+      });
+    }
+
+    const reason = dto.reason.trim();
+    if (reason.length < 3) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Please provide a reason (at least 3 characters).',
+        userMessage: 'Please provide a short reason (at least 3 characters).',
+      });
+    }
+
+    const refDateYmd = dto.referenceDate ?? getTodayIst();
+    const refDateDb = istDateToDbDate(refDateYmd);
+
+    return this.prisma.runInTransaction(async (tx) => {
+      const [locked] = await tx.$queryRaw<
+        Array<{ id: string; balance_minor: number }>
+      >`SELECT id, balance_minor FROM customer_profiles WHERE id = ${dto.customerId} AND deleted_at IS NULL FOR UPDATE`;
+
+      if (!locked) {
+        throw new NotFoundException({
+          code: 'NOT_FOUND',
+          message: getPlainErrorMessage('NOT_FOUND'),
+          userMessage: 'Customer account was not found.',
+        });
+      }
+
+      const previousBalanceMinor = locked.balance_minor;
+      let deltaMinor = 0;
+
+      if (dto.mode === 'CREDIT') {
+        deltaMinor = dto.amountMinor;
+      } else if (dto.mode === 'DEBIT') {
+        deltaMinor = -dto.amountMinor;
+      } else {
+        deltaMinor = dto.amountMinor - previousBalanceMinor;
+      }
+
+      if (deltaMinor === 0) {
+        throw new BadRequestException({
+          code: 'VALIDATION_ERROR',
+          message: 'No balance change needed.',
+          userMessage: "The customer's balance is already set to that exact amount.",
+        });
+      }
+
+      const nextBalanceMinor = previousBalanceMinor + deltaMinor;
+      const isCredit = deltaMinor > 0;
+      const absDeltaMinor = Math.abs(deltaMinor);
+      const direction = isCredit ? LedgerDirection.CREDIT : LedgerDirection.DEBIT;
+      const entryType = isCredit
+        ? LedgerEntryType.MANUAL_ADJUSTMENT_CREDIT
+        : LedgerEntryType.MANUAL_ADJUSTMENT_DEBIT;
+
+      await tx.customerProfile.update({
+        where: { id: locked.id },
+        data: { balanceMinor: nextBalanceMinor },
+      });
+
+      const ledgerEntry = await tx.ledgerEntry.create({
+        data: {
+          customerId: locked.id,
+          entryType,
+          direction,
+          amountMinor: absDeltaMinor,
+          balanceAfterMinor: nextBalanceMinor,
+          description: reason,
+          referenceDate: refDateDb,
+          createdByUserId: actor.userId,
+        },
+      });
+
+      await this.audit.log(
+        {
+          actorUserId: actor.userId,
+          actorRole: actor.role,
+          action: 'BILLING_ADJUSTMENT_CREATED',
+          entityType: 'CustomerProfile',
+          entityId: locked.id,
+          before: { balanceMinor: previousBalanceMinor },
+          after: {
+            balanceMinor: nextBalanceMinor,
+            deltaMinor,
+            mode: dto.mode,
+            entryType,
+            ledgerEntryId: ledgerEntry.id,
+            referenceDate: refDateYmd,
+          },
+          reason,
+          ipAddress: getTrustedClientIp(req),
+          userAgent: req.header('user-agent') ?? null,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+
+      return {
+        ledgerEntryId: ledgerEntry.id,
+        customerId: locked.id,
+        previousBalanceMinor,
+        previousBalanceFormatted: formatInrFromMinor(previousBalanceMinor),
+        newBalanceMinor: nextBalanceMinor,
+        newBalanceFormatted: formatInrFromMinor(nextBalanceMinor),
+        deltaMinor,
+        deltaFormatted: formatInrFromMinor(absDeltaMinor),
+        direction,
+        entryType,
+        referenceDate: refDateYmd,
+        message: isCredit
+          ? `Credited ${formatInrFromMinor(absDeltaMinor)} to customer account.`
+          : `Added ${formatInrFromMinor(absDeltaMinor)} billing charge to customer account.`,
+      };
+    });
   }
 }
