@@ -662,6 +662,9 @@ model VendorProfile {
   companyName       String    @map("company_name")
   contactPhone      String    @map("contact_phone")
   ratePerLitreMinor Int       @default(5500) @map("rate_per_litre_minor")
+  locationAddress   String?   @map("location_address")
+  latitude          Float?
+  longitude         Float?
   notes             String?
   isActive          Boolean   @default(true) @map("is_active")
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)

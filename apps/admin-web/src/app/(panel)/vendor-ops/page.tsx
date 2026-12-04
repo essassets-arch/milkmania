@@ -4,11 +4,15 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   Camera,
   CheckCircle2,
+  ExternalLink,
   Eye,
   EyeOff,
+  MapPin,
+  Pencil,
   Plus,
   RefreshCw,
   Scale,
+  Trash2,
   XCircle,
 } from 'lucide-react';
 import { formatInrFromMinor as formatPaise, getTodayIst } from '@milkmania/shared';
@@ -16,10 +20,26 @@ import { vendorOpsApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import { formatIstDateTime } from '@/lib/format';
 import type { VendorProfileDto, VendorReconciliationDto } from '@/lib/types';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
+
+function buildGoogleMapsUrl(
+  latitude: number | null | undefined,
+  longitude: number | null | undefined,
+  address: string | null | undefined,
+): string | null {
+  if (typeof latitude === 'number' && typeof longitude === 'number' && !Number.isNaN(latitude) && !Number.isNaN(longitude)) {
+    return `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`;
+  }
+  const trimmed = address?.trim();
+  if (trimmed) {
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(trimmed)}`;
+  }
+  return null;
+}
 
 export default function VendorOpsPage() {
   const { showToast } = useToast();
@@ -30,6 +50,7 @@ export default function VendorOpsPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [editingVendor, setEditingVendor] = useState<VendorProfileDto | null>(null);
   const [fullName, setFullName] = useState('');
   const [companyName, setCompanyName] = useState('');
   const [phone, setPhone] = useState('');
@@ -37,7 +58,15 @@ export default function VendorOpsPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rateRs, setRateRs] = useState('55');
+  const [locationAddress, setLocationAddress] = useState('');
+  const [latitude, setLatitude] = useState('');
+  const [longitude, setLongitude] = useState('');
+  const [isActive, setIsActive] = useState(true);
+  const [pinningGps, setPinningGps] = useState(false);
   const [savingVendor, setSavingVendor] = useState(false);
+
+  const [deleteTarget, setDeleteTarget] = useState<VendorProfileDto | null>(null);
+  const [deletingVendor, setDeletingVendor] = useState(false);
 
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [photoTitle, setPhotoTitle] = useState('');
@@ -80,38 +109,163 @@ export default function VendorOpsPage() {
     };
   }, [photoUrl]);
 
-  const handleCreateVendor = async (e: React.FormEvent) => {
+  const openCreateVendor = () => {
+    setEditingVendor(null);
+    setFullName('');
+    setCompanyName('');
+    setPhone('');
+    setEmail('');
+    setPassword('');
+    setShowPassword(false);
+    setRateRs('55');
+    setLocationAddress('');
+    setLatitude('');
+    setLongitude('');
+    setIsActive(true);
+    setDrawerOpen(true);
+  };
+
+  const openEditVendor = (vendor: VendorProfileDto) => {
+    setEditingVendor(vendor);
+    setFullName(vendor.fullName);
+    setCompanyName(vendor.companyName);
+    setPhone(vendor.phone);
+    setEmail(vendor.email ?? '');
+    setPassword('');
+    setShowPassword(false);
+    setRateRs(String((vendor.ratePerLitreMinor / 100).toFixed(2).replace(/\.00$/, '')));
+    setLocationAddress(vendor.locationAddress ?? '');
+    setLatitude(vendor.latitude !== null ? String(vendor.latitude) : '');
+    setLongitude(vendor.longitude !== null ? String(vendor.longitude) : '');
+    setIsActive(vendor.isActive);
+    setDrawerOpen(true);
+  };
+
+  const handlePinGps = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      showToast('Location detection is not supported in this browser.', 'error');
+      return;
+    }
+    setPinningGps(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLatitude(pos.coords.latitude.toFixed(6));
+        setLongitude(pos.coords.longitude.toFixed(6));
+        setPinningGps(false);
+        showToast('Current GPS location pinned.');
+      },
+      () => {
+        setPinningGps(false);
+        showToast('Could not read your current location. Please allow browser location access or enter coordinates manually.', 'error');
+      },
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
+  };
+
+  const handleSaveVendor = async (e: React.FormEvent) => {
     e.preventDefault();
     if (savingVendor) return;
-    if (password.length < 8) {
+
+    const trimmedPass = password.trim();
+    if (!editingVendor && trimmedPass.length < 8) {
       showToast('Please set a password with at least 8 characters.', 'error');
       return;
     }
+    if (editingVendor && trimmedPass.length > 0 && trimmedPass.length < 8) {
+      showToast('New password must be at least 8 characters.', 'error');
+      return;
+    }
+
+    const latTrim = latitude.trim();
+    const lngTrim = longitude.trim();
+    if ((latTrim && !lngTrim) || (!latTrim && lngTrim)) {
+      showToast('Please enter both latitude and longitude, or leave both empty.', 'error');
+      return;
+    }
+
+    let parsedLat: number | null = null;
+    let parsedLng: number | null = null;
+    if (latTrim && lngTrim) {
+      parsedLat = Number(latTrim);
+      parsedLng = Number(lngTrim);
+      if (
+        Number.isNaN(parsedLat) ||
+        Number.isNaN(parsedLng) ||
+        parsedLat < -90 ||
+        parsedLat > 90 ||
+        parsedLng < -180 ||
+        parsedLng > 180
+      ) {
+        showToast('Please enter valid latitude (-90 to 90) and longitude (-180 to 180).', 'error');
+        return;
+      }
+    }
+
+    const rateMinor = Math.max(0, Math.round((Number(rateRs) || 0) * 100));
+    const trimmedAddress = locationAddress.trim();
+
     setSavingVendor(true);
     try {
-      await vendorOpsApi.createVendor({
-        fullName: fullName.trim(),
-        companyName: companyName.trim(),
-        phone: phone.trim(),
-        email: email.trim() || undefined,
-        password,
-        ratePerLitreMinor: Math.max(0, Math.round((Number(rateRs) || 0) * 100)),
-      });
-      showToast(`Added vendor "${companyName.trim()}".`);
+      if (editingVendor) {
+        await vendorOpsApi.updateVendor(editingVendor.id, {
+          fullName: fullName.trim(),
+          companyName: companyName.trim(),
+          phone: phone.trim(),
+          email: email.trim() || null,
+          ...(trimmedPass ? { password: trimmedPass } : {}),
+          ratePerLitreMinor: rateMinor,
+          locationAddress: trimmedAddress || null,
+          latitude: parsedLat,
+          longitude: parsedLng,
+          isActive,
+        });
+        showToast(`Updated vendor "${companyName.trim()}".`);
+      } else {
+        await vendorOpsApi.createVendor({
+          fullName: fullName.trim(),
+          companyName: companyName.trim(),
+          phone: phone.trim(),
+          email: email.trim() || undefined,
+          password: trimmedPass,
+          ratePerLitreMinor: rateMinor,
+          locationAddress: trimmedAddress || undefined,
+          latitude: parsedLat ?? undefined,
+          longitude: parsedLng ?? undefined,
+        });
+        showToast(`Added vendor "${companyName.trim()}".`);
+      }
       setDrawerOpen(false);
-      setFullName('');
-      setCompanyName('');
-      setPhone('');
-      setEmail('');
-      setPassword('');
+      setEditingVendor(null);
       await loadData();
     } catch (err) {
       showToast(
-        err instanceof ApiClientError ? err.userMessage : 'Could not add vendor.',
+        err instanceof ApiClientError
+          ? err.userMessage
+          : editingVendor
+            ? 'Could not update vendor.'
+            : 'Could not add vendor.',
         'error',
       );
     } finally {
       setSavingVendor(false);
+    }
+  };
+
+  const handleDeleteVendor = async () => {
+    if (!deleteTarget || deletingVendor) return;
+    setDeletingVendor(true);
+    try {
+      await vendorOpsApi.deleteVendor(deleteTarget.id);
+      showToast(`Removed vendor "${deleteTarget.companyName}".`);
+      setDeleteTarget(null);
+      await loadData();
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError ? err.userMessage : 'Could not remove vendor.',
+        'error',
+      );
+    } finally {
+      setDeletingVendor(false);
     }
   };
 
@@ -185,7 +339,7 @@ export default function VendorOpsPage() {
           </button>
           <button
             type="button"
-            onClick={() => setDrawerOpen(true)}
+            onClick={openCreateVendor}
             className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-sm font-semibold text-white hover:bg-hills-green-hover"
           >
             <Plus className="h-4 w-4" />
@@ -392,30 +546,75 @@ export default function VendorOpsPage() {
             title="No milk vendors added yet"
             description="Add your milk supplier so they can enter daily milk batches and distribute pouches to your delivery partners."
             actionLabel="Add Vendor"
-            onAction={() => setDrawerOpen(true)}
+            onAction={openCreateVendor}
           />
         ) : (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {vendors.map((v) => (
-              <div
-                key={v.id}
-                className="flex items-center justify-between rounded-xl border border-hills-border bg-hills-canvas/40 p-4"
-              >
-                <div>
-                  <p className="font-semibold text-hills-text">{v.companyName}</p>
-                  <p className="text-xs text-hills-secondary">
-                    {v.fullName} · {v.phone} {v.email ? `· ${v.email}` : ''}
-                  </p>
-                  <p className="mt-1 text-xs text-hills-muted">
-                    Base rate: {formatPaise(v.ratePerLitreMinor)} / litre
-                  </p>
+            {vendors.map((v) => {
+              const mapsUrl = buildGoogleMapsUrl(v.latitude, v.longitude, v.locationAddress);
+              return (
+                <div
+                  key={v.id}
+                  className="flex flex-col justify-between gap-3 rounded-xl border border-hills-border bg-hills-canvas/40 p-4 sm:flex-row sm:items-start"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <p className="font-semibold text-hills-text">{v.companyName}</p>
+                    <p className="text-xs text-hills-secondary">
+                      {v.fullName} · {v.phone} {v.email ? `· ${v.email}` : ''}
+                    </p>
+                    <p className="text-xs text-hills-muted">
+                      Base rate: {formatPaise(v.ratePerLitreMinor)} / litre
+                    </p>
+                    {v.locationAddress ? (
+                      <p className="flex items-start gap-1.5 pt-0.5 text-xs text-hills-secondary">
+                        <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-hills-green" />
+                        <span className="break-words">{v.locationAddress}</span>
+                      </p>
+                    ) : null}
+                    {mapsUrl ? (
+                      <div className="pt-0.5">
+                        <a
+                          href={mapsUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-xs font-medium text-hills-green hover:underline"
+                        >
+                          <MapPin className="h-3.5 w-3.5" />
+                          Check on Map
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </div>
+                    ) : null}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2 self-end sm:self-start">
+                    <StatusBadge
+                      label={v.isActive ? 'Active' : 'Inactive'}
+                      tone={v.isActive ? 'green' : 'neutral'}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => openEditVendor(v)}
+                      aria-label={`Edit ${v.companyName}`}
+                      title="Edit vendor"
+                      className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(v)}
+                      aria-label={`Delete ${v.companyName}`}
+                      title="Remove vendor"
+                      className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Delete
+                    </button>
+                  </div>
                 </div>
-                <StatusBadge
-                  label={v.isActive ? 'Active' : 'Inactive'}
-                  tone={v.isActive ? 'green' : 'neutral'}
-                />
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -450,14 +649,17 @@ export default function VendorOpsPage() {
         </div>
       ) : null}
 
-      {/* Add Vendor Drawer */}
+      {/* Add / Edit Vendor Drawer */}
       <SlideOverDrawer
         open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        title="Add Milk Vendor"
+        onClose={() => {
+          setDrawerOpen(false);
+          setEditingVendor(null);
+        }}
+        title={editingVendor ? 'Edit Milk Vendor' : 'Add Milk Vendor'}
         subtitle="Vendors sign in on the Vendor Panel (/vendor) to import daily pouches and track 0-0 sheets"
       >
-        <form onSubmit={handleCreateVendor} className="space-y-4">
+        <form onSubmit={handleSaveVendor} className="space-y-4">
           <div>
             <label htmlFor="v-company" className="block text-sm font-medium">
               Dairy / Vendor Company Name *
@@ -528,17 +730,110 @@ export default function VendorOpsPage() {
               className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
             />
           </div>
+
+          {/* Vendor / Dairy Location Section */}
+          <div className="rounded-xl border border-hills-border bg-hills-canvas/50 p-3.5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <MapPin className="h-4 w-4 text-hills-green" />
+                <span className="text-sm font-semibold text-hills-text">
+                  Vendor / Dairy Location
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handlePinGps}
+                disabled={pinningGps}
+                className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1 text-xs font-medium text-hills-text hover:bg-hills-subtle disabled:opacity-60"
+              >
+                <MapPin className="h-3.5 w-3.5 text-hills-green" />
+                {pinningGps ? 'Detecting...' : 'Pin Current GPS'}
+              </button>
+            </div>
+            <div>
+              <label htmlFor="v-location-address" className="block text-xs font-medium text-hills-secondary">
+                Dairy / Farm Address (optional)
+              </label>
+              <input
+                id="v-location-address"
+                type="text"
+                value={locationAddress}
+                onChange={(e) => setLocationAddress(e.target.value)}
+                placeholder="Plot 12, SG Highway Dairy Hub, Ahmedabad"
+                className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="v-lat" className="block text-xs font-medium text-hills-secondary">
+                  Latitude (optional)
+                </label>
+                <input
+                  id="v-lat"
+                  type="number"
+                  step="any"
+                  value={latitude}
+                  onChange={(e) => setLatitude(e.target.value)}
+                  placeholder="23.0225"
+                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="v-lng" className="block text-xs font-medium text-hills-secondary">
+                  Longitude (optional)
+                </label>
+                <input
+                  id="v-lng"
+                  type="number"
+                  step="any"
+                  value={longitude}
+                  onChange={(e) => setLongitude(e.target.value)}
+                  placeholder="72.5714"
+                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+            {(() => {
+              const previewLat = latitude.trim() ? Number(latitude.trim()) : null;
+              const previewLng = longitude.trim() ? Number(longitude.trim()) : null;
+              const previewUrl = buildGoogleMapsUrl(
+                previewLat !== null && !Number.isNaN(previewLat) ? previewLat : null,
+                previewLng !== null && !Number.isNaN(previewLng) ? previewLng : null,
+                locationAddress,
+              );
+              return previewUrl ? (
+                <a
+                  href={previewUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-hills-green hover:underline"
+                >
+                  <MapPin className="h-3.5 w-3.5" />
+                  Check Location on Map
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              ) : (
+                <p className="text-xs text-hills-muted">
+                  Enter an address or pin GPS coordinates to enable one-click map verification.
+                </p>
+              );
+            })()}
+          </div>
+
           <div>
             <label htmlFor="v-pass" className="block text-sm font-medium">
-              Portal Password * (min 8 chars)
+              {editingVendor
+                ? 'New Portal Password (optional, min 8 chars)'
+                : 'Portal Password * (min 8 chars)'}
             </label>
             <div className="relative mt-1">
               <input
                 id="v-pass"
                 type={showPassword ? 'text' : 'password'}
-                required
+                required={!editingVendor}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                placeholder={editingVendor ? 'Leave blank to keep current password' : ''}
                 className="w-full rounded-xl border border-hills-border py-2 pl-3 pr-10 text-sm"
               />
               <button
@@ -551,15 +846,48 @@ export default function VendorOpsPage() {
               </button>
             </div>
           </div>
+
+          {editingVendor ? (
+            <label className="flex items-center gap-2.5 rounded-xl border border-hills-border bg-hills-canvas/40 px-3 py-2.5 text-sm font-medium text-hills-text">
+              <input
+                type="checkbox"
+                checked={isActive}
+                onChange={(e) => setIsActive(e.target.checked)}
+                className="h-4 w-4 rounded border-hills-border text-hills-green focus:ring-hills-green"
+              />
+              Active Vendor Account (can sign in to Vendor Panel)
+            </label>
+          ) : null}
+
           <button
             type="submit"
             disabled={savingVendor}
             className="w-full rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
           >
-            {savingVendor ? 'Saving...' : 'Create Vendor Account'}
+            {savingVendor
+              ? 'Saving...'
+              : editingVendor
+                ? 'Save Vendor Changes'
+                : 'Create Vendor Account'}
           </button>
         </form>
       </SlideOverDrawer>
+
+      {/* Delete Vendor Confirmation Dialog */}
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDeleteVendor}
+        title="Remove Milk Vendor?"
+        description={
+          deleteTarget
+            ? `Remove "${deleteTarget.companyName}" from active milk vendors? They will immediately lose Vendor Panel login access, while past supply batches and 0-0 sheets stay preserved for audit records.`
+            : ''
+        }
+        confirmLabel="Remove Vendor"
+        tone="danger"
+        isSubmitting={deletingVendor}
+      />
     </div>
   );
 }

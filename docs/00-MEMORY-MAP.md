@@ -10,7 +10,7 @@
     - REST API: `https://organic.emperorsmartsolutions.com/api/v1` (health: `/api/v1/health/ready`)
   - **Local Dev:** Docker Compose (`postgres:5433`, `redis:6379`, `api:4000`, `admin-web:3000`, `finance-web:3001`, `vendor-web:3002`)
   - **Mobile Apps:** Direct Android APKs (`OrganicHILLS-DeliveryBoy.apk`, `OrganicHILLS-Consumer.apk`) + EAS Cloud Builds (iOS App Store without MacBook & Google Play)
-- **Last Updated:** `2026-11-30`
+- **Last Updated:** `2026-12-04`
 
 ## 1. Authoritative Directory Ownership
 | Directory | Owns | Strictly Forbidden Here |
@@ -29,7 +29,7 @@
 ## 2. Critical Source-of-Truth Files
 - **Shared Contracts & Math:** `packages/shared/src/index.ts` (`enums.ts`, `brand.ts`, `copy.ts`, `contracts.ts`, `money.ts`, `date-ist.ts`, `geo.ts`, `operations.ts`)
 - **Brand Assets Generator:** `scripts/prepare-brand-assets.mjs` -> `packages/shared/assets/organic-hills-logo.jpg` & `packages/shared/assets/brand/*`
-- **Database Schema & Seed:** `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/{20261129073503_init_schema,20261129140000_milk_pouch_price_history,20261130120000_phase1_core_ops}/migration.sql`, `apps/api/prisma/seed.ts` (29 models adding `OperationalRule`, `VendorProfile`, `VendorDailyBatch`, `VendorBoyAllocation`, `LeakageClaim`, `CustomerSocietyGroup`, `DeliveryBoyLeaveSubstitution`, `DeliverySalaryStatement`, `CodCashCollection`, `CodCashHandover`)
+- **Database Schema & Seed:** `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/{20261129073503_init_schema,20261129140000_milk_pouch_price_history,20261130120000_phase1_core_ops,20261204110000_vendor_location}/migration.sql`, `apps/api/prisma/seed.ts` (29 models including `OperationalRule`, `VendorProfile` with `locationAddress`/`latitude`/`longitude`, `VendorDailyBatch`, `VendorBoyAllocation`, `LeakageClaim`, `CustomerSocietyGroup`, `DeliveryBoyLeaveSubstitution`, `DeliverySalaryStatement`, `CodCashCollection`, `CodCashHandover`)
 - **API Pipeline & Guards:** `apps/api/src/bootstrap.ts`, `apps/api/src/app.module.ts`, `apps/api/src/common/prisma/prisma.service.ts` (`runInTransaction` with `{ maxWait: 10000, timeout: 15000 }`), `apps/api/src/common/pipes/parse-entity-id.pipe.ts`, `apps/api/src/common/decorators/is-ist-date.decorator.ts`, `apps/api/src/common/uploads/receipt-storage.service.ts` (`file-type` magic bytes + UUID non-webroot storage), `apps/api/src/common/captcha/captcha.service.ts` (Turnstile/reCAPTCHA server verification), `apps/api/src/common/guards/{ip-rate-limit,jwt-auth,maintenance,csrf,roles,permissions,user-rate-limit}.guard.ts`, `apps/api/src/common/filters/all-exceptions.filter.ts` (including `P2028` -> `503 SERVICE_UNAVAILABLE` and `MulterError` -> `413 UPLOAD_TOO_LARGE` / `400 VALIDATION_ERROR`)
 - **Authoritative Effective Daily Milk Resolver:** `apps/api/src/modules/calendar/effective-milk.resolver.ts` (shared by `calendar`, `deliveries`, `supply` reconciliation, and `finance` billing via `resolveForCustomersInDateRange`, resolving active `MilkPouchPriceHistory` unit prices by IST `dateYmd`)
 - **Web Panels (`M4`):**
@@ -73,7 +73,7 @@
 - **Operational Cutoff Rules (`/api/v1/settings`):**
   - `GET /api/v1/settings/operational-rules` (`@Authenticated()`), `PATCH /api/v1/settings/operational-rules` (`@Roles('SUPER_ADMIN')`, default `19:00 IST` enforced in `CalendarService`)
 - **Vendor & 0-0 Reconciliation (`/api/v1/vendor`):**
-  - `GET/POST /api/v1/vendor/vendors` (`SUPER_ADMIN` / `FINANCE` read), `GET /api/v1/vendor/demand`, `POST /api/v1/vendor/batches`, `POST /api/v1/vendor/batches/:id/allocations` (`FOR UPDATE`), `PATCH /api/v1/vendor/allocations/:id/returns`, `GET /api/v1/vendor/reconciliation`, `POST /api/v1/vendor/leakage/:id/review` (`FOR UPDATE`), `GET /api/v1/vendor/leakage/:id/photo` (IDOR-safe stream)
+  - `GET/POST /api/v1/vendor/vendors` (`SUPER_ADMIN` / `FINANCE` read), `PATCH/DELETE /api/v1/vendor/vendors/:id` (`SUPER_ADMIN`, edit details/location/password/status & soft-delete revoking active sessions while preserving batch history), `GET /api/v1/vendor/demand`, `POST /api/v1/vendor/batches`, `POST /api/v1/vendor/batches/:id/allocations` (`FOR UPDATE`), `PATCH /api/v1/vendor/allocations/:id/returns`, `GET /api/v1/vendor/reconciliation`, `POST /api/v1/vendor/leakage/:id/review` (`FOR UPDATE`), `GET /api/v1/vendor/leakage/:id/photo` (IDOR-safe stream)
 - **Partner Salaries & Leave Substitutions (`/api/v1/salary`):**
   - `GET/POST /api/v1/salary/substitutions`, `DELETE /api/v1/salary/substitutions/:id`
   - `GET /api/v1/salary/summary`, `GET /api/v1/salary/my`, `POST /api/v1/salary/generate`, `POST /api/v1/salary/:id/mark-paid` (`FOR UPDATE` + `Idempotency-Key`)

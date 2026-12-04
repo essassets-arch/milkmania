@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -13,14 +14,18 @@ import { UserRole } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   IsArray,
+  IsBoolean,
   IsEmail,
   IsIn,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import type { Response } from 'express';
@@ -68,7 +73,98 @@ class CreateVendorDto {
   @IsOptional()
   @IsString()
   @MaxLength(300)
+  locationAddress?: string;
+
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== undefined && v !== null)
+  @Type(() => Number)
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(-90)
+  @Max(90)
+  latitude?: number | null;
+
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== undefined && v !== null)
+  @Type(() => Number)
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(-180)
+  @Max(180)
+  longitude?: number | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
   notes?: string;
+}
+
+class UpdateVendorDto {
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  fullName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(140)
+  companyName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(8)
+  @MaxLength(20)
+  phone?: string;
+
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== undefined && v !== null && v !== '')
+  @IsEmail()
+  email?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== undefined && v !== null && v !== '')
+  @IsString()
+  @MinLength(8)
+  @MaxLength(100)
+  password?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  ratePerLitreMinor?: number;
+
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== undefined && v !== null)
+  @IsString()
+  @MaxLength(300)
+  locationAddress?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== undefined && v !== null)
+  @Type(() => Number)
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(-90)
+  @Max(90)
+  latitude?: number | null;
+
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== undefined && v !== null)
+  @Type(() => Number)
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(-180)
+  @Max(180)
+  longitude?: number | null;
+
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== undefined && v !== null)
+  @IsString()
+  @MaxLength(300)
+  notes?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
 }
 
 class UpsertVendorBatchDto {
@@ -164,6 +260,27 @@ export class VendorController {
     @Req() req: RequestWithContext,
   ) {
     return this.vendorService.createVendor(dto, user, req);
+  }
+
+  @Patch('vendors/:id')
+  @Roles(UserRole.SUPER_ADMIN)
+  updateVendor(
+    @Param('id', ParseEntityIdPipe) id: string,
+    @Body() dto: UpdateVendorDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.vendorService.updateVendor(id, dto, user, req);
+  }
+
+  @Delete('vendors/:id')
+  @Roles(UserRole.SUPER_ADMIN)
+  deleteVendor(
+    @Param('id', ParseEntityIdPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.vendorService.deleteVendor(id, user, req);
   }
 
   @Get('demand')

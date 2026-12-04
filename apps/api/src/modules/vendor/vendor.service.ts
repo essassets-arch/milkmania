@@ -107,6 +107,9 @@ export class VendorService {
         companyName: v.companyName,
         contactPhone: v.contactPhone,
         ratePerLitreMinor: v.ratePerLitreMinor,
+        locationAddress: v.locationAddress,
+        latitude: v.latitude,
+        longitude: v.longitude,
         notes: v.notes,
         isActive: v.isActive && v.user.isActive,
         fullName: v.user.fullName,
@@ -125,6 +128,9 @@ export class VendorService {
       email?: string;
       password: string;
       ratePerLitreMinor?: number;
+      locationAddress?: string;
+      latitude?: number | null;
+      longitude?: number | null;
       notes?: string;
     },
     actor: AuthenticatedUser,
@@ -132,6 +138,16 @@ export class VendorService {
   ) {
     const phone = normalizePhone(dto.phone);
     const email = dto.email?.trim().toLowerCase() || null;
+
+    const hasLat = typeof dto.latitude === 'number' && Number.isFinite(dto.latitude);
+    const hasLng = typeof dto.longitude === 'number' && Number.isFinite(dto.longitude);
+    if (hasLat !== hasLng) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Please provide both latitude and longitude, or leave both empty.',
+        userMessage: 'Please provide both latitude and longitude, or leave both empty.',
+      });
+    }
 
     const existing = await this.prisma.user.findFirst({
       where: {
@@ -166,6 +182,9 @@ export class VendorService {
           companyName: dto.companyName.trim(),
           contactPhone: phone,
           ratePerLitreMinor: dto.ratePerLitreMinor ?? 5500,
+          locationAddress: dto.locationAddress?.trim() || null,
+          latitude: hasLat ? dto.latitude! : null,
+          longitude: hasLng ? dto.longitude! : null,
           notes: dto.notes?.trim() || null,
           isActive: true,
         },
@@ -177,7 +196,12 @@ export class VendorService {
           action: 'VENDOR_CREATED',
           entityType: 'VendorProfile',
           entityId: profile.id,
-          after: { companyName: profile.companyName, phone, email },
+          after: {
+            companyName: profile.companyName,
+            phone,
+            email,
+            locationAddress: profile.locationAddress,
+          },
           ipAddress: getTrustedClientIp(req),
           userAgent: req.header('user-agent') ?? null,
           requestId: req.requestId,
@@ -195,7 +219,248 @@ export class VendorService {
       phone: created.user.phone,
       email: created.user.email,
       ratePerLitreMinor: created.profile.ratePerLitreMinor,
+      locationAddress: created.profile.locationAddress,
+      latitude: created.profile.latitude,
+      longitude: created.profile.longitude,
+      notes: created.profile.notes,
       isActive: true,
+    };
+  }
+
+  async updateVendor(
+    id: string,
+    dto: {
+      fullName?: string;
+      companyName?: string;
+      phone?: string;
+      email?: string | null;
+      password?: string;
+      ratePerLitreMinor?: number;
+      locationAddress?: string | null;
+      latitude?: number | null;
+      longitude?: number | null;
+      notes?: string | null;
+      isActive?: boolean;
+    },
+    actor: AuthenticatedUser,
+    req: RequestWithContext,
+  ) {
+    const existing = await this.prisma.vendorProfile.findFirst({
+      where: { id, deletedAt: null, user: { deletedAt: null } },
+      include: {
+        user: {
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            phone: true,
+            isActive: true,
+          },
+        },
+      },
+    });
+    if (!existing) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: getPlainErrorMessage('NOT_FOUND'),
+        userMessage: getPlainErrorMessage('NOT_FOUND'),
+      });
+    }
+
+    const nextLat = dto.latitude !== undefined ? dto.latitude : existing.latitude;
+    const nextLng = dto.longitude !== undefined ? dto.longitude : existing.longitude;
+    const hasLat = typeof nextLat === 'number' && Number.isFinite(nextLat);
+    const hasLng = typeof nextLng === 'number' && Number.isFinite(nextLng);
+    if (hasLat !== hasLng) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Please provide both latitude and longitude, or clear both.',
+        userMessage: 'Please provide both latitude and longitude, or clear both.',
+      });
+    }
+
+    const nextPhone = dto.phone !== undefined ? normalizePhone(dto.phone) : undefined;
+    const nextEmail =
+      dto.email === undefined
+        ? undefined
+        : dto.email === null || dto.email.trim() === ''
+          ? null
+          : dto.email.trim().toLowerCase();
+
+    if (nextPhone || nextEmail) {
+      const clash = await this.prisma.user.findFirst({
+        where: {
+          deletedAt: null,
+          id: { not: existing.userId },
+          OR: [
+            ...(nextPhone ? [{ phone: nextPhone }] : []),
+            ...(nextEmail ? [{ email: { equals: nextEmail, mode: 'insensitive' as const } }] : []),
+          ],
+        },
+        select: { id: true },
+      });
+      if (clash) {
+        throw new ConflictException({
+          code: 'CONFLICT',
+          message: getPlainErrorMessage('CONFLICT'),
+          userMessage: getPlainErrorMessage('CONFLICT'),
+        });
+      }
+    }
+
+    const passwordHash =
+      dto.password && dto.password.trim().length > 0
+        ? await argon2.hash(dto.password, ARGON2_OPTIONS)
+        : undefined;
+
+    const updated = await this.prisma.runInTransaction(async (tx) => {
+      const user = await tx.user.update({
+        where: { id: existing.userId },
+        data: {
+          ...(dto.fullName !== undefined ? { fullName: dto.fullName.trim() } : {}),
+          ...(nextPhone !== undefined ? { phone: nextPhone } : {}),
+          ...(nextEmail !== undefined ? { email: nextEmail } : {}),
+          ...(passwordHash !== undefined ? { passwordHash } : {}),
+          ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+        },
+      });
+
+      const profile = await tx.vendorProfile.update({
+        where: { id: existing.id },
+        data: {
+          ...(dto.companyName !== undefined ? { companyName: dto.companyName.trim() } : {}),
+          ...(nextPhone !== undefined ? { contactPhone: nextPhone } : {}),
+          ...(dto.ratePerLitreMinor !== undefined
+            ? { ratePerLitreMinor: dto.ratePerLitreMinor }
+            : {}),
+          ...(dto.locationAddress !== undefined
+            ? { locationAddress: dto.locationAddress?.trim() || null }
+            : {}),
+          ...(dto.latitude !== undefined ? { latitude: dto.latitude } : {}),
+          ...(dto.longitude !== undefined ? { longitude: dto.longitude } : {}),
+          ...(dto.notes !== undefined ? { notes: dto.notes?.trim() || null } : {}),
+          ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+        },
+      });
+
+      if (dto.isActive === false || passwordHash !== undefined) {
+        await tx.userSession.updateMany({
+          where: { userId: existing.userId, revokedAt: null },
+          data: {
+            revokedAt: new Date(),
+            revokeReason:
+              dto.isActive === false ? 'VENDOR_DEACTIVATED' : 'PASSWORD_UPDATED',
+          },
+        });
+      }
+
+      await this.audit.log(
+        {
+          actorUserId: actor.userId,
+          actorRole: actor.role,
+          action: 'VENDOR_UPDATED',
+          entityType: 'VendorProfile',
+          entityId: existing.id,
+          before: {
+            companyName: existing.companyName,
+            phone: existing.user.phone,
+            ratePerLitreMinor: existing.ratePerLitreMinor,
+            locationAddress: existing.locationAddress,
+            isActive: existing.isActive,
+          },
+          after: {
+            companyName: profile.companyName,
+            phone: user.phone,
+            ratePerLitreMinor: profile.ratePerLitreMinor,
+            locationAddress: profile.locationAddress,
+            isActive: profile.isActive,
+          },
+          ipAddress: getTrustedClientIp(req),
+          userAgent: req.header('user-agent') ?? null,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+
+      return { user, profile };
+    });
+
+    return {
+      id: updated.profile.id,
+      userId: updated.user.id,
+      companyName: updated.profile.companyName,
+      contactPhone: updated.profile.contactPhone,
+      ratePerLitreMinor: updated.profile.ratePerLitreMinor,
+      locationAddress: updated.profile.locationAddress,
+      latitude: updated.profile.latitude,
+      longitude: updated.profile.longitude,
+      notes: updated.profile.notes,
+      isActive: updated.profile.isActive && updated.user.isActive,
+      fullName: updated.user.fullName,
+      email: updated.user.email,
+      phone: updated.user.phone,
+      createdAt: updated.profile.createdAt,
+    };
+  }
+
+  async deleteVendor(
+    id: string,
+    actor: AuthenticatedUser,
+    req: RequestWithContext,
+  ) {
+    const existing = await this.prisma.vendorProfile.findFirst({
+      where: { id, deletedAt: null, user: { deletedAt: null } },
+      include: {
+        user: { select: { id: true, fullName: true, phone: true } },
+      },
+    });
+    if (!existing) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: getPlainErrorMessage('NOT_FOUND'),
+        userMessage: getPlainErrorMessage('NOT_FOUND'),
+      });
+    }
+
+    const now = new Date();
+    await this.prisma.runInTransaction(async (tx) => {
+      await tx.vendorProfile.update({
+        where: { id: existing.id },
+        data: { isActive: false, deletedAt: now },
+      });
+      await tx.user.update({
+        where: { id: existing.userId },
+        data: { isActive: false, deletedAt: now },
+      });
+      await tx.userSession.updateMany({
+        where: { userId: existing.userId, revokedAt: null },
+        data: { revokedAt: now, revokeReason: 'VENDOR_DELETED' },
+      });
+      await this.audit.log(
+        {
+          actorUserId: actor.userId,
+          actorRole: actor.role,
+          action: 'VENDOR_DELETED',
+          entityType: 'VendorProfile',
+          entityId: existing.id,
+          before: {
+            companyName: existing.companyName,
+            fullName: existing.user.fullName,
+            phone: existing.user.phone,
+          },
+          after: { deleted: true, isActive: false },
+          ipAddress: getTrustedClientIp(req),
+          userAgent: req.header('user-agent') ?? null,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+    });
+
+    return {
+      id: existing.id,
+      isActive: false,
+      message: 'Milk vendor removed.',
     };
   }
 

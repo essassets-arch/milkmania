@@ -762,9 +762,35 @@ export const vendorOpsApi = {
     email?: string;
     password: string;
     ratePerLitreMinor?: number;
+    locationAddress?: string;
+    latitude?: number;
+    longitude?: number;
     notes?: string;
   }) {
     return apiRequest<VendorProfileDto>('/vendor/vendors', { method: 'POST', body });
+  },
+  updateVendor(
+    id: string,
+    body: {
+      fullName?: string;
+      companyName?: string;
+      phone?: string;
+      email?: string | null;
+      password?: string;
+      ratePerLitreMinor?: number;
+      locationAddress?: string | null;
+      latitude?: number | null;
+      longitude?: number | null;
+      isActive?: boolean;
+      notes?: string | null;
+    },
+  ) {
+    return apiRequest<VendorProfileDto>(`/vendor/vendors/${id}`, { method: 'PATCH', body });
+  },
+  deleteVendor(id: string) {
+    return apiRequest<{ deleted: true; id: string }>(`/vendor/vendors/${id}`, {
+      method: 'DELETE',
+    });
   },
   getReconciliation(date?: string, signal?: AbortSignal) {
     return apiRequest<VendorReconciliationDto>(

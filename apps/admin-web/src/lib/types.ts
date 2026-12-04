@@ -596,6 +596,9 @@ export interface VendorProfileDto {
   companyName: string;
   contactPhone: string;
   ratePerLitreMinor: number;
+  locationAddress: string | null;
+  latitude: number | null;
+  longitude: number | null;
   notes: string | null;
   isActive: boolean;
   fullName: string;
