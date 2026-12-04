@@ -74,6 +74,59 @@ export class UpdateDeliveryBoyDto {
   licenseNumber?: string;
 
   @IsOptional()
+  @ValidateIf((_obj, value) => value !== null && value !== undefined && value !== '')
+  @Transform(({ value }) =>
+    value === null ? null : typeof value === 'string' ? value.trim().toUpperCase() || null : value,
+  )
+  @IsIn(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'], {
+    message: 'Please select a valid blood group.',
+  })
+  bloodGroup?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_obj, value) => value !== null && value !== undefined)
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(100)
+  emergencyContactName?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_obj, value) => value !== null && value !== undefined)
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(20)
+  emergencyContactPhone?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_obj, value) => value !== null && value !== undefined)
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(300)
+  address?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_obj, value) => value !== null && value !== undefined && value !== '')
+  @Transform(({ value }) =>
+    value === null ? null : typeof value === 'string' ? value.replace(/\s+/g, '').trim() || null : value,
+  )
+  @IsString()
+  @Matches(/^\d{12}$/, {
+    message: 'Aadhaar number must be exactly 12 digits.',
+  })
+  aadhaarNumber?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_obj, value) => value !== null && value !== undefined && value !== '')
+  @Transform(({ value }) =>
+    value === null ? null : typeof value === 'string' ? value.replace(/\s+/g, '').trim().toUpperCase() || null : value,
+  )
+  @IsString()
+  @Matches(/^[A-Z]{5}\d{4}[A-Z]$/, {
+    message: 'PAN number must be 10 characters (e.g. ABCDE1234F).',
+  })
+  panNumber?: string | null;
+
+  @IsOptional()
   @Transform(trimString)
   @IsString()
   @MaxLength(300)

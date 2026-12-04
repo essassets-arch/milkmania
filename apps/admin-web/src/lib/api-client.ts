@@ -295,7 +295,9 @@ export async function apiRequest<T>(
 
   const execute = async (forceFreshCsrf = false): Promise<Response> => {
     const headers: Record<string, string> = {};
-    if (options.body !== undefined) {
+    const isFormData =
+      typeof FormData !== 'undefined' && options.body instanceof FormData;
+    if (options.body !== undefined && !isFormData) {
       headers['Content-Type'] = 'application/json';
     }
     if (options.idempotencyKey) {
@@ -309,7 +311,12 @@ export async function apiRequest<T>(
       method,
       credentials: 'include',
       headers,
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      body:
+        options.body === undefined
+          ? undefined
+          : isFormData
+            ? (options.body as FormData)
+            : JSON.stringify(options.body),
       signal: options.signal,
       cache: 'no-store',
     });

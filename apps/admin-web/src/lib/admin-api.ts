@@ -97,6 +97,12 @@ export const deliveryBoysApi = {
     vehicleType?: string;
     vehicleNumber?: string;
     licenseNumber?: string;
+    bloodGroup?: string;
+    emergencyContactName?: string;
+    emergencyContactPhone?: string;
+    address?: string;
+    aadhaarNumber?: string;
+    panNumber?: string;
     salaryMode?: 'PER_LITRE' | 'PERCENTAGE';
     ratePerLitreMinor?: number;
     commissionBps?: number;
@@ -116,6 +122,12 @@ export const deliveryBoysApi = {
       vehicleType: string;
       vehicleNumber: string;
       licenseNumber: string;
+      bloodGroup: string | null;
+      emergencyContactName: string | null;
+      emergencyContactPhone: string | null;
+      address: string | null;
+      aadhaarNumber: string | null;
+      panNumber: string | null;
       salaryMode: 'PER_LITRE' | 'PERCENTAGE';
       ratePerLitreMinor: number;
       commissionBps: number;
@@ -126,6 +138,22 @@ export const deliveryBoysApi = {
     return apiRequest<DeliveryBoyDto>(`/delivery-boys/${id}`, {
       method: 'PATCH',
       body,
+    });
+  },
+  uploadDocument(id: string, docType: 'aadhaar' | 'pan', file: File) {
+    const formData = new FormData();
+    formData.append('file', file);
+    return apiRequest<DeliveryBoyDto>(`/delivery-boys/${id}/documents/${docType}`, {
+      method: 'POST',
+      body: formData,
+    });
+  },
+  getDocumentBlob(id: string, docType: 'aadhaar' | 'pan', signal?: AbortSignal) {
+    return apiFetchBlob(`/delivery-boys/${id}/documents/${docType}`, signal);
+  },
+  deleteDocument(id: string, docType: 'aadhaar' | 'pan') {
+    return apiRequest<DeliveryBoyDto>(`/delivery-boys/${id}/documents/${docType}`, {
+      method: 'DELETE',
     });
   },
   deactivate(id: string) {

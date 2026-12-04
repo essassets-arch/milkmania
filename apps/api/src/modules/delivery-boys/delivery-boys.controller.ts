@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -10,15 +11,33 @@ import {
   Post,
   Query,
   Req,
+  Res,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { UserRole } from '@prisma/client';
+import type { Response } from 'express';
+import { memoryStorage } from 'multer';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { ParseEntityIdPipe } from '../../common/pipes/parse-entity-id.pipe';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
-import { DeliveryBoysService } from './delivery-boys.service';
+import { DeliveryBoysService, type DeliveryBoyDocType } from './delivery-boys.service';
 import { CreateDeliveryBoyDto } from './dto/create-delivery-boy.dto';
 import { ListDeliveryBoysDto } from './dto/list-delivery-boys.dto';
 import { UpdateDeliveryBoyDto } from './dto/update-delivery-boy.dto';
+
+function parseDocType(docType: string): DeliveryBoyDocType {
+  if (docType === 'aadhaar' || docType === 'pan') {
+    return docType;
+  }
+  throw new BadRequestException({
+    code: 'VALIDATION_ERROR',
+    message: 'Document type must be aadhaar or pan.',
+    userMessage: 'Please choose Aadhaar Card or PAN Card.',
+  });
+}
 
 @Controller('delivery-boys')
 @Roles(UserRole.SUPER_ADMIN)
@@ -59,5 +78,47 @@ export class DeliveryBoysController {
     @Req() req: RequestWithContext,
   ) {
     return this.deliveryBoysService.deactivate(id, req);
+  }
+
+  @Post(':id/documents/:docType')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: 10 * 1024 * 1024 },
+    }),
+  )
+  async uploadDocument(
+    @Param('id', ParseEntityIdPipe) id: string,
+    @Param('docType') docType: string,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.deliveryBoysService.uploadDocument(id, parseDocType(docType), file, req);
+  }
+
+  @Get(':id/documents/:docType')
+  async getDocument(
+    @Param('id', ParseEntityIdPipe) id: string,
+    @Param('docType') docType: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { stream, mimeType, sizeBytes } = await this.deliveryBoysService.getDocumentStream(
+      id,
+      parseDocType(docType),
+    );
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Content-Length', String(sizeBytes));
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return new StreamableFile(stream);
+  }
+
+  @Delete(':id/documents/:docType')
+  async deleteDocument(
+    @Param('id', ParseEntityIdPipe) id: string,
+    @Param('docType') docType: string,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.deliveryBoysService.deleteDocument(id, parseDocType(docType), req);
   }
 }

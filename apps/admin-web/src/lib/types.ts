@@ -56,6 +56,16 @@ export interface DeliveryBoyDto {
   vehicleType: string | null;
   vehicleNumber: string | null;
   licenseNumber: string | null;
+  bloodGroup: string | null;
+  emergencyContactName: string | null;
+  emergencyContactPhone: string | null;
+  address: string | null;
+  aadhaarNumber: string | null;
+  panNumber: string | null;
+  hasAadhaarImage: boolean;
+  aadhaarImageMime: string | null;
+  hasPanImage: boolean;
+  panImageMime: string | null;
   salaryMode?: 'PER_LITRE' | 'PERCENTAGE';
   ratePerLitreMinor?: number;
   commissionBps?: number;

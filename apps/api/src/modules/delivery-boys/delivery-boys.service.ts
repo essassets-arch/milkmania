@@ -10,6 +10,7 @@ import { randomBytes } from 'node:crypto';
 import { getPlainErrorMessage } from '@milkmania/shared';
 import { ARGON2_OPTIONS } from '../../common/constants/auth.constants';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { ReceiptStorageService } from '../../common/uploads/receipt-storage.service';
 import { getTrustedClientIp } from '../../common/utils/ip.util';
 import { normalizePhone } from '../../common/utils/phone.util';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
@@ -18,11 +19,14 @@ import type { CreateDeliveryBoyDto } from './dto/create-delivery-boy.dto';
 import type { ListDeliveryBoysDto } from './dto/list-delivery-boys.dto';
 import type { UpdateDeliveryBoyDto } from './dto/update-delivery-boy.dto';
 
+export type DeliveryBoyDocType = 'aadhaar' | 'pan';
+
 @Injectable()
 export class DeliveryBoysService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly storage: ReceiptStorageService,
   ) {}
 
   private toDto(profile: {
@@ -32,6 +36,16 @@ export class DeliveryBoysService {
     vehicleType: string | null;
     vehicleNumber: string | null;
     licenseNumber: string | null;
+    bloodGroup?: string | null;
+    emergencyContactName?: string | null;
+    emergencyContactPhone?: string | null;
+    address?: string | null;
+    aadhaarNumber?: string | null;
+    panNumber?: string | null;
+    aadhaarImageKey?: string | null;
+    aadhaarImageMime?: string | null;
+    panImageKey?: string | null;
+    panImageMime?: string | null;
     salaryMode?: SalaryMode;
     ratePerLitreMinor?: number;
     commissionBps?: number;
@@ -68,6 +82,16 @@ export class DeliveryBoysService {
       vehicleType: profile.vehicleType,
       vehicleNumber: profile.vehicleNumber,
       licenseNumber: profile.licenseNumber,
+      bloodGroup: profile.bloodGroup ?? null,
+      emergencyContactName: profile.emergencyContactName ?? null,
+      emergencyContactPhone: profile.emergencyContactPhone ?? null,
+      address: profile.address ?? null,
+      aadhaarNumber: profile.aadhaarNumber ?? null,
+      panNumber: profile.panNumber ?? null,
+      hasAadhaarImage: Boolean(profile.aadhaarImageKey),
+      aadhaarImageMime: profile.aadhaarImageMime ?? null,
+      hasPanImage: Boolean(profile.panImageKey),
+      panImageMime: profile.panImageMime ?? null,
       salaryMode: profile.salaryMode ?? SalaryMode.PER_LITRE,
       ratePerLitreMinor: profile.ratePerLitreMinor ?? 1200,
       commissionBps: profile.commissionBps ?? 0,
@@ -296,6 +320,12 @@ export class DeliveryBoysService {
           vehicleType: dto.vehicleType?.trim() || null,
           vehicleNumber: dto.vehicleNumber?.trim() || null,
           licenseNumber: dto.licenseNumber?.trim() || null,
+          bloodGroup: dto.bloodGroup?.trim().toUpperCase() || null,
+          emergencyContactName: dto.emergencyContactName?.trim() || null,
+          emergencyContactPhone: dto.emergencyContactPhone?.trim() || null,
+          address: dto.address?.trim() || null,
+          aadhaarNumber: dto.aadhaarNumber?.replace(/\s+/g, '').trim() || null,
+          panNumber: dto.panNumber?.replace(/\s+/g, '').trim().toUpperCase() || null,
           salaryMode: dto.salaryMode ?? SalaryMode.PER_LITRE,
           ratePerLitreMinor: dto.ratePerLitreMinor ?? 1200,
           commissionBps: dto.commissionBps ?? 0,
@@ -495,6 +525,24 @@ export class DeliveryBoysService {
           ...(dto.licenseNumber !== undefined
             ? { licenseNumber: dto.licenseNumber?.trim() || null }
             : {}),
+          ...(dto.bloodGroup !== undefined
+            ? { bloodGroup: dto.bloodGroup?.trim().toUpperCase() || null }
+            : {}),
+          ...(dto.emergencyContactName !== undefined
+            ? { emergencyContactName: dto.emergencyContactName?.trim() || null }
+            : {}),
+          ...(dto.emergencyContactPhone !== undefined
+            ? { emergencyContactPhone: dto.emergencyContactPhone?.trim() || null }
+            : {}),
+          ...(dto.address !== undefined
+            ? { address: dto.address?.trim() || null }
+            : {}),
+          ...(dto.aadhaarNumber !== undefined
+            ? { aadhaarNumber: dto.aadhaarNumber?.replace(/\s+/g, '').trim() || null }
+            : {}),
+          ...(dto.panNumber !== undefined
+            ? { panNumber: dto.panNumber?.replace(/\s+/g, '').trim().toUpperCase() || null }
+            : {}),
           ...(dto.salaryMode !== undefined
             ? { salaryMode: dto.salaryMode }
             : {}),
@@ -659,5 +707,201 @@ export class DeliveryBoysService {
       isActive: false,
       message: 'Delivery partner deactivated.',
     };
+  }
+
+  async uploadDocument(
+    id: string,
+    docType: DeliveryBoyDocType,
+    file: Express.Multer.File | undefined,
+    req: RequestWithContext,
+  ) {
+    const existing = await this.prisma.deliveryBoyProfile.findFirst({
+      where: { id, deletedAt: null, user: { deletedAt: null } },
+      select: {
+        id: true,
+        aadhaarImageKey: true,
+        panImageKey: true,
+      },
+    });
+    if (!existing) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: getPlainErrorMessage('NOT_FOUND'),
+        userMessage: getPlainErrorMessage('NOT_FOUND'),
+      });
+    }
+
+    const stored = await this.storage.saveValidatedReceipt(file);
+    const previousKey = docType === 'aadhaar' ? existing.aadhaarImageKey : existing.panImageKey;
+
+    try {
+      const updated = await this.prisma.runInTransaction(async (tx) => {
+        const profile = await tx.deliveryBoyProfile.update({
+          where: { id: existing.id },
+          data:
+            docType === 'aadhaar'
+              ? { aadhaarImageKey: stored.fileKey, aadhaarImageMime: stored.mimeType }
+              : { panImageKey: stored.fileKey, panImageMime: stored.mimeType },
+          include: {
+            user: {
+              select: {
+                id: true,
+                role: true,
+                fullName: true,
+                phone: true,
+                email: true,
+                isActive: true,
+                lastLoginAt: true,
+                createdAt: true,
+              },
+            },
+            _count: {
+              select: {
+                assignedZones: { where: { deletedAt: null } },
+                assignedCustomers: { where: { deletedAt: null } },
+              },
+            },
+          },
+        });
+
+        await this.audit.log(
+          {
+            actorUserId: req.user?.userId,
+            actorRole: req.user?.role as UserRole | undefined,
+            action: 'DELIVERY_BOY_DOCUMENT_UPLOADED',
+            entityType: 'DeliveryBoyProfile',
+            entityId: existing.id,
+            after: { docType, mimeType: stored.mimeType, sizeBytes: stored.sizeBytes },
+            ipAddress: getTrustedClientIp(req),
+            userAgent: req.header('user-agent') ?? null,
+            requestId: req.requestId,
+          },
+          tx,
+        );
+
+        return profile;
+      });
+
+      if (previousKey && previousKey !== stored.fileKey) {
+        await this.storage.deleteQuietly(previousKey);
+      }
+
+      return this.toDto(updated);
+    } catch (err) {
+      await this.storage.deleteQuietly(stored.fileKey);
+      throw err;
+    }
+  }
+
+  async getDocumentStream(id: string, docType: DeliveryBoyDocType) {
+    const existing = await this.prisma.deliveryBoyProfile.findFirst({
+      where: { id, deletedAt: null, user: { deletedAt: null } },
+      select: {
+        aadhaarImageKey: true,
+        aadhaarImageMime: true,
+        panImageKey: true,
+        panImageMime: true,
+      },
+    });
+    if (!existing) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: getPlainErrorMessage('NOT_FOUND'),
+        userMessage: getPlainErrorMessage('NOT_FOUND'),
+      });
+    }
+
+    const fileKey = docType === 'aadhaar' ? existing.aadhaarImageKey : existing.panImageKey;
+    const mimeType =
+      (docType === 'aadhaar' ? existing.aadhaarImageMime : existing.panImageMime) ||
+      'application/octet-stream';
+
+    if (!fileKey) {
+      throw new NotFoundException({
+        code: 'RECEIPT_NOT_FOUND',
+        message: 'Document not uploaded yet.',
+        userMessage: 'This document has not been uploaded yet.',
+      });
+    }
+
+    const { stream, sizeBytes } = await this.storage.openReadStream(fileKey);
+    return { stream, mimeType, sizeBytes };
+  }
+
+  async deleteDocument(
+    id: string,
+    docType: DeliveryBoyDocType,
+    req: RequestWithContext,
+  ) {
+    const existing = await this.prisma.deliveryBoyProfile.findFirst({
+      where: { id, deletedAt: null, user: { deletedAt: null } },
+      select: {
+        id: true,
+        aadhaarImageKey: true,
+        panImageKey: true,
+      },
+    });
+    if (!existing) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: getPlainErrorMessage('NOT_FOUND'),
+        userMessage: getPlainErrorMessage('NOT_FOUND'),
+      });
+    }
+
+    const previousKey = docType === 'aadhaar' ? existing.aadhaarImageKey : existing.panImageKey;
+
+    const updated = await this.prisma.runInTransaction(async (tx) => {
+      const profile = await tx.deliveryBoyProfile.update({
+        where: { id: existing.id },
+        data:
+          docType === 'aadhaar'
+            ? { aadhaarImageKey: null, aadhaarImageMime: null }
+            : { panImageKey: null, panImageMime: null },
+        include: {
+          user: {
+            select: {
+              id: true,
+              role: true,
+              fullName: true,
+              phone: true,
+              email: true,
+              isActive: true,
+              lastLoginAt: true,
+              createdAt: true,
+            },
+          },
+          _count: {
+            select: {
+              assignedZones: { where: { deletedAt: null } },
+              assignedCustomers: { where: { deletedAt: null } },
+            },
+          },
+        },
+      });
+
+      await this.audit.log(
+        {
+          actorUserId: req.user?.userId,
+          actorRole: req.user?.role as UserRole | undefined,
+          action: 'DELIVERY_BOY_DOCUMENT_REMOVED',
+          entityType: 'DeliveryBoyProfile',
+          entityId: existing.id,
+          after: { docType },
+          ipAddress: getTrustedClientIp(req),
+          userAgent: req.header('user-agent') ?? null,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+
+      return profile;
+    });
+
+    if (previousKey) {
+      await this.storage.deleteQuietly(previousKey);
+    }
+
+    return this.toDto(updated);
   }
 }

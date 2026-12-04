@@ -71,6 +71,53 @@ export class CreateDeliveryBoyDto {
   licenseNumber?: string;
 
   @IsOptional()
+  @Transform(({ value }) =>
+    typeof value === 'string' && value.trim() === '' ? undefined : typeof value === 'string' ? value.trim().toUpperCase() : value,
+  )
+  @IsIn(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'], {
+    message: 'Please select a valid blood group.',
+  })
+  bloodGroup?: string;
+
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(100)
+  emergencyContactName?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' && value.trim() === '' ? undefined : typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(20)
+  emergencyContactPhone?: string;
+
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(300)
+  address?: string;
+
+  @IsOptional()
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.replace(/\s+/g, '').trim() || undefined : value,
+  )
+  @IsString()
+  @Matches(/^\d{12}$/, {
+    message: 'Aadhaar number must be exactly 12 digits.',
+  })
+  aadhaarNumber?: string;
+
+  @IsOptional()
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.replace(/\s+/g, '').trim().toUpperCase() || undefined : value,
+  )
+  @IsString()
+  @Matches(/^[A-Z]{5}\d{4}[A-Z]$/, {
+    message: 'PAN number must be 10 characters (e.g. ABCDE1234F).',
+  })
+  panNumber?: string;
+
+  @IsOptional()
   @Transform(trimString)
   @IsString()
   @MaxLength(300)
