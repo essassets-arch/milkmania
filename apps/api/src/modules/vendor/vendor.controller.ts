@@ -202,6 +202,12 @@ class AllocationItemDto {
   allocatedPouches!: number;
 
   @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  allocatedVolumeMl?: number;
+
+  @IsOptional()
   @IsString()
   @MaxLength(200)
   notes?: string;

@@ -534,6 +534,7 @@ export class VendorService {
         requiredPouches: number;
         requiredVolumeMl: number;
         coveringForAbsentBoy: boolean;
+        pouchMap: Map<string, { pouchName: string; volumeMl: number; quantity: number }>;
       }
     >();
 
@@ -549,6 +550,7 @@ export class VendorService {
         coveringForAbsentBoy: substitutions.some(
           (s) => s.substituteDeliveryBoyId === b.id,
         ),
+        pouchMap: new Map(),
       });
     }
 
@@ -564,9 +566,28 @@ export class VendorService {
       bucket.activeCustomerCount += 1;
       bucket.requiredPouches += resolved.totalPouches;
       bucket.requiredVolumeMl += resolved.totalLitresMl;
+      for (const item of resolved.items) {
+        if (item.quantity <= 0) continue;
+        const prev = bucket.pouchMap.get(item.milkPouchId);
+        if (prev) {
+          prev.quantity += item.quantity;
+        } else {
+          bucket.pouchMap.set(item.milkPouchId, {
+            pouchName: item.pouchName,
+            volumeMl: item.volumeMl,
+            quantity: item.quantity,
+          });
+        }
+      }
     }
 
-    const items = Array.from(perBoy.values());
+    const items = Array.from(perBoy.values()).map(({ pouchMap, ...rest }) => ({
+      ...rest,
+      requiredLitres: Number((rest.requiredVolumeMl / 1000).toFixed(2)),
+      pouchBreakdown: Array.from(pouchMap.values()).sort(
+        (a, b) => a.volumeMl - b.volumeMl,
+      ),
+    }));
     const totalPouches = items.reduce((s, i) => s + i.requiredPouches, 0);
     const totalVolumeMl = items.reduce((s, i) => s + i.requiredVolumeMl, 0);
 
@@ -597,7 +618,9 @@ export class VendorService {
     const batch = await this.prisma.runInTransaction(async (tx) => {
       const existing = await tx.vendorDailyBatch.findUnique({
         where: { vendorId_supplyDate: { vendorId, supplyDate: dbDate } },
-        include: { allocations: { select: { allocatedPouches: true } } },
+        include: {
+          allocations: { select: { allocatedPouches: true, allocatedVolumeMl: true } },
+        },
       });
 
       if (existing) {
@@ -605,7 +628,11 @@ export class VendorService {
           (s, a) => s + a.allocatedPouches,
           0,
         );
-        if (dto.totalImportedPouches < allocatedSum) {
+        const allocatedVolumeSum = existing.allocations.reduce(
+          (s, a) => s + (a.allocatedVolumeMl || a.allocatedPouches * 1000),
+          0,
+        );
+        if (dto.totalImportedPouches < allocatedSum || volumeMl < allocatedVolumeSum) {
           throw new BadRequestException({
             code: 'ALLOCATION_EXCEEDS_BATCH',
             message: getPlainErrorMessage('ALLOCATION_EXCEEDS_BATCH'),
@@ -667,6 +694,7 @@ export class VendorService {
     allocations: Array<{
       deliveryBoyId: string;
       allocatedPouches: number;
+      allocatedVolumeMl?: number;
       notes?: string;
     }>,
     actor: AuthenticatedUser,
@@ -701,6 +729,7 @@ export class VendorService {
 
       const seen = new Set<string>();
       let totalRequested = 0;
+      let totalRequestedVolumeMl = 0;
       for (const item of allocations) {
         if (seen.has(item.deliveryBoyId)) {
           throw new BadRequestException({
@@ -711,9 +740,16 @@ export class VendorService {
         }
         seen.add(item.deliveryBoyId);
         totalRequested += item.allocatedPouches;
+        totalRequestedVolumeMl +=
+          item.allocatedVolumeMl !== undefined
+            ? item.allocatedVolumeMl
+            : item.allocatedPouches * 1000;
       }
 
-      if (totalRequested > batch.totalImportedPouches) {
+      if (
+        totalRequested > batch.totalImportedPouches ||
+        totalRequestedVolumeMl > batch.totalImportedVolumeMl
+      ) {
         throw new BadRequestException({
           code: 'ALLOCATION_EXCEEDS_BATCH',
           message: getPlainErrorMessage('ALLOCATION_EXCEEDS_BATCH'),
@@ -738,6 +774,10 @@ export class VendorService {
 
       const savedRows = [];
       for (const item of allocations) {
+        const volMl =
+          item.allocatedVolumeMl !== undefined
+            ? item.allocatedVolumeMl
+            : item.allocatedPouches * 1000;
         const row = await tx.vendorBoyAllocation.upsert({
           where: {
             batchId_deliveryBoyId: {
@@ -747,6 +787,7 @@ export class VendorService {
           },
           update: {
             allocatedPouches: item.allocatedPouches,
+            allocatedVolumeMl: volMl,
             notes: item.notes?.trim() || null,
           },
           create: {
@@ -754,6 +795,7 @@ export class VendorService {
             deliveryBoyId: item.deliveryBoyId,
             supplyDate: batch.supplyDate,
             allocatedPouches: item.allocatedPouches,
+            allocatedVolumeMl: volMl,
             notes: item.notes?.trim() || null,
           },
         });
@@ -923,7 +965,9 @@ export class VendorService {
     }
 
     let totalImportedPouches = 0;
+    let totalImportedVolumeMl = 0;
     let totalAllocatedPouches = 0;
+    let totalAllocatedVolumeMl = 0;
     let totalDeliveredPouches = 0;
     let totalApprovedLeakage = 0;
     let totalPendingLeakage = 0;
@@ -934,7 +978,12 @@ export class VendorService {
 
     for (const batch of batches) {
       totalImportedPouches += batch.totalImportedPouches;
+      totalImportedVolumeMl += batch.totalImportedVolumeMl;
       for (const alloc of batch.allocations) {
+        const allocVolMl =
+          alloc.allocatedVolumeMl > 0
+            ? alloc.allocatedVolumeMl
+            : alloc.allocatedPouches * 1000;
         const deliveredPouches =
           deliveredPouchesByBoy.get(alloc.deliveryBoyId) ?? 0;
         let approvedLeakage = 0;
@@ -972,6 +1021,7 @@ export class VendorService {
         });
 
         totalAllocatedPouches += recon.allocatedPouches;
+        totalAllocatedVolumeMl += allocVolMl;
         totalDeliveredPouches += recon.deliveredPouches;
         totalApprovedLeakage += recon.approvedLeakagePouches;
         totalPendingLeakage += recon.pendingLeakagePouches;
@@ -984,6 +1034,8 @@ export class VendorService {
           deliveryBoyId: alloc.deliveryBoyId,
           deliveryBoyName: alloc.deliveryBoy.user.fullName,
           employeeCode: alloc.deliveryBoy.employeeCode,
+          allocatedVolumeMl: allocVolMl,
+          allocatedLitres: Number((allocVolMl / 1000).toFixed(2)),
           ...recon,
           claims: alloc.leakageClaims.map((c) => ({
             id: c.id,
@@ -1021,7 +1073,15 @@ export class VendorService {
       })),
       totals: {
         totalImportedPouches,
+        totalImportedVolumeMl,
+        totalImportedLitres: Number((totalImportedVolumeMl / 1000).toFixed(2)),
+        allocatedVolumeMl: totalAllocatedVolumeMl,
+        allocatedLitres: Number((totalAllocatedVolumeMl / 1000).toFixed(2)),
         unallocatedPouches: Math.max(0, totalImportedPouches - totalAllocatedPouches),
+        unallocatedVolumeMl: Math.max(0, totalImportedVolumeMl - totalAllocatedVolumeMl),
+        unallocatedLitres: Number(
+          (Math.max(0, totalImportedVolumeMl - totalAllocatedVolumeMl) / 1000).toFixed(2),
+        ),
         ...overall,
       },
       boySheets,

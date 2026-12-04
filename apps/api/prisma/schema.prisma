@@ -711,9 +711,10 @@ model VendorBoyAllocation {
   id               String   @id @default(cuid())
   batchId          String   @map("batch_id")
   deliveryBoyId    String   @map("delivery_boy_id")
-  supplyDate       DateTime @map("supply_date") @db.Date
-  allocatedPouches Int      @map("allocated_pouches")
-  returnedPouches  Int      @default(0) @map("returned_pouches")
+  supplyDate        DateTime @map("supply_date") @db.Date
+  allocatedPouches  Int      @map("allocated_pouches")
+  allocatedVolumeMl Int      @default(0) @map("allocated_volume_ml")
+  returnedPouches   Int      @default(0) @map("returned_pouches")
   notes            String?
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)

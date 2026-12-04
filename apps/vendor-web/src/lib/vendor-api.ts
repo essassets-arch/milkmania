@@ -24,6 +24,12 @@ export interface DemandBoyRow {
   activeCustomerCount: number;
   requiredPouches: number;
   requiredVolumeMl: number;
+  requiredLitres?: number;
+  pouchBreakdown?: Array<{
+    pouchName: string;
+    volumeMl: number;
+    quantity: number;
+  }>;
   coveringForAbsentBoy: boolean;
 }
 
@@ -55,6 +61,8 @@ export interface BoySheetRow {
   deliveryBoyName: string;
   employeeCode: string | null;
   allocatedPouches: number;
+  allocatedVolumeMl?: number;
+  allocatedLitres?: number;
   deliveredPouches: number;
   approvedLeakagePouches: number;
   pendingLeakagePouches: number;
@@ -78,7 +86,13 @@ export interface VendorReconciliationResponse {
   }>;
   totals: {
     totalImportedPouches: number;
+    totalImportedVolumeMl?: number;
+    totalImportedLitres?: number;
+    allocatedVolumeMl?: number;
+    allocatedLitres?: number;
     unallocatedPouches: number;
+    unallocatedVolumeMl?: number;
+    unallocatedLitres?: number;
     allocatedPouches: number;
     deliveredPouches: number;
     approvedLeakagePouches: number;
@@ -135,16 +149,27 @@ export const vendorOpsApi = {
       `/vendor/demand${buildQueryString({ date })}`,
     );
   },
-  upsertBatch(body: { supplyDate: string; totalImportedPouches: number; notes?: string }) {
+  upsertBatch(body: {
+    supplyDate: string;
+    totalImportedPouches: number;
+    totalImportedVolumeMl?: number;
+    notes?: string;
+  }) {
     return apiRequest<{
       id: string;
       supplyDate: string;
       totalImportedPouches: number;
+      totalImportedVolumeMl: number;
     }>('/vendor/batches', { method: 'POST', body });
   },
   setAllocations(
     batchId: string,
-    allocations: Array<{ deliveryBoyId: string; allocatedPouches: number; notes?: string }>,
+    allocations: Array<{
+      deliveryBoyId: string;
+      allocatedPouches: number;
+      allocatedVolumeMl?: number;
+      notes?: string;
+    }>,
   ) {
     return apiRequest(`/vendor/batches/${batchId}/allocations`, {
       method: 'POST',

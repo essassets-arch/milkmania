@@ -220,7 +220,12 @@ export default function VendorReconciliationPage() {
                 {recon.boySheets.map((s) => (
                   <tr key={s.allocationId} className="border-b border-hills-border/60">
                     <td className="py-3 pr-3 font-medium text-hills-text">{s.deliveryBoyName}</td>
-                    <td className="py-3 pr-3 font-semibold">{s.allocatedPouches}</td>
+                    <td className="py-3 pr-3 font-semibold">
+                      <span>{((s.allocatedVolumeMl ?? s.allocatedPouches * 1000) / 1000).toFixed(1)} L</span>
+                      <span className="ml-1.5 text-xs font-normal text-hills-secondary">
+                        ({s.allocatedPouches} pcs)
+                      </span>
+                    </td>
                     <td className="py-3 pr-3 text-hills-green font-semibold">
                       {s.deliveredPouches}
                     </td>

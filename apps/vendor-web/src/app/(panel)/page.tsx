@@ -9,13 +9,24 @@ import {
   type VendorReconciliationResponse,
 } from '@/lib/vendor-api';
 
+function formatLitres(litres: number): string {
+  return Number.isFinite(litres) ? litres.toFixed(1).replace(/\.0$/, '.0') : '0.0';
+}
+
+function mlToLitresInput(ml: number): string {
+  const litres = ml / 1000;
+  return Number.isInteger(litres) ? String(litres) : litres.toFixed(2).replace(/0$/, '');
+}
+
 export default function VendorDispatchPage() {
   const [date, setDate] = useState(() => getTodayIst());
   const [demand, setDemand] = useState<VendorDemandResponse | null>(null);
   const [recon, setRecon] = useState<VendorReconciliationResponse | null>(null);
+  const [importLitres, setImportLitres] = useState('3000');
   const [importPouches, setImportPouches] = useState('3000');
   const [batchNotes, setBatchNotes] = useState('');
-  const [allocInputs, setAllocInputs] = useState<Record<string, string>>({});
+  const [allocLitreInputs, setAllocLitreInputs] = useState<Record<string, string>>({});
+  const [allocPouchInputs, setAllocPouchInputs] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -34,16 +45,25 @@ export default function VendorDispatchPage() {
       const batch = r.batches[0];
       if (batch) {
         setImportPouches(String(batch.totalImportedPouches));
+        setImportLitres(mlToLitresInput(batch.totalImportedVolumeMl));
         setBatchNotes(batch.notes ?? '');
       }
-      const nextInputs: Record<string, string> = {};
+      const nextLitres: Record<string, string> = {};
+      const nextPouches: Record<string, string> = {};
       for (const b of d.deliveryBoys) {
         const existing = r.boySheets.find((s) => s.deliveryBoyId === b.deliveryBoyId);
-        nextInputs[b.deliveryBoyId] = existing
-          ? String(existing.allocatedPouches)
-          : String(b.requiredPouches);
+        if (existing) {
+          const existingMl =
+            existing.allocatedVolumeMl ?? existing.allocatedPouches * 1000;
+          nextLitres[b.deliveryBoyId] = mlToLitresInput(existingMl);
+          nextPouches[b.deliveryBoyId] = String(existing.allocatedPouches);
+        } else {
+          nextLitres[b.deliveryBoyId] = mlToLitresInput(b.requiredVolumeMl);
+          nextPouches[b.deliveryBoyId] = String(b.requiredPouches);
+        }
       }
-      setAllocInputs(nextInputs);
+      setAllocLitreInputs(nextLitres);
+      setAllocPouchInputs(nextPouches);
     } catch (err) {
       setError(err instanceof ApiClientError ? err.userMessage : 'Could not load dispatch data.');
     } finally {
@@ -52,7 +72,7 @@ export default function VendorDispatchPage() {
   }, []);
 
   useEffect(() => {
-    loadData(date);
+    void loadData(date);
   }, [date, loadData]);
 
   const handleSaveBatchAndDispatch = async () => {
@@ -60,20 +80,32 @@ export default function VendorDispatchPage() {
     setMessage(null);
     setError(null);
     try {
-      const totalImported = Math.max(0, Math.trunc(Number(importPouches) || 0));
+      const totalImportedPouches = Math.max(0, Math.trunc(Number(importPouches) || 0));
+      const totalImportedVolumeMl = Math.max(
+        0,
+        Math.round((Number(importLitres) || 0) * 1000),
+      );
       const savedBatch = await vendorOpsApi.upsertBatch({
         supplyDate: date,
-        totalImportedPouches: totalImported,
+        totalImportedPouches,
+        totalImportedVolumeMl,
         notes: batchNotes || undefined,
       });
 
       const allocations = (demand?.deliveryBoys ?? []).map((b) => ({
         deliveryBoyId: b.deliveryBoyId,
-        allocatedPouches: Math.max(0, Math.trunc(Number(allocInputs[b.deliveryBoyId]) || 0)),
+        allocatedPouches: Math.max(
+          0,
+          Math.trunc(Number(allocPouchInputs[b.deliveryBoyId]) || 0),
+        ),
+        allocatedVolumeMl: Math.max(
+          0,
+          Math.round((Number(allocLitreInputs[b.deliveryBoyId]) || 0) * 1000),
+        ),
       }));
 
       await vendorOpsApi.setAllocations(savedBatch.id, allocations);
-      setMessage('Bulk milk batch and delivery partner dispatch saved.');
+      setMessage('Bulk milk batch (Litres & Pouches) and delivery partner dispatch saved.');
       await loadData(date);
     } catch (err) {
       setError(err instanceof ApiClientError ? err.userMessage : 'Could not save dispatch.');
@@ -82,11 +114,19 @@ export default function VendorDispatchPage() {
     }
   };
 
-  const totalEnteredAlloc = Object.values(allocInputs).reduce(
+  const totalAssignedLitres = Object.values(allocLitreInputs).reduce(
+    (s, v) => s + Math.max(0, Number(v) || 0),
+    0,
+  );
+  const totalAssignedPouches = Object.values(allocPouchInputs).reduce(
     (s, v) => s + Math.max(0, Math.trunc(Number(v) || 0)),
     0,
   );
-  const importedNum = Math.max(0, Math.trunc(Number(importPouches) || 0));
+  const importedLitresNum = Math.max(0, Number(importLitres) || 0);
+  const importedPouchesNum = Math.max(0, Math.trunc(Number(importPouches) || 0));
+  const exceedsBatch =
+    totalAssignedLitres > importedLitresNum + 0.001 ||
+    totalAssignedPouches > importedPouchesNum;
 
   return (
     <div className="space-y-6">
@@ -94,7 +134,7 @@ export default function VendorDispatchPage() {
         <div>
           <h1 className="text-2xl font-bold text-hills-text">Daily Milk Import &amp; Dispatch</h1>
           <p className="text-sm text-hills-secondary">
-            Enter total milk pouches received and assign exact quantities to each delivery partner.
+            Enter total milk received in litres &amp; pouches and assign exact quantities to each delivery partner.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -126,20 +166,29 @@ export default function VendorDispatchPage() {
         <div className="rounded-xl border border-hills-border bg-white p-4">
           <p className="text-xs font-medium text-hills-secondary">Customer Demand (Post-7 PM)</p>
           <p className="mt-1 text-2xl font-bold text-hills-green">
-            {demand?.totalPouches ?? 0} pouches
+            {formatLitres(demand?.totalLitres ?? 0)} L
           </p>
-          <p className="text-xs text-hills-secondary">{demand?.totalLitres ?? 0} L total</p>
+          <p className="text-xs text-hills-secondary">
+            {demand?.totalPouches ?? 0} pouches total
+          </p>
         </div>
         <div className="rounded-xl border border-hills-border bg-white p-4">
           <p className="text-xs font-medium text-hills-secondary">Imported Batch</p>
-          <p className="mt-1 text-2xl font-bold text-hills-text">{importedNum} pouches</p>
-          <p className="text-xs text-hills-secondary">{recon?.batches[0] ? 'Saved' : 'Not saved yet'}</p>
+          <p className="mt-1 text-2xl font-bold text-hills-text">
+            {formatLitres(importedLitresNum)} L
+          </p>
+          <p className="text-xs text-hills-secondary">
+            {importedPouchesNum} pouches · {recon?.batches[0] ? 'Saved' : 'Not saved yet'}
+          </p>
         </div>
         <div className="rounded-xl border border-hills-border bg-white p-4">
           <p className="text-xs font-medium text-hills-secondary">Assigned to Partners</p>
-          <p className="mt-1 text-2xl font-bold text-hills-text">{totalEnteredAlloc} pouches</p>
+          <p className="mt-1 text-2xl font-bold text-hills-text">
+            {formatLitres(totalAssignedLitres)} L
+          </p>
           <p className="text-xs text-hills-secondary">
-            Remaining: {importedNum - totalEnteredAlloc} pouches
+            {totalAssignedPouches} pouches · Left:{' '}
+            {formatLitres(Math.max(0, importedLitresNum - totalAssignedLitres))} L
           </p>
         </div>
         <div className="rounded-xl border border-hills-border bg-white p-4">
@@ -153,22 +202,40 @@ export default function VendorDispatchPage() {
 
       <div className="rounded-2xl border border-hills-border bg-white p-6">
         <h2 className="text-lg font-bold text-hills-text">1. Total Bulk Milk Imported</h2>
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <div className="mt-4 grid gap-4 md:grid-cols-3">
           <div>
-            <label className="block text-sm font-medium text-hills-text">
-              Total Imported Pouches (1L base)
+            <label htmlFor="import-litres" className="block text-sm font-medium text-hills-text">
+              Total Imported Litres (L)
             </label>
             <input
+              id="import-litres"
+              type="number"
+              min={0}
+              step="0.5"
+              value={importLitres}
+              onChange={(e) => setImportLitres(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-hills-border px-3.5 py-2.5 text-sm font-semibold"
+            />
+          </div>
+          <div>
+            <label htmlFor="import-pouches" className="block text-sm font-medium text-hills-text">
+              Total Imported Pouches
+            </label>
+            <input
+              id="import-pouches"
               type="number"
               min={0}
               value={importPouches}
               onChange={(e) => setImportPouches(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-hills-border px-3.5 py-2.5 text-sm"
+              className="mt-1 w-full rounded-lg border border-hills-border px-3.5 py-2.5 text-sm font-semibold"
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-hills-text">Batch Notes</label>
+            <label htmlFor="batch-notes" className="block text-sm font-medium text-hills-text">
+              Batch Notes
+            </label>
             <input
+              id="batch-notes"
               type="text"
               value={batchNotes}
               onChange={(e) => setBatchNotes(e.target.value)}
@@ -178,18 +245,26 @@ export default function VendorDispatchPage() {
           </div>
         </div>
 
-        <div className="mt-6 flex items-center justify-between">
-          <h2 className="text-lg font-bold text-hills-text">
-            2. Distribute to Delivery Partners
-          </h2>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-bold text-hills-text">
+              2. Distribute to Delivery Partners
+            </h2>
+            <p className="text-xs text-hills-secondary">
+              Assign milk by <strong>Litres (L)</strong> with exact <strong>Pouches</strong> side-by-side
+            </p>
+          </div>
           <button
             type="button"
             onClick={() => {
-              const filled: Record<string, string> = {};
+              const filledL: Record<string, string> = {};
+              const filledP: Record<string, string> = {};
               for (const b of demand?.deliveryBoys ?? []) {
-                filled[b.deliveryBoyId] = String(b.requiredPouches);
+                filledL[b.deliveryBoyId] = mlToLitresInput(b.requiredVolumeMl);
+                filledP[b.deliveryBoyId] = String(b.requiredPouches);
               }
-              setAllocInputs(filled);
+              setAllocLitreInputs(filledL);
+              setAllocPouchInputs(filledP);
             }}
             className="rounded-lg border border-hills-border px-3 py-1.5 text-xs font-semibold text-hills-text hover:bg-hills-subtle"
           >
@@ -207,6 +282,7 @@ export default function VendorDispatchPage() {
                   <th className="py-2.5 pr-4">Delivery Partner</th>
                   <th className="py-2.5 pr-4">Active Stops</th>
                   <th className="py-2.5 pr-4">Customer Demand</th>
+                  <th className="py-2.5 pr-4">Assigned Litres (L)</th>
                   <th className="py-2.5">Assigned Pouches</th>
                 </tr>
               </thead>
@@ -222,34 +298,111 @@ export default function VendorDispatchPage() {
                       )}
                     </td>
                     <td className="py-3 pr-4 text-hills-secondary">{b.activeCustomerCount}</td>
-                    <td className="py-3 pr-4 font-semibold text-hills-green">
-                      {b.requiredPouches} pouches ({(b.requiredVolumeMl / 1000).toFixed(1)} L)
+                    <td className="py-3 pr-4">
+                      <p className="font-semibold text-hills-green">
+                        {(b.requiredVolumeMl / 1000).toFixed(1)} L · {b.requiredPouches}{' '}
+                        {b.requiredPouches === 1 ? 'pouch' : 'pouches'}
+                      </p>
+                      {b.pouchBreakdown && b.pouchBreakdown.length > 0 ? (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {b.pouchBreakdown.map((pb) => (
+                            <span
+                              key={`${b.deliveryBoyId}-${pb.pouchName}`}
+                              className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-medium text-hills-green"
+                            >
+                              {pb.quantity}× {pb.pouchName}
+                            </span>
+                          ))}
+                        </div>
+                      ) : null}
+                    </td>
+                    <td className="py-3 pr-4">
+                      <div className="inline-flex items-center overflow-hidden rounded-lg border border-hills-border bg-white focus-within:border-hills-green">
+                        <input
+                          type="number"
+                          min={0}
+                          step="0.5"
+                          aria-label={`Assigned litres for ${b.fullName}`}
+                          value={allocLitreInputs[b.deliveryBoyId] ?? '0'}
+                          onChange={(e) =>
+                            setAllocLitreInputs((prev) => ({
+                              ...prev,
+                              [b.deliveryBoyId]: e.target.value,
+                            }))
+                          }
+                          className="w-24 px-3 py-1.5 text-sm font-semibold focus:outline-none"
+                        />
+                        <span className="border-l border-hills-border bg-hills-canvas px-2.5 py-1.5 text-xs font-semibold text-hills-secondary">
+                          L
+                        </span>
+                      </div>
                     </td>
                     <td className="py-3">
-                      <input
-                        type="number"
-                        min={0}
-                        value={allocInputs[b.deliveryBoyId] ?? '0'}
-                        onChange={(e) =>
-                          setAllocInputs((prev) => ({
-                            ...prev,
-                            [b.deliveryBoyId]: e.target.value,
-                          }))
-                        }
-                        className="w-32 rounded-lg border border-hills-border px-3 py-1.5 text-sm font-semibold"
-                      />
+                      <div className="inline-flex items-center overflow-hidden rounded-lg border border-hills-border bg-white focus-within:border-hills-green">
+                        <input
+                          type="number"
+                          min={0}
+                          aria-label={`Assigned pouches for ${b.fullName}`}
+                          value={allocPouchInputs[b.deliveryBoyId] ?? '0'}
+                          onChange={(e) =>
+                            setAllocPouchInputs((prev) => ({
+                              ...prev,
+                              [b.deliveryBoyId]: e.target.value,
+                            }))
+                          }
+                          className="w-24 px-3 py-1.5 text-sm font-semibold focus:outline-none"
+                        />
+                        <span className="border-l border-hills-border bg-hills-canvas px-2 py-1.5 text-xs font-medium text-hills-secondary">
+                          pcs
+                        </span>
+                      </div>
                     </td>
                   </tr>
                 ))}
               </tbody>
+              <tfoot>
+                <tr className="bg-hills-canvas/60 text-xs font-bold text-hills-text">
+                  <td colSpan={3} className="py-2.5 pr-4">
+                    Total Assigned to Partners
+                  </td>
+                  <td className="py-2.5 pr-4">
+                    <span
+                      className={
+                        totalAssignedLitres > importedLitresNum + 0.001
+                          ? 'text-red-700'
+                          : 'text-hills-green'
+                      }
+                    >
+                      {formatLitres(totalAssignedLitres)} L / {formatLitres(importedLitresNum)} L
+                    </span>
+                  </td>
+                  <td className="py-2.5">
+                    <span
+                      className={
+                        totalAssignedPouches > importedPouchesNum
+                          ? 'text-red-700'
+                          : 'text-hills-text'
+                      }
+                    >
+                      {totalAssignedPouches} / {importedPouchesNum} pcs
+                    </span>
+                  </td>
+                </tr>
+              </tfoot>
             </table>
           </div>
         )}
 
+        {exceedsBatch ? (
+          <p className="mt-3 text-xs font-semibold text-red-700">
+            Assigned litres or pouches exceed the Total Bulk Milk Imported batch. Increase the imported batch above to save.
+          </p>
+        ) : null}
+
         <div className="mt-6 flex items-center justify-end gap-3">
           <button
             type="button"
-            disabled={saving || totalEnteredAlloc > importedNum}
+            disabled={saving || exceedsBatch}
             onClick={handleSaveBatchAndDispatch}
             className="rounded-lg bg-hills-green px-5 py-2.5 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-50"
           >
