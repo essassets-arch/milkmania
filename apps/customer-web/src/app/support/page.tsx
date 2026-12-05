@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import {
+  ChevronDown,
   Download,
   FileText,
   HelpCircle,
@@ -11,10 +11,12 @@ import {
   RefreshCw,
   Search,
   Send,
+  ShieldCheck,
 } from 'lucide-react';
 import { getTodayIst } from '@milkmania/shared';
-import { storeApi, type FaqItemPublic, type StoreUser } from '@/lib/store-api';
-import { MobileBottomNav, StoreHeader } from '@/components/StoreChrome';
+import { storeApi, type FaqItemPublic } from '@/lib/store-api';
+import { useStore } from '@/components/StoreContext';
+import { StoreShell } from '@/components/StoreChrome';
 
 interface SupportTicketItem {
   id: string;
@@ -35,8 +37,8 @@ const TICKET_CATEGORIES = [
 ];
 
 export default function SupportAndPoliciesPage() {
-  const [user, setUser] = useState<StoreUser | null>(null);
-  const [staffSessionNotice, setStaffSessionNotice] = useState(false);
+  const { user, openAuthModal } = useStore();
+
   const [loading, setLoading] = useState(true);
   const [policies, setPolicies] = useState<
     Array<{ id: string; key: string; title: string; contentMarkdown: string }>
@@ -44,6 +46,7 @@ export default function SupportAndPoliciesPage() {
   const [tickets, setTickets] = useState<SupportTicketItem[]>([]);
   const [faqs, setFaqs] = useState<FaqItemPublic[]>([]);
   const [faqQuery, setFaqQuery] = useState('');
+  const [openFaqId, setOpenFaqId] = useState<string | null>(null);
 
   // Monthly PDF download state
   const [month, setMonth] = useState(() => getTodayIst().slice(0, 7));
@@ -66,28 +69,22 @@ export default function SupportAndPoliciesPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [polRes, faqRes, meRes] = await Promise.all([
+      const [polRes, faqRes] = await Promise.all([
         storeApi.getPublicPolicies().catch(() => ({ items: [] })),
         storeApi.getPublicFaqs().catch(() => ({ items: [] })),
-        storeApi.getMe().catch(() => null),
       ]);
       setPolicies(polRes.items);
       setFaqs(faqRes.items);
-      const rawUser = meRes?.user ?? null;
-      const isConsumer = rawUser?.role === 'CONSUMER';
-      setStaffSessionNotice(Boolean(rawUser && !isConsumer));
-      if (isConsumer && rawUser) {
-        setUser(rawUser);
+      if (user) {
         const tRes = await storeApi.getMyTickets().catch(() => ({ items: [] }));
         setTickets(tRes.items);
       } else {
-        setUser(null);
         setTickets([]);
       }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     void loadData();
@@ -137,7 +134,7 @@ export default function SupportAndPoliciesPage() {
       });
       setSubject('');
       setDescription('');
-      setTicketSuccess('Support ticket submitted! Our team will respond shortly.');
+      setTicketSuccess('Support ticket submitted! Our care team will respond shortly.');
       await loadData();
     } catch (err) {
       setTicketError(
@@ -176,358 +173,379 @@ export default function SupportAndPoliciesPage() {
   });
 
   return (
-    <div className="min-h-screen flex flex-col pb-20 md:pb-0">
-      <StoreHeader
-        user={user}
-        onSignedOut={() => {
-          setUser(null);
-          setTickets([]);
-        }}
-      />
-      <main className="mx-auto w-full max-w-4xl flex-1 px-3 py-5 sm:px-4 sm:py-8 space-y-6 sm:space-y-8">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-bold text-hills-text sm:text-2xl">
-              Help Desk, Monthly PDF Bills &amp; Rules
-            </h1>
-            <p className="mt-0.5 text-xs text-hills-secondary sm:text-sm">
-              Download your monthly milk statement PDF, raise support tickets, or review delivery rules
+    <StoreShell mainClassName="mx-auto w-full max-w-5xl flex-1 px-3 py-5 sm:px-4 sm:py-8 space-y-7 sm:space-y-9">
+      {/* Header */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-hills-green-soft px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-hills-forest">
+            <ShieldCheck className="h-3.5 w-3.5 text-hills-green" />
+            Customer Care &amp; Transparency
+          </span>
+          <h1 className="mt-2 font-display text-2xl font-bold text-hills-text sm:text-3xl">
+            Help Desk, Monthly Bills &amp; Rules
+          </h1>
+          <p className="mt-1 text-xs text-hills-secondary sm:text-sm">
+            Download itemized monthly milk statements, message our farm care desk, or browse common
+            answers.
+          </p>
+        </div>
+        {user ? (
+          <button
+            type="button"
+            onClick={() => void loadData()}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 rounded-2xl border border-hills-border bg-white px-4 py-2 text-xs font-bold text-hills-text shadow-soft hover:bg-hills-subtle disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 text-hills-green ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+        ) : null}
+      </div>
+
+      {/* Highlighted Monthly Milk Statement PDF Card */}
+      <section className="rounded-4xl bg-gradient-to-br from-hills-forest via-emerald-950 to-hills-brown p-6 text-white shadow-elevated sm:p-7 space-y-3">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="space-y-1">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
+              Itemized Billing
+            </p>
+            <h2 className="font-display text-xl font-bold sm:text-2xl">
+              Download Monthly Milk Statement (PDF)
+            </h2>
+            <p className="text-xs text-emerald-100/85">
+              Shows every delivered day, paused vacation leave, total litres, and closing balance.
             </p>
           </div>
-          {user ? (
-            <button
-              type="button"
-              onClick={() => void loadData()}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-white px-3 py-1.5 text-xs font-semibold text-hills-text hover:bg-hills-subtle disabled:opacity-50"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 text-hills-green ${loading ? 'animate-spin' : ''}`} />
-              Refresh
-            </button>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <input
+              type="month"
+              value={month}
+              onChange={(e) => setMonth(e.target.value)}
+              aria-label="Select billing month"
+              className="rounded-2xl border border-white/25 bg-white/15 px-3.5 py-2.5 text-sm font-semibold text-white backdrop-blur-sm focus:border-amber-300 focus:outline-none [color-scheme:dark]"
+            />
+            {user ? (
+              <button
+                type="button"
+                disabled={downloadingPdf}
+                onClick={() => void handleDownloadPdf()}
+                className="inline-flex items-center gap-2 rounded-2xl bg-amber-400 px-5 py-2.5 text-xs font-extrabold text-hills-brown shadow-soft transition hover:bg-amber-300 disabled:opacity-60 sm:text-sm"
+              >
+                <Download className="h-4 w-4" />
+                {downloadingPdf ? 'Preparing PDF...' : 'Download PDF'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => openAuthModal({ step: 'PHONE' })}
+                className="inline-flex items-center gap-2 rounded-2xl bg-amber-400 px-5 py-2.5 text-xs font-extrabold text-hills-brown shadow-soft transition hover:bg-amber-300 sm:text-sm"
+              >
+                Sign In to Download
+              </button>
+            )}
+          </div>
         </div>
-
-        {staffSessionNotice ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs font-medium text-blue-900">
-            <span>
-              You are currently signed in with a staff/admin account in this browser. Sign in with a customer phone number (or use an incognito window) to download personal bills or submit customer tickets.
-            </span>
-            <Link
-              href="/?signIn=1"
-              className="shrink-0 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
-            >
-              Sign In as Customer
-            </Link>
+        {pdfError ? (
+          <div className="rounded-2xl border border-red-300/40 bg-red-950/60 px-4 py-2.5 text-xs font-semibold text-red-100">
+            {pdfError}
           </div>
         ) : null}
+      </section>
 
-        {/* Downloadable Monthly Milk Statement PDF */}
-        <section className="rounded-2xl border border-hills-border bg-white p-5 space-y-3 shadow-sm">
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+      {/* Support Tickets Two-Column Area */}
+      <section className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <form
+          onSubmit={handleRaiseTicket}
+          className="rounded-3xl border border-hills-border bg-white p-5 shadow-soft sm:p-6 space-y-4"
+        >
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-hills-green-soft text-hills-green">
+              <LifeBuoy className="h-4 w-4" />
+            </div>
             <div>
-              <h2 className="text-base font-bold text-hills-text">
-                Download Monthly Milk Statement (PDF)
+              <h2 className="font-display text-lg font-bold text-hills-text">
+                Raise a Support Ticket
               </h2>
-              <p className="text-xs text-hills-secondary">
-                Includes delivered days, excluded leave days, total litres, and account balance
+              <p className="text-[11px] text-hills-muted">
+                Direct farm care desk — fast help on delivery, quality, or billing
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="month"
-                value={month}
-                onChange={(e) => setMonth(e.target.value)}
-                aria-label="Select billing month"
-                className="rounded-xl border border-hills-border px-3 py-2 text-sm"
-              />
-              {user ? (
-                <button
-                  type="button"
-                  disabled={downloadingPdf}
-                  onClick={() => void handleDownloadPdf()}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
-                >
-                  <Download className="h-4 w-4" />
-                  {downloadingPdf ? 'Preparing PDF...' : 'Download PDF'}
-                </button>
-              ) : (
-                <Link
-                  href="/?signIn=1"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-xs font-semibold text-white hover:bg-hills-green-hover sm:text-sm"
-                >
-                  Sign In to Download
-                </Link>
-              )}
-            </div>
           </div>
-          {pdfError ? (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-hills-danger">
-              {pdfError}
+
+          {ticketSuccess ? (
+            <div className="rounded-2xl border border-emerald-200 bg-hills-green-soft px-3.5 py-2.5 text-xs font-bold text-hills-forest">
+              {ticketSuccess}
             </div>
           ) : null}
-        </section>
-
-        {/* Support Tickets */}
-        <section className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <form
-            onSubmit={handleRaiseTicket}
-            className="rounded-2xl border border-hills-border bg-white p-5 space-y-3 shadow-sm"
-          >
-            <div className="flex items-center gap-2">
-              <LifeBuoy className="h-5 w-5 text-hills-green" />
-              <h2 className="text-base font-bold text-hills-text">Raise a Support Ticket</h2>
+          {ticketError ? (
+            <div className="rounded-2xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-bold text-hills-danger">
+              {ticketError}
             </div>
+          ) : null}
 
-            {ticketSuccess ? (
-              <div className="rounded-xl border border-emerald-200 bg-hills-green-soft px-3 py-2 text-xs font-semibold text-hills-green">
-                {ticketSuccess}
-              </div>
-            ) : null}
-            {ticketError ? (
-              <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-hills-danger">
-                {ticketError}
-              </div>
-            ) : null}
-
-            {!user ? (
-              <div className="space-y-3 pt-1">
-                <p className="text-xs leading-relaxed text-hills-secondary">
-                  Sign in with your mobile OTP to submit a support ticket, report a delivery issue, or track replies from our team.
-                </p>
-                <Link
-                  href="/?signIn=1"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-xs font-semibold text-white hover:bg-hills-green-hover"
-                >
-                  Sign In with Mobile OTP
-                </Link>
-              </div>
-            ) : (
-              <>
-                <div>
-                  <label htmlFor="ticket-cat" className="block text-xs font-semibold text-hills-text">
-                    Issue Category
-                  </label>
-                  <select
-                    id="ticket-cat"
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm focus:border-hills-green focus:outline-none"
-                  >
-                    {TICKET_CATEGORIES.map((c) => (
-                      <option key={c.value} value={c.value}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="ticket-sub" className="block text-xs font-semibold text-hills-text">
-                    Subject <span className="text-hills-danger">*</span>
-                  </label>
-                  <input
-                    id="ticket-sub"
-                    type="text"
-                    required
-                    minLength={3}
-                    maxLength={140}
-                    value={subject}
-                    onChange={(e) => setSubject(e.target.value)}
-                    placeholder="e.g. Leaked pouch / delivery timing"
-                    className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm focus:border-hills-green focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="ticket-desc" className="block text-xs font-semibold text-hills-text">
-                    Details <span className="text-hills-danger">*</span>
-                  </label>
-                  <textarea
-                    id="ticket-desc"
-                    required
-                    minLength={5}
-                    maxLength={2000}
-                    rows={4}
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Tell us what happened so we can help immediately..."
-                    className="mt-1 w-full rounded-xl border border-hills-border p-3 text-sm focus:border-hills-green focus:outline-none"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
-                >
-                  <Send className="h-4 w-4" />
-                  {busy ? 'Submitting...' : 'Submit Ticket'}
-                </button>
-              </>
-            )}
-          </form>
-
-          <div className="rounded-2xl border border-hills-border bg-white p-5 space-y-3 shadow-sm">
-            <h2 className="text-base font-bold text-hills-text">
-              Your Recent Tickets ({tickets.length})
-            </h2>
-            {!user ? (
-              <p className="text-xs text-hills-muted">
-                Sign in to view your submitted support tickets and replies.
+          {!user ? (
+            <div className="rounded-2xl border border-hills-border bg-hills-canvas/60 p-4 space-y-3">
+              <p className="text-xs leading-relaxed text-hills-secondary">
+                Sign in with your mobile number right here to report a delivery concern, request a
+                replacement, or read replies from our care team.
               </p>
-            ) : tickets.length === 0 ? (
-              <p className="text-xs text-hills-muted">No support tickets raised yet.</p>
-            ) : (
-              <div className="max-h-[420px] space-y-3 overflow-y-auto pr-1">
-                {tickets.map((t) => {
-                  const canReply = t.status !== 'CLOSED' && t.status !== 'RESOLVED';
-                  return (
-                    <div
-                      key={t.id}
-                      className="rounded-xl border border-hills-border bg-hills-canvas/50 p-3.5 space-y-2"
-                    >
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold text-hills-text">{t.ticketNumber}</span>
-                        <span className="rounded-full bg-hills-green-soft px-2.5 py-0.5 font-semibold text-hills-green">
-                          {t.statusLabel}
-                        </span>
-                      </div>
-                      <p className="text-sm font-semibold text-hills-text">{t.subject}</p>
-                      <p className="text-xs text-hills-secondary">{t.description}</p>
-                      {t.messages.length > 0 ? (
-                        <div className="space-y-1.5 pt-1">
-                          {t.messages.map((m) => (
-                            <p
-                              key={m.id}
-                              className="rounded-lg border border-emerald-100 bg-white px-2.5 py-1.5 text-xs text-hills-text"
-                            >
-                              <strong className="text-hills-green">
-                                {m.senderUser.fullName}:
-                              </strong>{' '}
-                              {m.message}
-                            </p>
-                          ))}
-                        </div>
-                      ) : null}
-                      {canReply ? (
-                        <div className="flex items-center gap-1.5 pt-1">
-                          <input
-                            type="text"
-                            value={replyDrafts[t.id] ?? ''}
-                            onChange={(e) =>
-                              setReplyDrafts((prev) => ({
-                                ...prev,
-                                [t.id]: e.target.value,
-                              }))
-                            }
-                            placeholder="Write a follow-up reply..."
-                            className="flex-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs focus:border-hills-green focus:outline-none"
-                          />
-                          <button
-                            type="button"
-                            disabled={
-                              replyingId === t.id ||
-                              !(replyDrafts[t.id] ?? '').trim()
-                            }
-                            onClick={() => void handleReplyTicket(t.id)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-50"
-                          >
-                            <MessageSquare className="h-3 w-3" />
-                            Reply
-                          </button>
-                        </div>
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </section>
-
-        {/* Searchable Help Center / FAQs */}
-        <section className="space-y-4">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-2">
-              <HelpCircle className="h-5 w-5 text-hills-green" />
-              <h2 className="text-lg font-bold text-hills-text">Searchable Help Center &amp; FAQs</h2>
-            </div>
-            <div className="relative w-full sm:w-64">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-hills-muted" />
-              <input
-                type="text"
-                value={faqQuery}
-                onChange={(e) => setFaqQuery(e.target.value)}
-                placeholder="Search FAQs (cutoff, prepaid...)"
-                className="w-full rounded-xl border border-hills-border bg-white py-2 pl-9 pr-3 text-xs"
-              />
-            </div>
-          </div>
-          {filteredFaqs.length === 0 ? (
-            <div className="rounded-2xl border border-hills-border bg-white p-6 text-center text-xs text-hills-muted">
-              No matching help articles found for &ldquo;{faqQuery}&rdquo;.
+              <button
+                type="button"
+                onClick={() => openAuthModal({ step: 'PHONE' })}
+                className="rounded-2xl bg-hills-green px-5 py-2.5 text-xs font-bold text-white shadow-soft hover:bg-hills-green-hover"
+              >
+                Sign In with Mobile OTP
+              </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3">
-              {filteredFaqs.map((faq) => (
+            <>
+              <div>
+                <label htmlFor="ticket-cat" className="block text-xs font-bold text-hills-text">
+                  Issue Category
+                </label>
+                <select
+                  id="ticket-cat"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  className="mt-1 w-full rounded-2xl border border-hills-border bg-hills-canvas/40 px-3.5 py-2.5 text-sm focus:border-hills-green focus:bg-white focus:outline-none"
+                >
+                  {TICKET_CATEGORIES.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="ticket-sub" className="block text-xs font-bold text-hills-text">
+                  Subject <span className="text-hills-danger">*</span>
+                </label>
+                <input
+                  id="ticket-sub"
+                  type="text"
+                  required
+                  minLength={3}
+                  maxLength={140}
+                  value={subject}
+                  onChange={(e) => setSubject(e.target.value)}
+                  placeholder="e.g. Leaked pouch / morning delivery timing"
+                  className="mt-1 w-full rounded-2xl border border-hills-border bg-hills-canvas/40 px-3.5 py-2.5 text-sm focus:border-hills-green focus:bg-white focus:outline-none"
+                />
+              </div>
+              <div>
+                <label htmlFor="ticket-desc" className="block text-xs font-bold text-hills-text">
+                  Details <span className="text-hills-danger">*</span>
+                </label>
+                <textarea
+                  id="ticket-desc"
+                  required
+                  minLength={5}
+                  maxLength={2000}
+                  rows={4}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Tell us what happened so we can resolve it promptly..."
+                  className="mt-1 w-full rounded-2xl border border-hills-border bg-hills-canvas/40 p-3.5 text-sm focus:border-hills-green focus:bg-white focus:outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={busy}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-hills-green px-4 py-3 text-sm font-bold text-white shadow-soft hover:bg-hills-green-hover disabled:opacity-60"
+              >
+                <Send className="h-4 w-4" />
+                {busy ? 'Submitting Ticket...' : 'Submit Support Ticket'}
+              </button>
+            </>
+          )}
+        </form>
+
+        <div className="rounded-3xl border border-hills-border bg-white p-5 shadow-soft sm:p-6 space-y-4">
+          <h2 className="font-display text-lg font-bold text-hills-text">
+            Your Recent Tickets ({tickets.length})
+          </h2>
+          {!user ? (
+            <p className="text-xs text-hills-muted">
+              Sign in to view your submitted support tickets and replies.
+            </p>
+          ) : tickets.length === 0 ? (
+            <div className="rounded-2xl border border-hills-border bg-hills-canvas/50 p-6 text-center text-xs text-hills-muted">
+              No support tickets raised yet — we&apos;re always here if you need anything.
+            </div>
+          ) : (
+            <div className="max-h-[460px] space-y-3 overflow-y-auto pr-1">
+              {tickets.map((t) => {
+                const canReply = t.status !== 'CLOSED' && t.status !== 'RESOLVED';
+                return (
+                  <div
+                    key={t.id}
+                    className="rounded-2xl border border-hills-border bg-hills-canvas/50 p-4 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-extrabold text-hills-brown">{t.ticketNumber}</span>
+                      <span className="rounded-full bg-hills-green-soft px-2.5 py-0.5 font-bold text-hills-forest">
+                        {t.statusLabel}
+                      </span>
+                    </div>
+                    <p className="text-sm font-bold text-hills-text">{t.subject}</p>
+                    <p className="text-xs leading-relaxed text-hills-secondary">{t.description}</p>
+                    {t.messages.length > 0 ? (
+                      <div className="space-y-1.5 pt-1">
+                        {t.messages.map((m) => (
+                          <p
+                            key={m.id}
+                            className="rounded-xl border border-emerald-100 bg-white px-3 py-2 text-xs text-hills-text"
+                          >
+                            <strong className="text-hills-green">{m.senderUser.fullName}:</strong>{' '}
+                            {m.message}
+                          </p>
+                        ))}
+                      </div>
+                    ) : null}
+                    {canReply ? (
+                      <div className="flex items-center gap-2 pt-1">
+                        <input
+                          type="text"
+                          value={replyDrafts[t.id] ?? ''}
+                          onChange={(e) =>
+                            setReplyDrafts((prev) => ({
+                              ...prev,
+                              [t.id]: e.target.value,
+                            }))
+                          }
+                          placeholder="Write a follow-up reply..."
+                          className="flex-1 rounded-xl border border-hills-border bg-white px-3 py-2 text-xs focus:border-hills-green focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          disabled={replyingId === t.id || !(replyDrafts[t.id] ?? '').trim()}
+                          onClick={() => void handleReplyTicket(t.id)}
+                          className="inline-flex items-center gap-1 rounded-xl bg-hills-green px-3 py-2 text-xs font-bold text-white hover:bg-hills-green-hover disabled:opacity-50"
+                        >
+                          <MessageSquare className="h-3.5 w-3.5" />
+                          Reply
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Searchable Help Center / Accordion FAQs */}
+      <section className="space-y-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2.5">
+            <HelpCircle className="h-5 w-5 text-hills-green" />
+            <h2 className="font-display text-xl font-bold text-hills-text sm:text-2xl">
+              Searchable Help Center &amp; FAQs
+            </h2>
+          </div>
+          <div className="relative w-full sm:w-72">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-hills-muted" />
+            <input
+              id="support-faq-search"
+              name="faqSearch"
+              type="search"
+              value={faqQuery}
+              onChange={(e) => setFaqQuery(e.target.value)}
+              placeholder="Search FAQs (cutoff, prepaid, bills...)"
+              className="w-full rounded-2xl border border-hills-border bg-white py-2.5 pl-10 pr-3 text-xs shadow-soft focus:border-hills-green focus:outline-none"
+            />
+          </div>
+        </div>
+        {filteredFaqs.length === 0 ? (
+          <div className="rounded-3xl border border-hills-border bg-white p-8 text-center text-xs text-hills-muted shadow-soft">
+            {faqs.length === 0
+              ? 'Help articles will appear here once published.'
+              : `No matching help articles found for "${faqQuery}".`}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {filteredFaqs.map((faq) => {
+              const isOpen = openFaqId === faq.id;
+              return (
                 <div
                   key={faq.id}
-                  className="rounded-2xl border border-hills-border bg-white p-4 space-y-1.5 shadow-sm"
+                  className="rounded-2xl border border-hills-border bg-white shadow-soft overflow-hidden"
                 >
-                  <span className="inline-block rounded-full bg-hills-green-soft px-2 py-0.5 text-[10px] font-bold text-hills-green">
-                    {faq.category}
-                  </span>
-                  <h3 className="text-sm font-bold text-hills-text">{faq.question}</h3>
-                  <p className="text-xs leading-relaxed text-hills-secondary">{faq.answer}</p>
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
+                    className="flex w-full items-start justify-between gap-3 px-5 py-4 text-left"
+                  >
+                    <div>
+                      <span className="inline-block rounded-full bg-hills-green-soft px-2 py-0.5 text-[10px] font-extrabold text-hills-forest">
+                        {faq.category}
+                      </span>
+                      <h3 className="mt-1 text-sm font-bold text-hills-text">{faq.question}</h3>
+                    </div>
+                    <ChevronDown
+                      className={`mt-1 h-4 w-4 shrink-0 text-hills-muted transition-transform ${
+                        isOpen ? 'rotate-180 text-hills-green' : ''
+                      }`}
+                    />
+                  </button>
+                  {isOpen ? (
+                    <div className="border-t border-hills-border/70 px-5 pb-4 pt-3 text-xs leading-relaxed text-hills-secondary">
+                      {faq.answer}
+                    </div>
+                  ) : null}
                 </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* Dynamic Terms & Rules CMS */}
-        <section className="space-y-4">
-          <div className="flex items-center gap-2">
-            <FileText className="h-5 w-5 text-hills-brown" />
-            <h2 className="text-lg font-bold text-hills-text">
-              Terms, Conditions &amp; Delivery Rules
-            </h2>
+              );
+            })}
           </div>
-          {policies.length === 0 ? (
-            <div className="rounded-2xl border border-hills-border bg-white p-6 text-center text-xs text-hills-muted">
-              Delivery rules and policies will appear here once published.
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-4">
-              {policies.map((pol) => (
-                <div
-                  key={pol.id}
-                  className="rounded-2xl border border-hills-border bg-white p-5 space-y-2 shadow-sm"
-                >
-                  <h3 className="text-base font-bold text-hills-text">{pol.title}</h3>
-                  <div className="space-y-1.5 text-sm leading-relaxed text-hills-secondary">
-                    {pol.contentMarkdown
-                      .split(/\r?\n/)
-                      .map((l) => l.trim())
-                      .filter((l) => l.length > 0)
-                      .map((l, idx) =>
-                        l.startsWith('#') ? (
-                          <p key={idx} className="pt-1 font-bold text-hills-text">
-                            {l.replace(/^#+\s*/, '').replace(/\*\*/g, '')}
-                          </p>
-                        ) : l.startsWith('- ') || l.startsWith('* ') ? (
-                          <p key={idx} className="pl-3">
-                            • {l.slice(2).replace(/\*\*/g, '')}
-                          </p>
-                        ) : (
-                          <p key={idx}>{l.replace(/\*\*/g, '')}</p>
-                        ),
-                      )}
-                  </div>
+        )}
+      </section>
+
+      {/* Dynamic Terms & Rules CMS */}
+      <section className="space-y-4">
+        <div className="flex items-center gap-2.5">
+          <FileText className="h-5 w-5 text-hills-brown" />
+          <h2 className="font-display text-xl font-bold text-hills-text sm:text-2xl">
+            Terms, Conditions &amp; Delivery Rules
+          </h2>
+        </div>
+        {policies.length === 0 ? (
+          <div className="rounded-3xl border border-hills-border bg-white p-8 text-center text-xs text-hills-muted shadow-soft">
+            Delivery rules and policies will appear here once published.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4">
+            {policies.map((pol) => (
+              <div
+                key={pol.id}
+                className="rounded-3xl border border-hills-border bg-white p-6 shadow-soft space-y-2.5"
+              >
+                <h3 className="font-display text-lg font-bold text-hills-text">{pol.title}</h3>
+                <div className="space-y-1.5 text-sm leading-relaxed text-hills-secondary">
+                  {pol.contentMarkdown
+                    .split(/\r?\n/)
+                    .map((l) => l.trim())
+                    .filter((l) => l.length > 0)
+                    .map((l, idx) =>
+                      l.startsWith('#') ? (
+                        <p key={idx} className="pt-2 font-bold text-hills-text">
+                          {l.replace(/^#+\s*/, '').replace(/\*\*/g, '')}
+                        </p>
+                      ) : l.startsWith('- ') || l.startsWith('* ') ? (
+                        <p key={idx} className="pl-3">
+                          • {l.slice(2).replace(/\*\*/g, '')}
+                        </p>
+                      ) : (
+                        <p key={idx}>{l.replace(/\*\*/g, '')}</p>
+                      ),
+                    )}
                 </div>
-              ))}
-            </div>
-          )}
-        </section>
-      </main>
-      <MobileBottomNav />
-    </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </StoreShell>
   );
 }

@@ -1,8 +1,13 @@
 'use client';
 
+import type { StoreLocale } from '@milkmania/shared';
+
 const CART_KEY = 'oh_store_cart_v1';
 const PINCODE_KEY = 'oh_store_pincode_v1';
+const LOCALE_KEY = 'oh_store_locale_v1';
 export const CART_UPDATED_EVENT = 'oh-store-cart-updated';
+export const PINCODE_UPDATED_EVENT = 'oh-store-pincode-updated';
+export const LOCALE_UPDATED_EVENT = 'oh-store-locale-updated';
 
 export interface SavedPincodeInfo {
   pincode: string;
@@ -77,6 +82,28 @@ export function saveCheckedPincode(info: SavedPincodeInfo): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(PINCODE_KEY, JSON.stringify(info));
+    window.dispatchEvent(new Event(PINCODE_UPDATED_EVENT));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function loadStoredLocale(): StoreLocale {
+  if (typeof window === 'undefined') return 'en';
+  try {
+    const raw = window.localStorage.getItem(LOCALE_KEY);
+    if (raw === 'gu' || raw === 'hi' || raw === 'en') return raw;
+    return 'en';
+  } catch {
+    return 'en';
+  }
+}
+
+export function saveStoredLocale(locale: StoreLocale): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(LOCALE_KEY, locale);
+    window.dispatchEvent(new Event(LOCALE_UPDATED_EVENT));
   } catch {
     // Ignore storage errors
   }

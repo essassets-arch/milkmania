@@ -6,6 +6,8 @@
   --bg-canvas: #FAF8F4;
   --bg-surface: #FFFFFF;
   --bg-subtle: #F2EFE9;
+  --bg-cream: #F5EFE6;
+  --brand-forest: #0A3D22;
   --brand-primary: #0E7A3E;
   --brand-primary-hover: #095E2F;
   --brand-primary-soft: #E8F5ED;
@@ -18,6 +20,10 @@
   --border-subtle: #E4DDD3;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 html,
 body {
   background-color: var(--bg-canvas);
@@ -27,4 +33,27 @@ body {
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeInUp 0.35s ease-out both;
 }
