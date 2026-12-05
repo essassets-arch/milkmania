@@ -27,6 +27,13 @@ export interface DetectedPincodeItem {
   areaName: string | null;
 }
 
+export interface PlaceSearchResultItem {
+  label: string;
+  lat: number;
+  lng: number;
+  boundingBox?: [number, number, number, number];
+}
+
 export interface MatchedZoneResult {
   zoneId: string;
   zoneName: string;
@@ -47,6 +54,7 @@ export class ZonesService {
     string,
     DetectedPincodeItem | null
   >();
+  private readonly placeSearchCache = new Map<string, PlaceSearchResultItem[]>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -212,6 +220,73 @@ export class ZonesService {
       }
     }
     this.reverseGeocodeCache.set(key, value);
+  }
+
+  async searchPlaces(rawQuery: string): Promise<{ items: PlaceSearchResultItem[] }> {
+    const query = (rawQuery ?? '').trim();
+    if (query.length < 2) {
+      return { items: [] };
+    }
+    const cacheKey = query.toLowerCase();
+    const cached = this.placeSearchCache.get(cacheKey);
+    if (cached) {
+      return { items: cached };
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=in&limit=6&q=${encodeURIComponent(
+        query,
+      )}`;
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'OrganicHILLS-MilkMania/1.0 (ops@organichills.in)',
+          'Accept-Language': 'en',
+        },
+      });
+      if (!res.ok) {
+        return { items: [] };
+      }
+      const rows = (await res.json()) as Array<{
+        display_name?: string;
+        lat?: string;
+        lon?: string;
+        boundingbox?: [string, string, string, string];
+      }>;
+      const items: PlaceSearchResultItem[] = [];
+      for (const row of rows ?? []) {
+        const lat = Number(row.lat);
+        const lng = Number(row.lon);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || !row.display_name) {
+          continue;
+        }
+        let boundingBox: [number, number, number, number] | undefined;
+        if (Array.isArray(row.boundingbox) && row.boundingbox.length === 4) {
+          const parsed = row.boundingbox.map(Number);
+          if (parsed.every((n) => Number.isFinite(n))) {
+            boundingBox = [parsed[0]!, parsed[1]!, parsed[2]!, parsed[3]!];
+          }
+        }
+        items.push({
+          label: row.display_name,
+          lat: Number(lat.toFixed(6)),
+          lng: Number(lng.toFixed(6)),
+          boundingBox,
+        });
+      }
+      if (this.placeSearchCache.size >= 200) {
+        const firstKey = this.placeSearchCache.keys().next().value;
+        if (firstKey !== undefined) this.placeSearchCache.delete(firstKey);
+      }
+      this.placeSearchCache.set(cacheKey, items);
+      return { items };
+    } catch {
+      return { items: [] };
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   async detectPincodesForPolygon(

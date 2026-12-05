@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { CustomerApprovalStatus, Prisma } from '@prisma/client';
+import { CustomerApprovalStatus, DeliveryStatus, Prisma } from '@prisma/client';
 import {
   compareIstDates,
   dbDateToIstString,
@@ -350,7 +350,7 @@ export class SupplyService {
     const targetDate = dateYmd ?? getTodayIst();
     const dbDate = istDateToDbDate(targetDate);
 
-    const [supplies, approvedCustomers] = await Promise.all([
+    const [supplies, approvedCustomers, deliveredRecords] = await Promise.all([
       this.prisma.incomingMilkSupply.findMany({
         where: {
           supplyDate: dbDate,
@@ -371,6 +371,16 @@ export class SupplyService {
           id: true,
           approvalStatus: true,
           deletedAt: true,
+        },
+      }),
+      this.prisma.dailyDeliveryRecord.findMany({
+        where: {
+          deliveryDate: dbDate,
+          status: DeliveryStatus.DELIVERED,
+        },
+        select: {
+          customerId: true,
+          quantity: true,
         },
       }),
     ]);
@@ -441,6 +451,16 @@ export class SupplyService {
       if (a.volumeMl !== b.volumeMl) return a.volumeMl - b.volumeMl;
       return a.name.localeCompare(b.name);
     });
+    const totalScheduledPouches = demandByPouch.reduce(
+      (acc, p) => acc + p.totalQuantity,
+      0,
+    );
+    const deliveredCustomerIds = new Set(deliveredRecords.map((r) => r.customerId));
+    const deliveredCustomerCount = deliveredCustomerIds.size;
+    const deliveredPouchesCount = deliveredRecords.reduce(
+      (acc, r) => acc + r.quantity,
+      0,
+    );
 
     return {
       date: targetDate,
@@ -457,6 +477,9 @@ export class SupplyService {
       supplyEntryCount: supplies.length,
       activeCustomerCount,
       onLeaveCustomerCount,
+      deliveredCustomerCount,
+      deliveredPouchesCount,
+      totalScheduledPouches,
       demandByPouch,
       supplies: supplies.map((s) => this.toDto(s)),
     };

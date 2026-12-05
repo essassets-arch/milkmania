@@ -9,6 +9,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  Search,
   Trash2,
   X,
 } from 'lucide-react';
@@ -22,6 +23,7 @@ import type {
   DeliveryBoyDto,
   DeliveryZoneDto,
   DetectedPincodeDto,
+  PlaceSearchResultDto,
   TestPointResultDto,
 } from '@/lib/types';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -65,6 +67,18 @@ export default function ZonesPage() {
   const [manualPincode, setManualPincode] = useState('');
   const [manualPincodeError, setManualPincodeError] = useState('');
   const detectSeqRef = useRef(0);
+
+  // City / Locality Map Search
+  const [placeQuery, setPlaceQuery] = useState('');
+  const [searchingPlaces, setSearchingPlaces] = useState(false);
+  const [placeResults, setPlaceResults] = useState<PlaceSearchResultDto[]>([]);
+  const [placeSearched, setPlaceSearched] = useState(false);
+  const [focusLocation, setFocusLocation] = useState<{
+    lat: number;
+    lng: number;
+    boundingBox?: [number, number, number, number];
+    seq: number;
+  } | null>(null);
 
   // Test Location Pin state
   const [testPinMode, setTestPinMode] = useState(false);
@@ -356,6 +370,42 @@ export default function ZonesPage() {
     }
   };
 
+  const handlePlaceSearch = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const q = placeQuery.trim();
+    if (q.length < 2) {
+      showToast('Enter at least 2 characters to search a city, locality, or pincode.', 'info');
+      return;
+    }
+    setSearchingPlaces(true);
+    setPlaceSearched(false);
+    try {
+      const res = await zonesApi.searchPlaces(q);
+      setPlaceResults(res.items);
+      setPlaceSearched(true);
+      if (res.items.length === 1 && res.items[0]) {
+        jumpToPlace(res.items[0]);
+      }
+    } catch {
+      showToast('Could not search map locations right now.', 'error');
+    } finally {
+      setSearchingPlaces(false);
+    }
+  };
+
+  const jumpToPlace = (place: PlaceSearchResultDto) => {
+    setFocusLocation((prev) => ({
+      lat: place.lat,
+      lng: place.lng,
+      boundingBox: place.boundingBox,
+      seq: (prev?.seq ?? 0) + 1,
+    }));
+    setTestLat(String(place.lat));
+    setTestLng(String(place.lng));
+    setPlaceResults([]);
+    setPlaceSearched(false);
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -399,7 +449,76 @@ export default function ZonesPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Map Canvas (60%) */}
         <div className="space-y-3 lg:col-span-7">
-          <div className="rounded-2xl border border-hills-border bg-hills-surface p-3 shadow-sm">
+          <div className="rounded-2xl border border-hills-border bg-hills-surface p-3 shadow-sm space-y-2.5">
+            {/* City / Locality Search Bar */}
+            <div className="relative">
+              <form onSubmit={handlePlaceSearch} className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-hills-muted" />
+                  <input
+                    type="text"
+                    value={placeQuery}
+                    onChange={(e) => {
+                      setPlaceQuery(e.target.value);
+                      if (!e.target.value.trim()) {
+                        setPlaceResults([]);
+                        setPlaceSearched(false);
+                      }
+                    }}
+                    placeholder="Jump map to any city, locality, or pincode (e.g. Bopal Ahmedabad, Baner Pune, 380015)..."
+                    aria-label="Search city or locality on map"
+                    className="w-full rounded-xl border border-hills-border bg-white py-2 pl-9 pr-8 text-xs text-hills-text focus:border-hills-green focus:outline-none sm:text-sm"
+                  />
+                  {placeQuery ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPlaceQuery('');
+                        setPlaceResults([]);
+                        setPlaceSearched(false);
+                      }}
+                      aria-label="Clear location search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-hills-muted hover:text-hills-text"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  ) : null}
+                </div>
+                <button
+                  type="submit"
+                  disabled={searchingPlaces}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-hills-green px-3.5 py-2 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
+                >
+                  {searchingPlaces ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Search className="h-3.5 w-3.5" />
+                  )}
+                  Find Area
+                </button>
+              </form>
+
+              {placeResults.length > 0 ? (
+                <div className="absolute left-0 right-0 z-[500] mt-1.5 max-h-60 overflow-y-auto rounded-xl border border-hills-border bg-white p-1.5 shadow-xl">
+                  {placeResults.map((place, idx) => (
+                    <button
+                      key={`${place.lat}-${place.lng}-${idx}`}
+                      type="button"
+                      onClick={() => jumpToPlace(place)}
+                      className="flex w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-hills-text hover:bg-hills-green-soft/60"
+                    >
+                      <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-hills-green" />
+                      <span className="line-clamp-2">{place.label}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : placeSearched && !searchingPlaces ? (
+                <div className="mt-1.5 rounded-xl border border-hills-border bg-hills-canvas/70 px-3 py-2 text-xs text-hills-secondary">
+                  No matching Indian city or locality found for &ldquo;{placeQuery}&rdquo;. Try a broader area name or 6-digit pincode.
+                </div>
+              ) : null}
+            </div>
+
             <ZoneMapWrapper
               zones={zones}
               selectedZoneId={selectedZoneId}
@@ -408,6 +527,7 @@ export default function ZonesPage() {
               testPin={testPin}
               testPinMode={testPinMode}
               drawTrigger={drawTrigger}
+              focusLocation={focusLocation}
               onSelectZone={selectZone}
               onPolygonChange={handlePolygonChange}
               onPolygonValidationError={setPolygonError}

@@ -280,12 +280,15 @@ export class StoreApiError extends Error {
   }
 }
 
+const PORTAL_HEADER = { 'X-OH-Portal': 'store' } as const;
+
 let csrfToken: string | null = null;
 
 async function ensureCsrf(): Promise<string> {
   if (csrfToken) return csrfToken;
   const res = await fetch(`${env.apiUrl}/auth/csrf`, {
     credentials: 'include',
+    headers: { ...PORTAL_HEADER },
     cache: 'no-store',
   });
   if (!res.ok) throw new Error('Could not initialize session security.');
@@ -304,7 +307,7 @@ async function storeFetch<T>(
   } = {},
 ): Promise<T> {
   const method = opts.method ?? 'GET';
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...PORTAL_HEADER };
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
   if (opts.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey;
   if (method !== 'GET' && !opts.skipCsrf) {
@@ -495,6 +498,7 @@ export const storeApi = {
   async downloadMonthlyInvoicePdf(month: string): Promise<void> {
     const res = await fetch(`${env.apiUrl}/invoices/monthly/${encodeURIComponent(month)}/pdf`, {
       credentials: 'include',
+      headers: { ...PORTAL_HEADER },
       cache: 'no-store',
     });
     if (!res.ok) {
@@ -516,6 +520,40 @@ export const storeApi = {
   },
   getOrderInvoicePdfUrl(orderId: string) {
     return `${env.apiUrl}/invoices/order/${orderId}/pdf`;
+  },
+  async downloadOrderInvoicePdf(orderId: string, orderNumber?: string): Promise<void> {
+    const res = await fetch(`${env.apiUrl}/invoices/order/${encodeURIComponent(orderId)}/pdf`, {
+      credentials: 'include',
+      headers: { ...PORTAL_HEADER },
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      const err = (await res.json().catch(() => null)) as {
+        code?: string;
+        userMessage?: string;
+      } | null;
+      throw new Error(getPlainErrorMessage(err?.code, err?.userMessage));
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Organic-HILLS-Invoice-${orderNumber || orderId}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  },
+  async getP2pScreenshotBlob(paymentId: string): Promise<Blob> {
+    const res = await fetch(`${env.apiUrl}/p2p-payments/${encodeURIComponent(paymentId)}/screenshot`, {
+      credentials: 'include',
+      headers: { ...PORTAL_HEADER },
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      throw new Error('Could not open receipt screenshot.');
+    }
+    return res.blob();
   },
   getMyOrders(page = 1, limit = 25) {
     return storeFetch<{
@@ -548,6 +586,7 @@ export const storeApi = {
       method: 'POST',
       credentials: 'include',
       headers: {
+        ...PORTAL_HEADER,
         'X-CSRF-Token': token,
         'Idempotency-Key': key,
       },
@@ -638,6 +677,7 @@ export const storeApi = {
       method: 'POST',
       credentials: 'include',
       headers: {
+        ...PORTAL_HEADER,
         'X-CSRF-Token': token,
       },
       body: form,

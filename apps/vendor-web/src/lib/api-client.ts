@@ -59,6 +59,8 @@ export function isUnauthenticatedError(err: unknown): boolean {
   return err instanceof ApiClientError && err.statusCode === 401;
 }
 
+const PORTAL_HEADER = { 'X-OH-Portal': 'vendor' } as const;
+
 let inMemoryCsrfToken: string | null = null;
 let csrfInFlight: Promise<string> | null = null;
 let refreshInFlight: Promise<AuthUser | null> | null = null;
@@ -105,6 +107,7 @@ export async function ensureCsrfToken(forceRefresh = false): Promise<string> {
     const res = await fetch(`${env.apiUrl}/auth/csrf`, {
       method: 'GET',
       credentials: 'include',
+      headers: { ...PORTAL_HEADER },
       cache: 'no-store',
     });
     if (!res.ok) {
@@ -148,6 +151,7 @@ export async function attemptSessionRefresh(): Promise<AuthUser | null> {
         method: 'POST',
         credentials: 'include',
         headers: {
+          ...PORTAL_HEADER,
           'Content-Type': 'application/json',
           'X-CSRF-Token': token,
         },
@@ -162,6 +166,7 @@ export async function attemptSessionRefresh(): Promise<AuthUser | null> {
             method: 'POST',
             credentials: 'include',
             headers: {
+              ...PORTAL_HEADER,
               'Content-Type': 'application/json',
               'X-CSRF-Token': freshToken,
             },
@@ -277,7 +282,7 @@ export async function apiRequest<T>(
   const url = `${env.apiUrl}${path.startsWith('/') ? path : `/${path}`}`;
 
   const execute = async (forceFreshCsrf = false): Promise<Response> => {
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { ...PORTAL_HEADER };
     if (options.body !== undefined) {
       headers['Content-Type'] = 'application/json';
     }
@@ -366,6 +371,7 @@ export async function apiFetchBlob(
     fetch(url, {
       method: 'GET',
       credentials: 'include',
+      headers: { ...PORTAL_HEADER },
       signal,
       cache: 'no-store',
     });

@@ -8,7 +8,7 @@ import { Reflector } from '@nestjs/core';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { getPlainErrorMessage } from '@milkmania/shared';
 import { getEnv } from '../config/env';
-import { AUTH_COOKIES } from '../constants/auth.constants';
+import { getPortalCookieNames, resolvePortalScope } from '../constants/auth.constants';
 import { SKIP_CSRF_KEY } from '../decorators/skip-csrf.decorator';
 import type { RequestWithContext } from '../middleware/request-id.middleware';
 
@@ -46,9 +46,10 @@ export class CsrfGuard implements CanActivate {
       return true;
     }
 
+    const cookieNames = getPortalCookieNames(resolvePortalScope(req));
     const hasAuthCookie = Boolean(
-      req.cookies?.[AUTH_COOKIES.ACCESS_TOKEN] ||
-        req.cookies?.[AUTH_COOKIES.REFRESH_TOKEN] ||
+      req.cookies?.[cookieNames.accessToken] ||
+        req.cookies?.[cookieNames.refreshToken] ||
         req.authTransport === 'cookie',
     );
     if (!hasAuthCookie) {
@@ -66,7 +67,7 @@ export class CsrfGuard implements CanActivate {
     }
 
     const headerToken = req.header('x-csrf-token');
-    const cookieVal = req.cookies?.[AUTH_COOKIES.CSRF_TOKEN];
+    const cookieVal = req.cookies?.[cookieNames.csrfToken];
     if (
       typeof headerToken !== 'string' ||
       typeof cookieVal !== 'string' ||

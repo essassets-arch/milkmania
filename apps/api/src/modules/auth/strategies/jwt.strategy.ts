@@ -4,7 +4,10 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import type { Request } from 'express';
 import { getPlainErrorMessage } from '@milkmania/shared';
 import { getEnv } from '../../../common/config/env';
-import { AUTH_COOKIES } from '../../../common/constants/auth.constants';
+import {
+  getPortalCookieNames,
+  resolvePortalScope,
+} from '../../../common/constants/auth.constants';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import type { AuthenticatedUser } from '../../../common/decorators/current-user.decorator';
 
@@ -20,7 +23,8 @@ function extractJwtFromRequest(req: Request): string | null {
   if (fromBearer) {
     return fromBearer;
   }
-  const cookieToken = req.cookies?.[AUTH_COOKIES.ACCESS_TOKEN];
+  const cookieNames = getPortalCookieNames(resolvePortalScope(req));
+  const cookieToken = req.cookies?.[cookieNames.accessToken];
   return typeof cookieToken === 'string' && cookieToken.length > 0
     ? cookieToken
     : null;

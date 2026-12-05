@@ -44,8 +44,11 @@ export class AuthController {
   @Get('csrf')
   @Public()
   @RateLimit('skip')
-  getCsrfToken(@Res({ passthrough: true }) res: Response) {
-    const csrfToken = this.authService.issueCsrfCookie(res);
+  getCsrfToken(
+    @Req() req: RequestWithContext,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const csrfToken = this.authService.issueCsrfCookie(res, req);
     return { csrfToken };
   }
 

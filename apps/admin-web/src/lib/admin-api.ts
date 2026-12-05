@@ -35,6 +35,7 @@ import type {
   OperationalRulesDto,
   P2pPaymentDto,
   PaginatedResponse,
+  PlaceSearchResultDto,
   PromoBannerDto,
   RefundRecordDto,
   SalarySummaryResponseDto,
@@ -249,6 +250,12 @@ export const zonesApi = {
         method: 'POST',
         body: { geoJsonPolygon },
       },
+    );
+  },
+  searchPlaces(q: string, signal?: AbortSignal) {
+    return apiRequest<{ items: PlaceSearchResultDto[] }>(
+      `/zones/search-place${buildQueryString({ q })}`,
+      { signal },
     );
   },
   checkPincode(pincode: string) {

@@ -55,6 +55,8 @@ export class ApiClientError extends Error {
   }
 }
 
+const PORTAL_HEADER = { 'X-OH-Portal': 'delivery' } as const;
+
 let inMemoryCsrfToken: string | null = null;
 let csrfInFlight: Promise<string> | null = null;
 let refreshInFlight: Promise<DeliveryAuthUser | null> | null = null;
@@ -88,6 +90,7 @@ export async function ensureCsrfToken(forceRefresh = false): Promise<string> {
     const res = await fetch(`${env.apiUrl}/auth/csrf`, {
       method: 'GET',
       credentials: 'include',
+      headers: { ...PORTAL_HEADER },
       cache: 'no-store',
     });
     if (!res.ok) {
@@ -172,6 +175,7 @@ async function attemptSessionRefresh(): Promise<DeliveryAuthUser | null> {
         method: 'POST',
         credentials: 'include',
         headers: {
+          ...PORTAL_HEADER,
           'Content-Type': 'application/json',
           'X-CSRF-Token': csrf,
         },
@@ -216,7 +220,7 @@ export async function apiRequest<T>(
   const url = `${env.apiUrl}${path.startsWith('/') ? path : `/${path}`}`;
 
   const execute = async (forceFreshCsrf = false): Promise<Response> => {
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { ...PORTAL_HEADER };
     if (options.body !== undefined && !isFormData) {
       headers['Content-Type'] = 'application/json';
     }

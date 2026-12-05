@@ -20,7 +20,6 @@ import {
   XCircle,
 } from 'lucide-react';
 import { formatInrFromMinor } from '@milkmania/shared';
-import { env } from '@/lib/env';
 import {
   storeApi,
   type CustomerBalanceSummary,
@@ -99,6 +98,8 @@ export default function OrdersAndWalletPage() {
   const [viewingReceiptUrl, setViewingReceiptUrl] = useState<string | null>(null);
   const [viewingReceiptCaption, setViewingReceiptCaption] = useState<string>('');
   const [loadingReceiptId, setLoadingReceiptId] = useState<string | null>(null);
+  const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null);
+  const [orderErr, setOrderErr] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
 
   const closeReceiptModal = useCallback(() => {
@@ -122,14 +123,7 @@ export default function OrdersAndWalletPage() {
     setLoadingReceiptId(p.id);
     setUploadErr(null);
     try {
-      const res = await fetch(`${env.apiUrl}/p2p-payments/${p.id}/screenshot`, {
-        credentials: 'include',
-        cache: 'no-store',
-      });
-      if (!res.ok) {
-        throw new Error('Could not open receipt screenshot.');
-      }
-      const blob = await res.blob();
+      const blob = await storeApi.getP2pScreenshotBlob(p.id);
       const objUrl = URL.createObjectURL(blob);
       setViewingReceiptUrl((prev) => {
         if (prev) URL.revokeObjectURL(prev);
@@ -507,6 +501,11 @@ export default function OrdersAndWalletPage() {
                 </div>
               ) : (
                 <div className="space-y-4">
+                  {orderErr ? (
+                    <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-hills-danger">
+                      {orderErr}
+                    </div>
+                  ) : null}
                   {orders.map((order) => {
                     const stepIdx = getStepIndex(order.status);
                     const isCancelled = order.status === 'CANCELLED';
@@ -542,15 +541,30 @@ export default function OrdersAndWalletPage() {
                             <span className="text-lg font-extrabold text-hills-brown tabular-nums">
                               {order.totalAmountFormatted}
                             </span>
-                            <a
-                              href={storeApi.getOrderInvoicePdfUrl(order.id)}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1 rounded-xl border border-hills-border bg-hills-canvas px-3 py-1.5 text-xs font-semibold text-hills-text hover:bg-hills-subtle"
+                            <button
+                              type="button"
+                              disabled={downloadingInvoiceId === order.id}
+                              onClick={() => {
+                                setOrderErr(null);
+                                setDownloadingInvoiceId(order.id);
+                                void storeApi
+                                  .downloadOrderInvoicePdf(order.id, order.orderNumber)
+                                  .catch((err) => {
+                                    setOrderErr(
+                                      err instanceof Error
+                                        ? err.message
+                                        : 'Could not download order invoice right now.',
+                                    );
+                                  })
+                                  .finally(() => {
+                                    setDownloadingInvoiceId(null);
+                                  });
+                              }}
+                              className="inline-flex items-center gap-1 rounded-xl border border-hills-border bg-hills-canvas px-3 py-1.5 text-xs font-semibold text-hills-text hover:bg-hills-subtle disabled:opacity-50"
                             >
                               <Download className="h-3.5 w-3.5 text-hills-green" />
-                              Invoice PDF
-                            </a>
+                              {downloadingInvoiceId === order.id ? 'Opening...' : 'Invoice PDF'}
+                            </button>
                           </div>
                         </div>
 

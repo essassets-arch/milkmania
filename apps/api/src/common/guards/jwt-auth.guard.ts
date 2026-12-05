@@ -7,7 +7,7 @@ import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
 import { getPlainErrorMessage } from '@milkmania/shared';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
-import { AUTH_COOKIES } from '../constants/auth.constants';
+import { getPortalCookieNames, resolvePortalScope } from '../constants/auth.constants';
 import type { RequestWithContext } from '../middleware/request-id.middleware';
 
 @Injectable()
@@ -27,10 +27,11 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
     }
 
     const req = context.switchToHttp().getRequest<RequestWithContext>();
+    const cookieNames = getPortalCookieNames(resolvePortalScope(req));
     const authHeader = req.header('authorization');
     if (authHeader && authHeader.toLowerCase().startsWith('bearer ')) {
       req.authTransport = 'bearer';
-    } else if (req.cookies?.[AUTH_COOKIES.ACCESS_TOKEN]) {
+    } else if (req.cookies?.[cookieNames.accessToken]) {
       req.authTransport = 'cookie';
     }
 

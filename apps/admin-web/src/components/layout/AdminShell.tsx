@@ -1,20 +1,23 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Activity,
   AlertTriangle,
   Banknote,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
   CreditCard,
   Droplets,
+  ExternalLink,
   FileText,
   IndianRupee,
   LayoutDashboard,
+  LayoutGrid,
   LifeBuoy,
   LogOut,
   MapPin,
@@ -26,20 +29,36 @@ import {
   Shield,
   ShoppingBag,
   Star,
+  Store,
   Tag,
   Truck,
   Users,
   Wallet,
   X,
 } from 'lucide-react';
-import { customersApi, ordersApi, p2pApi, settingsApi } from '@/lib/admin-api';
+import { getTodayIst } from '@milkmania/shared';
+import {
+  customersApi,
+  ordersApi,
+  p2pApi,
+  settingsApi,
+  ticketsApi,
+  vendorOpsApi,
+} from '@/lib/admin-api';
 import { useAuth } from '@/lib/auth-context';
+
+type BadgeKey =
+  | 'pendingCustomers'
+  | 'pendingPayments'
+  | 'placedOrders'
+  | 'openTickets'
+  | 'pendingLeakages';
 
 interface NavItem {
   href: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
-  badgeKey?: 'pendingCustomers' | 'pendingPayments' | 'placedOrders';
+  badgeKey?: BadgeKey;
   permission?: string;
 }
 
@@ -48,15 +67,77 @@ interface NavGroup {
   items: NavItem[];
 }
 
+interface PortalLinkItem {
+  key: 'store' | 'finance' | 'vendor' | 'delivery';
+  label: string;
+  subtitle: string;
+  prodPath: string;
+  devPort: number;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+const PORTAL_LINKS: PortalLinkItem[] = [
+  {
+    key: 'store',
+    label: 'Customer Storefront',
+    subtitle: 'Public shop, cart & daily milk calendar',
+    prodPath: '/store',
+    devPort: 3003,
+    icon: Store,
+  },
+  {
+    key: 'finance',
+    label: 'Finance Portal',
+    subtitle: 'Payments, ledger, refunds & payroll',
+    prodPath: '/finance-panel',
+    devPort: 3001,
+    icon: IndianRupee,
+  },
+  {
+    key: 'vendor',
+    label: 'Vendor Portal',
+    subtitle: 'Daily demand, dispatch & leakage review',
+    prodPath: '/vendor',
+    devPort: 3002,
+    icon: ClipboardCheck,
+  },
+  {
+    key: 'delivery',
+    label: 'Delivery Partner Portal',
+    subtitle: 'Doorstep route, COD & leakage proof',
+    prodPath: '/delivery',
+    devPort: 3004,
+    icon: Truck,
+  },
+];
+
+function resolvePortalHref(portal: PortalLinkItem): string {
+  if (typeof window === 'undefined') return portal.prodPath;
+  const { hostname, port, protocol } = window.location;
+  if (
+    (hostname === 'localhost' || hostname === '127.0.0.1') &&
+    port === '3000'
+  ) {
+    return `${protocol}//${hostname}:${portal.devPort}`;
+  }
+  return portal.prodPath;
+}
+
 const TOP_GROUPS: NavGroup[] = [
   {
     title: 'Core',
     items: [
       { href: '/', label: 'Overview', icon: LayoutDashboard },
-      { href: '/vendor-ops', label: 'Vendor & 0-0 Sheet', icon: ClipboardCheck, permission: 'MANAGE_VENDOR_OPS' },
+      {
+        href: '/vendor-ops',
+        label: 'Vendor & 0-0 Sheet',
+        icon: ClipboardCheck,
+        badgeKey: 'pendingLeakages',
+        permission: 'MANAGE_VENDOR_OPS',
+      },
       { href: '/supply', label: 'Incoming Supply', icon: Droplets, permission: 'MANAGE_VENDOR_OPS' },
       { href: '/orders', label: 'Extra Orders', icon: ShoppingBag, badgeKey: 'placedOrders', permission: 'MANAGE_ORDERS' },
-      { href: '/tickets', label: 'Support Tickets', icon: LifeBuoy, permission: 'MANAGE_TICKETS' },
+      { href: '/tickets', label: 'Support Tickets', icon: LifeBuoy, badgeKey: 'openTickets', permission: 'MANAGE_TICKETS' },
       { href: '/reviews', label: 'Customer Reviews', icon: Star, permission: 'MANAGE_REVIEWS' },
       { href: '/payments', label: 'Payment Checks', icon: CreditCard, badgeKey: 'pendingPayments', permission: 'VIEW_FINANCE' },
     ],
@@ -81,19 +162,21 @@ const TOP_GROUPS: NavGroup[] = [
   },
 ];
 
-const SYSTEM_GROUP: NavGroup = {
-  title: 'System',
-  items: [
-    { href: '/team', label: 'Team & Roles', icon: Shield, permission: 'MANAGE_TEAM_ROLES' },
-    { href: '/policies', label: 'Terms & Rules CMS', icon: FileText, permission: 'MANAGE_POLICY_CMS' },
-    { href: '/activity', label: 'Activity Log', icon: Activity, permission: 'VIEW_FINANCE' },
-    { href: '/settings', label: 'Account & Settings', icon: Settings },
-  ],
-};
+const SYSTEM_GROUP: NavGroup[] = [
+  {
+    title: 'System',
+    items: [
+      { href: '/team', label: 'Team & Roles', icon: Shield, permission: 'MANAGE_TEAM_ROLES' },
+      { href: '/policies', label: 'Terms & Rules CMS', icon: FileText, permission: 'MANAGE_POLICY_CMS' },
+      { href: '/activity', label: 'Activity Log', icon: Activity, permission: 'VIEW_FINANCE' },
+      { href: '/settings', label: 'Account & Settings', icon: Settings },
+    ],
+  },
+];
 
 const ALL_NAV_ITEMS = [
   ...TOP_GROUPS.flatMap((g) => g.items),
-  ...SYSTEM_GROUP.items,
+  ...SYSTEM_GROUP.flatMap((g) => g.items),
 ];
 
 function isRouteActive(pathname: string, href: string): boolean {
@@ -101,18 +184,27 @@ function isRouteActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
+type QuickJumpOption =
+  | { kind: 'nav'; href: string; label: string; icon: React.ComponentType<{ className?: string }> }
+  | { kind: 'portal'; href: string; label: string; subtitle: string; icon: React.ComponentType<{ className?: string }> };
+
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useAuth();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [portalMenuOpen, setPortalMenuOpen] = useState(false);
+  const portalMenuRef = useRef<HTMLDivElement | null>(null);
   const [quickJumpOpen, setQuickJumpOpen] = useState(false);
   const [quickQuery, setQuickQuery] = useState('');
-  const [badges, setBadges] = useState({
+  const [activeQuickIdx, setActiveQuickIdx] = useState(0);
+  const [badges, setBadges] = useState<Record<BadgeKey, number>>({
     pendingCustomers: 0,
     pendingPayments: 0,
     placedOrders: 0,
+    openTickets: 0,
+    pendingLeakages: 0,
   });
   const [maintenanceMode, setMaintenanceMode] = useState(false);
 
@@ -129,28 +221,61 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     setMobileOpen(false);
+    setPortalMenuOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!portalMenuOpen) return;
+    const onClickOutside = (e: MouseEvent) => {
+      if (
+        portalMenuRef.current &&
+        !portalMenuRef.current.contains(e.target as Node)
+      ) {
+        setPortalMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onClickOutside);
+    return () => document.removeEventListener('mousedown', onClickOutside);
+  }, [portalMenuOpen]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setQuickJumpOpen((prev) => !prev);
+        setQuickJumpOpen((prev) => {
+          const next = !prev;
+          if (next) {
+            setQuickQuery('');
+            setActiveQuickIdx(0);
+          }
+          return next;
+        });
       } else if (e.key === 'Escape') {
         setQuickJumpOpen(false);
+        setPortalMenuOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const hasPermission = React.useCallback(
+    (permission?: string): boolean => {
+      if (!user) return false;
+      if (user.role === 'SUPER_ADMIN') return true;
+      if (!permission) return true;
+      return Boolean(user.staffRole?.permissions?.includes(permission));
+    },
+    [user],
+  );
+
   const lastBadgeFetchRef = React.useRef<number>(0);
 
   useEffect(() => {
-    if (!user || user.role !== 'SUPER_ADMIN') {
+    if (!user || (user.role !== 'SUPER_ADMIN' && user.role !== 'STAFF')) {
       return;
     }
-    const STORAGE_KEY = 'organic_hills_admin_badges_v1';
+    const STORAGE_KEY = `organic_hills_admin_badges_v2_${user.id}`;
     const COOLDOWN_MS = 15000;
     const now = Date.now();
     let lastTs = lastBadgeFetchRef.current;
@@ -160,11 +285,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       if (raw) {
         const parsed = JSON.parse(raw) as {
           ts?: number;
-          badges?: {
-            pendingCustomers: number;
-            pendingPayments: number;
-            placedOrders: number;
-          };
+          badges?: Partial<Record<BadgeKey, number>>;
           maintenanceMode?: boolean;
         };
         if (typeof parsed.ts === 'number') {
@@ -172,7 +293,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           lastBadgeFetchRef.current = lastTs;
         }
         if (parsed.badges && now - lastTs < COOLDOWN_MS) {
-          setBadges(parsed.badges);
+          setBadges((prev) => ({ ...prev, ...parsed.badges }));
           if (typeof parsed.maintenanceMode === 'boolean') {
             setMaintenanceMode(parsed.maintenanceMode);
           }
@@ -188,20 +309,45 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
     lastBadgeFetchRef.current = now;
     const controller = new AbortController();
+    const todayIst = getTodayIst();
+
+    const canCustomers = hasPermission('MANAGE_CUSTOMERS');
+    const canPayments = hasPermission('VIEW_FINANCE');
+    const canOrders = hasPermission('MANAGE_ORDERS');
+    const canTickets = hasPermission('MANAGE_TICKETS');
+    const canVendorOps = hasPermission('MANAGE_VENDOR_OPS');
+
     Promise.all([
-      customersApi.list(
-        { approvalStatus: 'PENDING_APPROVAL', limit: 1 },
-        controller.signal,
-      ),
-      p2pApi.list({ status: 'PENDING_REVIEW', limit: 1 }, controller.signal),
-      ordersApi.list({ status: 'PLACED', limit: 1 }, controller.signal),
+      canCustomers
+        ? customersApi
+            .list({ approvalStatus: 'PENDING_APPROVAL', limit: 1 }, controller.signal)
+            .catch(() => null)
+        : Promise.resolve(null),
+      canPayments
+        ? p2pApi
+            .list({ status: 'PENDING_REVIEW', limit: 1 }, controller.signal)
+            .catch(() => null)
+        : Promise.resolve(null),
+      canOrders
+        ? ordersApi
+            .list({ status: 'PLACED', limit: 1 }, controller.signal)
+            .catch(() => null)
+        : Promise.resolve(null),
+      canTickets
+        ? ticketsApi.list('OPEN', controller.signal).catch(() => null)
+        : Promise.resolve(null),
+      canVendorOps
+        ? vendorOpsApi.getReconciliation(todayIst, controller.signal).catch(() => null)
+        : Promise.resolve(null),
       settingsApi.getOperationalRules(controller.signal).catch(() => null),
     ])
-      .then(([custRes, payRes, ordRes, rulesRes]) => {
-        const nextBadges = {
-          pendingCustomers: custRes.meta.total,
-          pendingPayments: payRes.meta.total,
-          placedOrders: ordRes.meta.total,
+      .then(([custRes, payRes, ordRes, ticketRes, vendorRes, rulesRes]) => {
+        const nextBadges: Record<BadgeKey, number> = {
+          pendingCustomers: custRes?.meta.total ?? 0,
+          pendingPayments: payRes?.meta.total ?? 0,
+          placedOrders: ordRes?.meta.total ?? 0,
+          openTickets: ticketRes?.items.length ?? 0,
+          pendingLeakages: vendorRes?.pendingClaims.length ?? 0,
         };
         const nextMaint = Boolean(rulesRes?.maintenanceMode);
         setBadges(nextBadges);
@@ -225,26 +371,16 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         // Non-blocking attention count fetch
       });
     return () => controller.abort();
-  }, [pathname, user]);
-
-  const canAccessNavItem = React.useCallback(
-    (item: NavItem): boolean => {
-      if (!user) return false;
-      if (user.role === 'SUPER_ADMIN') return true;
-      if (!item.permission) return true;
-      return Boolean(user.staffRole?.permissions?.includes(item.permission));
-    },
-    [user],
-  );
+  }, [pathname, user, hasPermission]);
 
   const visibleGroups = useMemo(() => {
-    return [...TOP_GROUPS, SYSTEM_GROUP]
+    return [...TOP_GROUPS, ...SYSTEM_GROUP]
       .map((g) => ({
         ...g,
-        items: g.items.filter(canAccessNavItem),
+        items: g.items.filter((item) => hasPermission(item.permission)),
       }))
       .filter((g) => g.items.length > 0);
-  }, [canAccessNavItem]);
+  }, [hasPermission]);
 
   const visibleNavItems = useMemo(
     () => visibleGroups.flatMap((g) => g.items),
@@ -256,13 +392,63 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     return match?.label ?? 'Overview';
   }, [pathname]);
 
-  const filteredQuickItems = useMemo(() => {
+  const quickJumpOptions = useMemo<QuickJumpOption[]>(() => {
     const q = quickQuery.trim().toLowerCase();
-    if (!q) return visibleNavItems;
-    return visibleNavItems.filter((item) =>
-      item.label.toLowerCase().includes(q),
-    );
+    const navOpts: QuickJumpOption[] = visibleNavItems
+      .filter((item) => !q || item.label.toLowerCase().includes(q))
+      .map((item) => ({
+        kind: 'nav',
+        href: item.href,
+        label: item.label,
+        icon: item.icon,
+      }));
+    const portalOpts: QuickJumpOption[] = PORTAL_LINKS.filter(
+      (p) =>
+        !q ||
+        p.label.toLowerCase().includes(q) ||
+        p.subtitle.toLowerCase().includes(q) ||
+        'portal'.includes(q),
+    ).map((p) => ({
+      kind: 'portal',
+      href: resolvePortalHref(p),
+      label: `Open ${p.label}`,
+      subtitle: p.subtitle,
+      icon: p.icon,
+    }));
+    return [...navOpts, ...portalOpts];
   }, [quickQuery, visibleNavItems]);
+
+  useEffect(() => {
+    setActiveQuickIdx(0);
+  }, [quickQuery, quickJumpOpen]);
+
+  const executeQuickOption = (opt: QuickJumpOption) => {
+    setQuickJumpOpen(false);
+    if (opt.kind === 'portal') {
+      window.open(opt.href, '_blank', 'noopener,noreferrer');
+    } else {
+      router.push(opt.href);
+    }
+  };
+
+  const handleQuickInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (quickJumpOptions.length === 0) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveQuickIdx((prev) => (prev + 1) % quickJumpOptions.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveQuickIdx((prev) =>
+        prev <= 0 ? quickJumpOptions.length - 1 : prev - 1,
+      );
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const target = quickJumpOptions[activeQuickIdx] ?? quickJumpOptions[0];
+      if (target) {
+        executeQuickOption(target);
+      }
+    }
+  };
 
   const renderNavGroup = (group: NavGroup, isCompact: boolean) => (
     <div key={group.title} className="space-y-1">
@@ -347,7 +533,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             <p className="text-[11px] font-semibold uppercase tracking-wide text-hills-brown">
               Milk Mania · Super Admin
             </p>
-            <p className="text-xs text-hills-muted">Daily operations & control</p>
+            <p className="text-xs text-hills-muted">Daily operations &amp; control</p>
           </div>
         ) : null}
 
@@ -458,10 +644,76 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 <span>Maintenance ON</span>
               </Link>
             ) : null}
+
+            {/* 5-Portal Switcher / Demo Launcher */}
+            <div className="relative" ref={portalMenuRef}>
+              <button
+                type="button"
+                onClick={() => setPortalMenuOpen((v) => !v)}
+                aria-expanded={portalMenuOpen}
+                aria-haspopup="menu"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-semibold text-hills-text transition hover:bg-hills-subtle sm:px-3"
+              >
+                <LayoutGrid className="h-3.5 w-3.5 text-hills-green" />
+                <span className="hidden sm:inline">Portals</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 text-hills-muted transition ${
+                    portalMenuOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {portalMenuOpen ? (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-2 w-72 rounded-2xl border border-hills-border bg-white p-2 shadow-xl"
+                >
+                  <p className="px-2.5 pb-1.5 pt-1 text-[10px] font-bold uppercase tracking-wider text-hills-muted">
+                    Open Organic HILLS™ Portals
+                  </p>
+                  <div className="space-y-1">
+                    {PORTAL_LINKS.map((portal) => {
+                      const PIcon = portal.icon;
+                      return (
+                        <a
+                          key={portal.key}
+                          href={resolvePortalHref(portal)}
+                          target="_blank"
+                          rel="noreferrer"
+                          role="menuitem"
+                          onClick={() => setPortalMenuOpen(false)}
+                          className="flex items-start justify-between gap-2.5 rounded-xl px-2.5 py-2 transition hover:bg-hills-green-soft/60"
+                        >
+                          <div className="flex min-w-0 items-start gap-2.5">
+                            <div className="mt-0.5 rounded-lg bg-hills-canvas p-1.5 text-hills-green">
+                              <PIcon className="h-3.5 w-3.5" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-semibold text-hills-text">
+                                {portal.label}
+                              </p>
+                              <p className="truncate text-[11px] text-hills-muted">
+                                {portal.subtitle}
+                              </p>
+                            </div>
+                          </div>
+                          <ExternalLink className="mt-1 h-3.5 w-3.5 shrink-0 text-hills-muted" />
+                        </a>
+                      );
+                    })}
+                  </div>
+                  <div className="mt-2 border-t border-hills-border px-2.5 pt-2 text-[10px] leading-snug text-hills-muted">
+                    Each portal has its own isolated login session — keep all 5 open side-by-side in one browser.
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
             <button
               type="button"
               onClick={() => {
                 setQuickQuery('');
+                setActiveQuickIdx(0);
                 setQuickJumpOpen(true);
               }}
               aria-label="Quick page jump"
@@ -502,7 +754,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 type="text"
                 value={quickQuery}
                 onChange={(e) => setQuickQuery(e.target.value)}
-                placeholder="Jump to page (Customers, Areas, Pouches...)"
+                onKeyDown={handleQuickInputKeyDown}
+                placeholder="Jump to page or portal (↑/↓ and Enter)..."
                 className="w-full bg-transparent text-sm text-hills-text placeholder:text-hills-muted focus:outline-none"
               />
               <button
@@ -514,30 +767,42 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="max-h-72 overflow-y-auto p-2">
-              {filteredQuickItems.length === 0 ? (
+            <div className="max-h-80 overflow-y-auto p-2">
+              {quickJumpOptions.length === 0 ? (
                 <p className="px-3 py-6 text-center text-sm text-hills-muted">
-                  No matching pages found.
+                  No matching pages or portals found.
                 </p>
               ) : (
-                filteredQuickItems.map((item) => {
-                  const Icon = item.icon;
+                quickJumpOptions.map((opt, idx) => {
+                  const Icon = opt.icon;
+                  const isActive = idx === activeQuickIdx;
                   return (
                     <button
-                      key={item.href}
+                      key={`${opt.kind}-${opt.href}`}
                       type="button"
-                      onClick={() => {
-                        setQuickJumpOpen(false);
-                        router.push(item.href);
-                      }}
-                      className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm text-hills-text hover:bg-hills-green-soft hover:text-hills-green"
+                      onMouseEnter={() => setActiveQuickIdx(idx)}
+                      onClick={() => executeQuickOption(opt)}
+                      className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm transition ${
+                        isActive
+                          ? 'bg-hills-green-soft text-hills-green font-semibold'
+                          : 'text-hills-text hover:bg-hills-subtle'
+                      }`}
                     >
-                      <Icon className="h-4 w-4 shrink-0" />
-                      <span>{item.label}</span>
+                      <span className="flex min-w-0 items-center gap-3">
+                        <Icon className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{opt.label}</span>
+                      </span>
+                      {opt.kind === 'portal' ? (
+                        <ExternalLink className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                      ) : null}
                     </button>
                   );
                 })
               )}
+            </div>
+            <div className="flex items-center justify-between border-t border-hills-border bg-hills-canvas/60 px-3.5 py-2 text-[11px] text-hills-muted">
+              <span>↑ / ↓ to move · Enter to open</span>
+              <span>Esc to close</span>
             </div>
           </div>
         </div>

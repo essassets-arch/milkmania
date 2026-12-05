@@ -3,11 +3,15 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
+  AlertTriangle,
   ArrowRight,
+  CheckCircle2,
   Clock,
   CreditCard,
   Droplets,
   IndianRupee,
+  LifeBuoy,
+  RefreshCw,
   ShoppingBag,
   Users,
 } from 'lucide-react';
@@ -18,6 +22,9 @@ import {
   ordersApi,
   p2pApi,
   supplyApi,
+  ticketsApi,
+  vendorOpsApi,
+  type SupportTicketDto,
 } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import { formatAuditAction, formatEntityType } from '@/lib/copy';
@@ -35,6 +42,7 @@ import type {
   FinanceSummaryDto,
   P2pPaymentDto,
   SupplyReconciliationDto,
+  VendorReconciliationDto,
 } from '@/lib/types';
 import { CardGridSkeleton, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
 
@@ -60,6 +68,7 @@ export default function AdminOverviewPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [summary, setSummary] = useState<FinanceSummaryDto | null>(null);
   const [recon, setRecon] = useState<SupplyReconciliationDto | null>(null);
+  const [vendorRecon, setVendorRecon] = useState<VendorReconciliationDto | null>(null);
   const [pendingCustomers, setPendingCustomers] = useState<{
     total: number;
     items: CustomerDto[];
@@ -72,6 +81,7 @@ export default function AdminOverviewPage() {
     total: number;
     items: AddonOrderDto[];
   }>({ total: 0, items: [] });
+  const [openTickets, setOpenTickets] = useState<SupportTicketDto[]>([]);
   const [recentActivity, setRecentActivity] = useState<AuditLogDto[]>([]);
 
   const loadData = useCallback(
@@ -79,25 +89,52 @@ export default function AdminOverviewPage() {
       setLoading(true);
       setErrorMsg(null);
       try {
-        const [sumRes, recRes, custRes, payRes, ordRes, actRes] =
-          await Promise.all([
-            financeApi.getSummary(dateBounds, signal),
-            supplyApi.getReconciliation(todayIst, signal),
-            customersApi.list(
-              { approvalStatus: 'PENDING_APPROVAL', limit: 4 },
-              signal,
-            ),
-            p2pApi.list({ status: 'PENDING_REVIEW', limit: 4 }, signal),
-            ordersApi.list({ status: 'PLACED', limit: 4 }, signal),
-            auditApi.list({ limit: 6, sortOrder: 'desc' }, signal),
-          ]);
+        const [
+          sumRes,
+          recRes,
+          custRes,
+          payRes,
+          ordRes,
+          actRes,
+          ticketRes,
+          vendorRes,
+        ] = await Promise.all([
+          financeApi.getSummary(dateBounds, signal).catch(() => null),
+          supplyApi.getReconciliation(todayIst, signal).catch(() => null),
+          customersApi
+            .list({ approvalStatus: 'PENDING_APPROVAL', limit: 4 }, signal)
+            .catch(() => null),
+          p2pApi
+            .list({ status: 'PENDING_REVIEW', limit: 4 }, signal)
+            .catch(() => null),
+          ordersApi.list({ status: 'PLACED', limit: 4 }, signal).catch(() => null),
+          auditApi
+            .list({ limit: 6, sortOrder: 'desc' }, signal)
+            .catch(() => null),
+          ticketsApi.list('OPEN', signal).catch(() => null),
+          vendorOpsApi.getReconciliation(todayIst, signal).catch(() => null),
+        ]);
 
         setSummary(sumRes);
         setRecon(recRes);
-        setPendingCustomers({ total: custRes.meta.total, items: custRes.items });
-        setPendingPayments({ total: payRes.meta.total, items: payRes.items });
-        setPlacedOrders({ total: ordRes.meta.total, items: ordRes.items });
-        setRecentActivity(actRes.items);
+        setVendorRecon(vendorRes);
+        setPendingCustomers(
+          custRes
+            ? { total: custRes.meta.total, items: custRes.items }
+            : { total: 0, items: [] },
+        );
+        setPendingPayments(
+          payRes
+            ? { total: payRes.meta.total, items: payRes.items }
+            : { total: 0, items: [] },
+        );
+        setPlacedOrders(
+          ordRes
+            ? { total: ordRes.meta.total, items: ordRes.items }
+            : { total: 0, items: [] },
+        );
+        setOpenTickets(ticketRes?.items ?? []);
+        setRecentActivity(actRes?.items ?? []);
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
         setErrorMsg(
@@ -118,8 +155,20 @@ export default function AdminOverviewPage() {
     return () => controller.abort();
   }, [loadData]);
 
+  const pendingLeakages = vendorRecon?.pendingClaims ?? [];
   const urgentCount =
-    pendingCustomers.total + pendingPayments.total + placedOrders.total;
+    pendingCustomers.total +
+    pendingPayments.total +
+    placedOrders.total +
+    openTickets.length +
+    pendingLeakages.length;
+
+  const activeCustomersToday = recon?.activeCustomerCount ?? 0;
+  const deliveredCustomersToday = recon?.deliveredCustomerCount ?? 0;
+  const deliveryProgressPct =
+    activeCustomersToday > 0
+      ? Math.min(100, Math.round((deliveredCustomersToday / activeCustomersToday) * 100))
+      : 0;
 
   return (
     <div className="space-y-6">
@@ -130,7 +179,7 @@ export default function AdminOverviewPage() {
             Daily Operations Overview
           </h1>
           <p className="mt-0.5 text-sm text-hills-secondary">
-            Live pulse across customer approvals, milk supply, extra orders, and payments
+            Live pulse across deliveries, approvals, tickets, leakage checks, orders, and revenue
           </p>
         </div>
 
@@ -162,6 +211,16 @@ export default function AdminOverviewPage() {
             ))}
           </div>
 
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void loadData()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-white px-3 py-2 text-xs font-semibold text-hills-text hover:bg-hills-subtle disabled:opacity-60"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+
           <Link
             href="/zones"
             className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-hills-green-hover"
@@ -176,11 +235,34 @@ export default function AdminOverviewPage() {
         <ErrorBanner message={errorMsg} onRetry={() => void loadData()} />
       ) : null}
 
-      {/* Tier 1: 5 Clickable KPI Cards */}
-      {loading && !summary ? (
-        <CardGridSkeleton count={5} />
+      {/* Tier 1: Primary Live Operational KPIs */}
+      {loading && !summary && !recon ? (
+        <CardGridSkeleton count={6} />
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+          <Link
+            href="/vendor-ops"
+            className="group rounded-2xl border border-hills-border bg-hills-surface p-4 shadow-sm transition hover:border-hills-green hover:shadow-md"
+          >
+            <div className="flex items-center justify-between text-xs font-medium text-hills-secondary">
+              <span>Today&apos;s Deliveries</span>
+              <CheckCircle2 className="h-4 w-4 text-hills-green" />
+            </div>
+            <p className="mt-2.5 text-2xl font-bold tabular-nums text-hills-text">
+              {deliveredCustomersToday} / {activeCustomersToday}
+            </p>
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-hills-subtle">
+              <div
+                className="h-full rounded-full bg-hills-green transition-all"
+                style={{ width: `${deliveryProgressPct}%` }}
+              />
+            </div>
+            <p className="mt-1.5 flex items-center justify-between text-[11px] text-hills-muted">
+              <span>{deliveryProgressPct}% completed</span>
+              <ArrowRight className="h-3 w-3 text-hills-green opacity-0 transition group-hover:opacity-100" />
+            </p>
+          </Link>
+
           <Link
             href="/customers?approvalStatus=PENDING_APPROVAL"
             className="group rounded-2xl border border-hills-border bg-hills-surface p-4 shadow-sm transition hover:border-hills-green hover:shadow-md"
@@ -233,20 +315,18 @@ export default function AdminOverviewPage() {
           </Link>
 
           <Link
-            href="/supply"
+            href="/tickets"
             className="group rounded-2xl border border-hills-border bg-hills-surface p-4 shadow-sm transition hover:border-hills-green hover:shadow-md"
           >
             <div className="flex items-center justify-between text-xs font-medium text-hills-secondary">
-              <span>Today&apos;s Milk Demand</span>
-              <Droplets className="h-4 w-4 text-hills-info" />
+              <span>Tickets &amp; Leakage</span>
+              <LifeBuoy className="h-4 w-4 text-amber-600" />
             </div>
             <p className="mt-2.5 text-2xl font-bold tabular-nums text-hills-text">
-              {recon ? formatLitresFromMl(recon.scheduledDemandMl) : '0 L'}
+              {openTickets.length} / {pendingLeakages.length}
             </p>
             <p className="mt-1 flex items-center justify-between text-xs text-hills-muted">
-              <span>
-                Supplied: {recon ? formatLitresFromMl(recon.totalSupplyVolumeMl) : '0 L'}
-              </span>
+              <span>Open tickets · Leakage</span>
               <ArrowRight className="h-3.5 w-3.5 text-hills-green opacity-0 transition group-hover:opacity-100" />
             </p>
           </Link>
@@ -270,14 +350,14 @@ export default function AdminOverviewPage() {
         </div>
       )}
 
-      {/* Tier 2: Primary Visual Signal (65%) + Urgent Action Queue (35%) */}
+      {/* Tier 2: Primary Visual Signal (60%) + Urgent Action Queue (40%) */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Primary Visual Signal */}
         <section className="rounded-2xl border border-hills-border bg-hills-surface p-5 shadow-sm lg:col-span-7">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-semibold text-hills-text">
-                Today&apos;s Milk Plan & Period Summary
+                Today&apos;s Milk Plan &amp; Period Summary
               </h2>
               <p className="text-xs text-hills-secondary">
                 Leave days are automatically excluded from route demand and billing
@@ -293,12 +373,16 @@ export default function AdminOverviewPage() {
 
           <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="rounded-xl border border-hills-border bg-hills-canvas/70 p-3.5">
-              <p className="text-xs text-hills-muted">Active Customers Today</p>
+              <div className="flex items-center justify-between text-xs text-hills-muted">
+                <span>Today&apos;s Milk Demand</span>
+                <Droplets className="h-3.5 w-3.5 text-hills-info" />
+              </div>
               <p className="mt-1 text-xl font-bold tabular-nums text-hills-text">
-                {recon?.activeCustomerCount ?? 0}
+                {recon ? formatLitresFromMl(recon.scheduledDemandMl) : '0 L'}
               </p>
               <p className="mt-1 text-xs text-hills-secondary">
-                {recon?.onLeaveCustomerCount ?? 0} away on leave
+                Supplied: {recon ? formatLitresFromMl(recon.totalSupplyVolumeMl) : '0 L'} ·{' '}
+                {recon?.onLeaveCustomerCount ?? 0} on leave
               </p>
             </div>
             <div className="rounded-xl border border-hills-border bg-hills-canvas/70 p-3.5">
@@ -376,10 +460,52 @@ export default function AdminOverviewPage() {
           </div>
 
           <div className="mt-4 space-y-2.5">
+            {pendingLeakages.slice(0, 3).map((claim) => (
+              <Link
+                key={claim.id}
+                href="/vendor-ops"
+                className="flex items-center justify-between gap-3 rounded-xl border border-red-200/80 bg-red-50/60 px-3.5 py-2.5 transition hover:bg-red-50"
+              >
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 truncate text-sm font-medium text-hills-text">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-hills-danger" />
+                    Leakage proof: {claim.deliveryBoyName}
+                  </p>
+                  <p className="truncate text-xs text-hills-secondary">
+                    {claim.wastedPouches} {claim.wastedPouches === 1 ? 'pouch' : 'pouches'} reported
+                    {claim.notes ? ` · ${claim.notes}` : ''}
+                  </p>
+                </div>
+                <span className="shrink-0 text-xs font-semibold text-hills-danger">
+                  Verify →
+                </span>
+              </Link>
+            ))}
+
+            {openTickets.slice(0, 3).map((ticket) => (
+              <Link
+                key={ticket.id}
+                href="/tickets"
+                className="flex items-center justify-between gap-3 rounded-xl border border-amber-200/80 bg-amber-50/50 px-3.5 py-2.5 transition hover:bg-amber-50"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-hills-text">
+                    Ticket #{ticket.ticketNumber}: {ticket.subject}
+                  </p>
+                  <p className="truncate text-xs text-hills-secondary">
+                    {ticket.customerName} · {ticket.customerPhone}
+                  </p>
+                </div>
+                <span className="shrink-0 text-xs font-semibold text-hills-green">
+                  Reply →
+                </span>
+              </Link>
+            ))}
+
             {pendingCustomers.items.map((c) => (
               <Link
                 key={c.id}
-                href={`/customers?approvalStatus=PENDING_APPROVAL`}
+                href="/customers?approvalStatus=PENDING_APPROVAL"
                 className="flex items-center justify-between gap-3 rounded-xl border border-amber-200/80 bg-amber-50/50 px-3.5 py-2.5 transition hover:bg-amber-50"
               >
                 <div className="min-w-0">
@@ -399,7 +525,7 @@ export default function AdminOverviewPage() {
             {pendingPayments.items.map((p) => (
               <Link
                 key={p.id}
-                href={`/payments?status=PENDING_REVIEW`}
+                href="/payments?status=PENDING_REVIEW"
                 className="flex items-center justify-between gap-3 rounded-xl border border-hills-border bg-hills-canvas/70 px-3.5 py-2.5 transition hover:bg-hills-subtle"
               >
                 <div className="min-w-0">
@@ -419,7 +545,7 @@ export default function AdminOverviewPage() {
             {placedOrders.items.map((o) => (
               <Link
                 key={o.id}
-                href={`/orders?status=PLACED`}
+                href="/orders?status=PLACED"
                 className="flex items-center justify-between gap-3 rounded-xl border border-hills-border bg-hills-canvas/70 px-3.5 py-2.5 transition hover:bg-hills-subtle"
               >
                 <div className="min-w-0">
@@ -442,7 +568,7 @@ export default function AdminOverviewPage() {
                   Everything is caught up
                 </p>
                 <p className="mt-1 text-xs text-hills-secondary">
-                  New customer submissions, payment checks, and extra orders will show up here.
+                  New customer submissions, support tickets, leakage proofs, payment checks, and extra orders will appear here.
                 </p>
               </div>
             ) : null}

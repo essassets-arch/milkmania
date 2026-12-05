@@ -15,8 +15,9 @@ import { getPlainErrorMessage } from '@milkmania/shared';
 import { getEnv } from '../../common/config/env';
 import {
   ARGON2_OPTIONS,
-  AUTH_COOKIES,
   DUMMY_ARGON2_HASH,
+  getPortalCookieNames,
+  resolvePortalScope,
 } from '../../common/constants/auth.constants';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { LoginLockoutService } from '../../common/redis/login-lockout.service';
@@ -123,14 +124,15 @@ export class AuthService {
     );
   }
 
-  issueCsrfCookie(res: Response): string {
+  issueCsrfCookie(res: Response, req?: Request): string {
     const env = getEnv();
+    const cookieNames = getPortalCookieNames(resolvePortalScope(req));
     const rawToken = randomBytes(24).toString('base64url');
     const sig = createHmac('sha256', env.CSRF_SECRET)
       .update(rawToken)
       .digest('base64url');
 
-    res.cookie(AUTH_COOKIES.CSRF_TOKEN, `${rawToken}.${sig}`, {
+    res.cookie(cookieNames.csrfToken, `${rawToken}.${sig}`, {
       httpOnly: true,
       secure: env.COOKIE_SECURE,
       sameSite: 'lax',
@@ -144,9 +146,11 @@ export class AuthService {
     res: Response,
     accessToken: string,
     refreshToken: string,
+    req?: Request,
   ): string {
     const env = getEnv();
-    res.cookie(AUTH_COOKIES.ACCESS_TOKEN, accessToken, {
+    const cookieNames = getPortalCookieNames(resolvePortalScope(req));
+    res.cookie(cookieNames.accessToken, accessToken, {
       httpOnly: true,
       secure: env.COOKIE_SECURE,
       sameSite: 'lax',
@@ -154,7 +158,7 @@ export class AuthService {
       maxAge: env.ACCESS_TOKEN_TTL_SECONDS * 1000,
     });
 
-    res.cookie(AUTH_COOKIES.REFRESH_TOKEN, refreshToken, {
+    res.cookie(cookieNames.refreshToken, refreshToken, {
       httpOnly: true,
       secure: env.COOKIE_SECURE,
       sameSite: 'lax',
@@ -162,24 +166,25 @@ export class AuthService {
       maxAge: env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000,
     });
 
-    return this.issueCsrfCookie(res);
+    return this.issueCsrfCookie(res, req);
   }
 
-  clearAuthCookies(res: Response): void {
+  clearAuthCookies(res: Response, req?: Request): void {
     const env = getEnv();
-    res.clearCookie(AUTH_COOKIES.ACCESS_TOKEN, {
+    const cookieNames = getPortalCookieNames(resolvePortalScope(req));
+    res.clearCookie(cookieNames.accessToken, {
       httpOnly: true,
       secure: env.COOKIE_SECURE,
       sameSite: 'lax',
       path: '/',
     });
-    res.clearCookie(AUTH_COOKIES.REFRESH_TOKEN, {
+    res.clearCookie(cookieNames.refreshToken, {
       httpOnly: true,
       secure: env.COOKIE_SECURE,
       sameSite: 'lax',
       path: `/${env.API_PREFIX}/auth`,
     });
-    res.clearCookie(AUTH_COOKIES.CSRF_TOKEN, {
+    res.clearCookie(cookieNames.csrfToken, {
       httpOnly: true,
       secure: env.COOKIE_SECURE,
       sameSite: 'lax',
@@ -440,7 +445,7 @@ export class AuthService {
     const safeUser = this.toSafeUser(user);
 
     if (clientType === 'web') {
-      const csrfToken = this.setAuthCookies(res, accessToken, rawRefreshToken);
+      const csrfToken = this.setAuthCookies(res, accessToken, rawRefreshToken, req);
       return { user: safeUser, csrfToken };
     }
 
@@ -552,7 +557,7 @@ export class AuthService {
     const safeUser = this.toSafeUser(user);
 
     if (clientType === 'web') {
-      const csrfToken = this.setAuthCookies(res, accessToken, rawRefreshToken);
+      const csrfToken = this.setAuthCookies(res, accessToken, rawRefreshToken, req);
       return { user: safeUser, csrfToken };
     }
 
@@ -743,7 +748,7 @@ export class AuthService {
     });
 
     if (clientType === 'web') {
-      const csrfToken = this.setAuthCookies(res, accessToken, rawRefreshToken);
+      const csrfToken = this.setAuthCookies(res, accessToken, rawRefreshToken, req);
       return { user: safeUser, csrfToken };
     }
 
@@ -763,7 +768,7 @@ export class AuthService {
     },
     ip: string,
     userAgent: string | null,
-    requestId: string | undefined,
+    req: RequestWithContext,
     res: Response,
     usedCookie: boolean,
     metadataExtra: Record<string, unknown> = {},
@@ -784,13 +789,13 @@ export class AuthService {
           metadata: { familyId: session.familyId, ...metadataExtra },
           ipAddress: ip,
           userAgent,
-          requestId,
+          requestId: req.requestId,
         },
         tx,
       );
     });
     if (usedCookie) {
-      this.clearAuthCookies(res);
+      this.clearAuthCookies(res, req);
     }
     throw new UnauthorizedException({
       code: 'TOKEN_REUSED',
@@ -804,7 +809,8 @@ export class AuthService {
     const ip = getTrustedClientIp(req);
     const userAgent = req.header('user-agent') ?? null;
 
-    const cookieRefresh = req.cookies?.[AUTH_COOKIES.REFRESH_TOKEN];
+    const cookieNames = getPortalCookieNames(resolvePortalScope(req));
+    const cookieRefresh = req.cookies?.[cookieNames.refreshToken];
     const usedCookie = typeof cookieRefresh === 'string' && cookieRefresh.length > 0 && !dto.refreshToken;
     const rawRefreshToken = dto.refreshToken || cookieRefresh;
 
@@ -883,7 +889,7 @@ export class AuthService {
         session,
         ip,
         userAgent,
-        req.requestId,
+        req,
         res,
         usedCookie,
       );
@@ -908,7 +914,7 @@ export class AuthService {
         (!session.user.staffRole || !session.user.staffRole.isActive))
     ) {
       if (usedCookie) {
-        this.clearAuthCookies(res);
+        this.clearAuthCookies(res, req);
       }
       throw new UnauthorizedException({
         code: 'AUTH_INVALID_REFRESH',
@@ -977,7 +983,7 @@ export class AuthService {
 
     if (rotationResult.outcome === 'REUSE_DETECTED') {
       if (usedCookie) {
-        this.clearAuthCookies(res);
+        this.clearAuthCookies(res, req);
       }
       throw new UnauthorizedException({
         code: 'TOKEN_REUSED',
@@ -996,7 +1002,7 @@ export class AuthService {
     const safeUser = this.toSafeUser(session.user);
 
     if (session.clientType === 'web' || usedCookie) {
-      const csrfToken = this.setAuthCookies(res, accessToken, newRawRefreshToken);
+      const csrfToken = this.setAuthCookies(res, accessToken, newRawRefreshToken, req);
       return { user: safeUser, csrfToken };
     }
 
@@ -1038,7 +1044,7 @@ export class AuthService {
       );
     });
 
-    this.clearAuthCookies(res);
+    this.clearAuthCookies(res, req);
     return { ok: true };
   }
 
@@ -1174,9 +1180,10 @@ export class AuthService {
   }
 
   async getOptionalSession(req: Request): Promise<{ user: ReturnType<AuthService['toSafeUser']> | null }> {
+    const cookieNames = getPortalCookieNames(resolvePortalScope(req));
     const cookieToken =
-      typeof req.cookies?.[AUTH_COOKIES.ACCESS_TOKEN] === 'string'
-        ? (req.cookies[AUTH_COOKIES.ACCESS_TOKEN] as string)
+      typeof req.cookies?.[cookieNames.accessToken] === 'string'
+        ? (req.cookies[cookieNames.accessToken] as string)
         : undefined;
     const authHeader = req.header('authorization');
     const bearerToken =

@@ -48,6 +48,7 @@ export function ZoneMapEditor({
   testPin,
   testPinMode,
   drawTrigger,
+  focusLocation,
   onSelectZone,
   onPolygonChange,
   onPolygonValidationError,
@@ -60,6 +61,12 @@ export function ZoneMapEditor({
   testPin: { lat: number; lng: number } | null;
   testPinMode: boolean;
   drawTrigger: number;
+  focusLocation?: {
+    lat: number;
+    lng: number;
+    boundingBox?: [number, number, number, number];
+    seq: number;
+  } | null;
   onSelectZone: (zone: DeliveryZoneDto) => void;
   onPolygonChange: (polygon: GeoJsonPolygon | null) => void;
   onPolygonValidationError: (msg: string) => void;
@@ -340,6 +347,24 @@ export function ZoneMapEditor({
     pinLayerRef.current = marker;
     map.panTo([testPin.lat, testPin.lng]);
   }, [testPin]);
+
+  // Smoothly pan/zoom map when user picks a city/locality search result
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !focusLocation) return;
+    if (focusLocation.boundingBox) {
+      const [south, north, west, east] = focusLocation.boundingBox;
+      map.fitBounds(
+        [
+          [south, west],
+          [north, east],
+        ],
+        { padding: [24, 24], maxZoom: 15, animate: true },
+      );
+    } else {
+      map.flyTo([focusLocation.lat, focusLocation.lng], 14, { duration: 0.85 });
+    }
+  }, [focusLocation]);
 
   return (
     <div

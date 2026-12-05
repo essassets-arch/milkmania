@@ -85,6 +85,7 @@ export function configureApp(app: INestApplication): INestApplication {
       'X-CSRF-Token',
       'X-Request-Id',
       'Idempotency-Key',
+      'X-OH-Portal',
     ],
   });
 

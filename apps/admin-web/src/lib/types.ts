@@ -104,6 +104,13 @@ export interface DetectedPincodeDto {
   areaName: string | null;
 }
 
+export interface PlaceSearchResultDto {
+  label: string;
+  lat: number;
+  lng: number;
+  boundingBox?: [number, number, number, number];
+}
+
 export interface PincodeCheckResultDto {
   pincode: string;
   serviceable: boolean;
@@ -316,6 +323,9 @@ export interface SupplyReconciliationDto {
   supplyEntryCount: number;
   activeCustomerCount: number;
   onLeaveCustomerCount: number;
+  deliveredCustomerCount?: number;
+  deliveredPouchesCount?: number;
+  totalScheduledPouches?: number;
   demandByPouch: Array<{
     milkPouchId: string;
     name: string;
