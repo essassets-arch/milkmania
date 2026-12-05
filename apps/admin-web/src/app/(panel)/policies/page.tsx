@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { FileText, Save } from 'lucide-react';
 import { policiesApi, type PolicyDocumentDto } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
+import { formatIstDateTime } from '@/lib/format';
 import { useToast } from '@/components/ui/ToastProvider';
 import { ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
 
@@ -11,6 +12,7 @@ const POLICY_TABS = [
   { key: 'TERMS_AND_CONDITIONS', defaultTitle: 'Terms & Conditions' },
   { key: 'DELIVERY_RULES', defaultTitle: 'Daily Milk & Produce Delivery Rules' },
   { key: 'REFUND_POLICY', defaultTitle: 'Freshness & Replacement Policy' },
+  { key: 'PRIVACY_POLICY', defaultTitle: 'Privacy Policy, Cookies & Permissions' },
 ];
 
 export default function PoliciesPage() {
@@ -75,7 +77,7 @@ export default function PoliciesPage() {
           Terms, Conditions &amp; Rules Manager
         </h1>
         <p className="mt-0.5 text-sm text-hills-secondary">
-          Edit your Terms &amp; Conditions, Daily Delivery Rules, and Refund Policy — synced live to customers
+          Edit your Terms &amp; Conditions, Delivery Rules, Refund Policy, and Privacy Policy — synced live to customers
         </p>
       </div>
 
@@ -105,9 +107,23 @@ export default function PoliciesPage() {
           onSubmit={handleSave}
           className="rounded-2xl border border-hills-border bg-hills-surface p-6 space-y-4"
         >
-          <div className="flex items-center gap-2 text-sm font-semibold text-hills-text">
-            <FileText className="h-4 w-4 text-hills-green" />
-            <span>Editing: {title}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold text-hills-text">
+            <div className="flex items-center gap-2">
+              <FileText className="h-4 w-4 text-hills-green" />
+              <span>Editing: {title}</span>
+            </div>
+            {(() => {
+              const current = docs.find((d) => d.key === activeKey);
+              return current ? (
+                <span className="text-xs font-normal text-hills-muted">
+                  Version {current.version} · Updated {formatIstDateTime(current.updatedAt)}
+                </span>
+              ) : (
+                <span className="text-xs font-normal text-hills-muted">
+                  Not customized yet — storefront shows default copy until saved
+                </span>
+              );
+            })()}
           </div>
           <div>
             <label htmlFor="pol-title" className="block text-xs font-medium text-hills-secondary">

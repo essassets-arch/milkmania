@@ -303,48 +303,70 @@ export default function SupplyPage() {
 
       {/* Daily Reconciliation Strip */}
       {recon ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-2xl border border-hills-border bg-hills-surface p-4 shadow-sm">
-            <p className="text-xs font-medium text-hills-muted">Supplied on {formatIstDateLabel(recon.date)}</p>
-            <p className="mt-1.5 text-2xl font-bold tabular-nums text-hills-text">
-              {formatLitresFromMl(recon.totalSupplyVolumeMl)}
-            </p>
-            <p className="mt-1 text-xs text-hills-secondary">
-              Cost: {recon.costFormatted} ({recon.supplyEntryCount} entries)
-            </p>
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-2xl border border-hills-border bg-hills-surface p-4 shadow-sm">
+              <p className="text-xs font-medium text-hills-muted">Supplied on {formatIstDateLabel(recon.date)}</p>
+              <p className="mt-1.5 text-2xl font-bold tabular-nums text-hills-text">
+                {formatLitresFromMl(recon.totalSupplyVolumeMl)}
+              </p>
+              <p className="mt-1 text-xs text-hills-secondary">
+                Cost: {recon.costFormatted} ({recon.supplyEntryCount} entries)
+              </p>
+            </div>
+            <div className="rounded-2xl border border-hills-border bg-hills-surface p-4 shadow-sm">
+              <p className="text-xs font-medium text-hills-muted">Scheduled Demand</p>
+              <p className="mt-1.5 text-2xl font-bold tabular-nums text-hills-text">
+                {formatLitresFromMl(recon.scheduledDemandMl)}
+              </p>
+              <p className="mt-1 text-xs text-hills-secondary">
+                Est. value: {recon.estimatedRevenueFormatted}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-hills-border bg-hills-surface p-4 shadow-sm">
+              <p className="text-xs font-medium text-hills-muted">Surplus / Shortfall</p>
+              <p
+                className={`mt-1.5 text-2xl font-bold tabular-nums ${
+                  recon.varianceMl < 0 ? 'text-hills-danger' : 'text-hills-green'
+                }`}
+              >
+                {recon.varianceMl >= 0 ? '+' : '-'}
+                {formatLitresFromMl(Math.abs(recon.varianceMl))}
+              </p>
+              <p className="mt-1 text-xs text-hills-secondary">
+                {recon.varianceMl >= 0 ? 'Extra buffer available' : 'More supply needed'}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-hills-border bg-hills-surface p-4 shadow-sm">
+              <p className="text-xs font-medium text-hills-muted">Customer Schedule</p>
+              <p className="mt-1.5 text-2xl font-bold tabular-nums text-hills-text">
+                {recon.activeCustomerCount} active
+              </p>
+              <p className="mt-1 text-xs text-hills-secondary">
+                {recon.onLeaveCustomerCount} away on leave (excluded)
+              </p>
+            </div>
           </div>
-          <div className="rounded-2xl border border-hills-border bg-hills-surface p-4 shadow-sm">
-            <p className="text-xs font-medium text-hills-muted">Scheduled Demand</p>
-            <p className="mt-1.5 text-2xl font-bold tabular-nums text-hills-text">
-              {formatLitresFromMl(recon.scheduledDemandMl)}
-            </p>
-            <p className="mt-1 text-xs text-hills-secondary">
-              Est. value: {recon.estimatedRevenueFormatted}
-            </p>
-          </div>
-          <div className="rounded-2xl border border-hills-border bg-hills-surface p-4 shadow-sm">
-            <p className="text-xs font-medium text-hills-muted">Surplus / Shortfall</p>
-            <p
-              className={`mt-1.5 text-2xl font-bold tabular-nums ${
-                recon.varianceMl < 0 ? 'text-hills-danger' : 'text-hills-green'
-              }`}
-            >
-              {recon.varianceMl >= 0 ? '+' : '-'}
-              {formatLitresFromMl(Math.abs(recon.varianceMl))}
-            </p>
-            <p className="mt-1 text-xs text-hills-secondary">
-              {recon.varianceMl >= 0 ? 'Extra buffer available' : 'More supply needed'}
-            </p>
-          </div>
-          <div className="rounded-2xl border border-hills-border bg-hills-surface p-4 shadow-sm">
-            <p className="text-xs font-medium text-hills-muted">Customer Schedule</p>
-            <p className="mt-1.5 text-2xl font-bold tabular-nums text-hills-text">
-              {recon.activeCustomerCount} active
-            </p>
-            <p className="mt-1 text-xs text-hills-secondary">
-              {recon.onLeaveCustomerCount} away on leave (excluded)
-            </p>
-          </div>
+
+          {recon.demandByPouch && recon.demandByPouch.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-hills-border bg-hills-surface px-4 py-3 text-xs">
+              <span className="font-semibold text-hills-secondary">
+                Scheduled Pouches for {formatIstDateLabel(recon.date)}:
+              </span>
+              {recon.demandByPouch.map((p) => (
+                <span
+                  key={p.milkPouchId}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-hills-border bg-hills-canvas px-3 py-1 font-semibold text-hills-text"
+                >
+                  <span>{p.name}</span>
+                  <span className="text-hills-green">× {p.totalQuantity}</span>
+                  <span className="text-hills-muted">
+                    ({formatLitresFromMl(p.totalVolumeMl)})
+                  </span>
+                </span>
+              ))}
+            </div>
+          ) : null}
         </div>
       ) : null}
 

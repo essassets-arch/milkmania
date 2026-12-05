@@ -36,8 +36,10 @@ import {
   saveStoredCart,
   type SavedPincodeInfo,
 } from '@/lib/store-storage';
+import { resolveStoreMediaUrl } from '@/lib/env';
 import { MobileBottomNav, StoreHeader } from '@/components/StoreChrome';
 import {
+  CustomerReviewsSection,
   PincodeServiceabilityBar,
   PrepaidSaverPacksSection,
   ProductDetailModal,
@@ -487,6 +489,14 @@ export default function CustomerStorefrontPage() {
       />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-3 py-5 sm:px-4 sm:py-6 space-y-7 sm:space-y-8">
+        {catalog?.businessProfile?.maintenanceMode ? (
+          <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3.5 text-xs font-semibold text-amber-950 shadow-sm sm:text-sm">
+            Scheduled Maintenance in Progress — You can browse our farm catalog right now. New
+            orders and milk plan changes will reopen shortly. Scheduled morning milk deliveries
+            continue as normal.
+          </div>
+        ) : null}
+
         {/* Pincode Serviceability Check + Waitlist */}
         <PincodeServiceabilityBar
           locale={locale}
@@ -503,7 +513,7 @@ export default function CustomerStorefrontPage() {
           {activeBanner?.imageUrl ? (
             <>
               <img
-                src={activeBanner.imageUrl}
+                src={resolveStoreMediaUrl(activeBanner.imageUrl) ?? activeBanner.imageUrl}
                 alt={activeBanner.title}
                 className="pointer-events-none absolute inset-0 h-full w-full object-cover"
               />
@@ -580,7 +590,8 @@ export default function CustomerStorefrontPage() {
                 {catalog?.operationalRules.cutoffLabel ?? '19:00 IST'}
               </p>
               <p className="mt-1 text-xs text-emerald-50/90">
-                Update tomorrow&apos;s milk litres or mark out-of-town leave before 7:00 PM today.
+                Update tomorrow&apos;s milk litres or mark out-of-town leave before{' '}
+                {catalog?.operationalRules.cutoffLabel ?? '19:00 IST'} today.
               </p>
             </div>
           </div>
@@ -646,7 +657,7 @@ export default function CustomerStorefrontPage() {
                   {pouch.imageUrl ? (
                     <div className="aspect-[4/3] w-full overflow-hidden border-b border-hills-border bg-hills-canvas">
                       <img
-                        src={pouch.imageUrl}
+                        src={resolveStoreMediaUrl(pouch.imageUrl) ?? pouch.imageUrl}
                         alt={pouch.name}
                         className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.03]"
                       />
@@ -779,7 +790,7 @@ export default function CustomerStorefrontPage() {
                         {product.imageUrl ? (
                           <div className="mb-2.5 overflow-hidden rounded-xl border border-hills-border/80 bg-hills-canvas">
                             <img
-                              src={product.imageUrl}
+                              src={resolveStoreMediaUrl(product.imageUrl) ?? product.imageUrl}
                               alt={product.name}
                               className="h-32 w-full object-cover transition duration-300 hover:scale-105"
                             />
@@ -859,6 +870,49 @@ export default function CustomerStorefrontPage() {
             </div>
           )}
         </section>
+
+        {/* Verified Customer Photo & Video Reviews */}
+        <CustomerReviewsSection
+          user={user}
+          onRequireAuth={() => {
+            setAuthStep('PHONE');
+            setAuthModalOpen(true);
+          }}
+        />
+
+        {/* Storefront Business & Policy Footer */}
+        <footer className="rounded-3xl border border-hills-border bg-white px-5 py-5 text-xs text-hills-secondary">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div>
+              <p className="text-sm font-extrabold text-hills-brown">
+                {catalog?.businessProfile?.businessName ?? 'Organic HILLS™'}
+              </p>
+              <p className="mt-0.5 text-[11px] text-hills-muted">
+                Fresh Farm Milk &amp; Organic Produce
+                {catalog?.businessProfile?.gstNumber
+                  ? ` · GSTIN: ${catalog.businessProfile.gstNumber}`
+                  : ''}
+                {catalog?.businessProfile?.fssaiNumber
+                  ? ` · FSSAI: ${catalog.businessProfile.fssaiNumber}`
+                  : ''}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-4 font-semibold text-hills-green">
+              <Link href="/milk-plan" className="hover:underline">
+                Daily Milk Calendar
+              </Link>
+              <Link href="/orders" className="hover:underline">
+                My Orders &amp; Wallet
+              </Link>
+              <Link href="/support" className="hover:underline">
+                Help &amp; Policies
+              </Link>
+              <Link href="/privacy" className="hover:underline">
+                Privacy Policy
+              </Link>
+            </div>
+          </div>
+        </footer>
       </main>
 
       {/* Cart & Smart Checkout Slide-Over Drawer */}

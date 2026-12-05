@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Activity,
+  AlertTriangle,
   Banknote,
   ChevronLeft,
   ChevronRight,
@@ -31,7 +32,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { customersApi, ordersApi, p2pApi } from '@/lib/admin-api';
+import { customersApi, ordersApi, p2pApi, settingsApi } from '@/lib/admin-api';
 import { useAuth } from '@/lib/auth-context';
 
 interface NavItem {
@@ -112,6 +113,18 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     pendingPayments: 0,
     placedOrders: 0,
   });
+  const [maintenanceMode, setMaintenanceMode] = useState(false);
+
+  useEffect(() => {
+    const onMaint = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ maintenanceMode?: boolean }>).detail;
+      if (typeof detail?.maintenanceMode === 'boolean') {
+        setMaintenanceMode(detail.maintenanceMode);
+      }
+    };
+    window.addEventListener('oh-maintenance-updated', onMaint);
+    return () => window.removeEventListener('oh-maintenance-updated', onMaint);
+  }, []);
 
   useEffect(() => {
     setMobileOpen(false);
@@ -151,6 +164,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             pendingPayments: number;
             placedOrders: number;
           };
+          maintenanceMode?: boolean;
         };
         if (typeof parsed.ts === 'number') {
           lastTs = Math.max(lastTs, parsed.ts);
@@ -158,6 +172,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         }
         if (parsed.badges && now - lastTs < COOLDOWN_MS) {
           setBadges(parsed.badges);
+          if (typeof parsed.maintenanceMode === 'boolean') {
+            setMaintenanceMode(parsed.maintenanceMode);
+          }
         }
       }
     } catch {
@@ -177,18 +194,27 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       ),
       p2pApi.list({ status: 'PENDING_REVIEW', limit: 1 }, controller.signal),
       ordersApi.list({ status: 'PLACED', limit: 1 }, controller.signal),
+      settingsApi.getOperationalRules(controller.signal).catch(() => null),
     ])
-      .then(([custRes, payRes, ordRes]) => {
+      .then(([custRes, payRes, ordRes, rulesRes]) => {
         const nextBadges = {
           pendingCustomers: custRes.meta.total,
           pendingPayments: payRes.meta.total,
           placedOrders: ordRes.meta.total,
         };
+        const nextMaint = Boolean(rulesRes?.maintenanceMode);
         setBadges(nextBadges);
+        if (rulesRes) {
+          setMaintenanceMode(nextMaint);
+        }
         try {
           window.sessionStorage.setItem(
             STORAGE_KEY,
-            JSON.stringify({ ts: Date.now(), badges: nextBadges }),
+            JSON.stringify({
+              ts: Date.now(),
+              badges: nextBadges,
+              maintenanceMode: nextMaint,
+            }),
           );
         } catch {
           // Ignore sessionStorage errors
@@ -393,6 +419,16 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            {maintenanceMode ? (
+              <Link
+                href="/settings"
+                title="Customer maintenance mode is active — click to manage in Settings"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-300 bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-200"
+              >
+                <AlertTriangle className="h-3.5 w-3.5 text-amber-700" />
+                <span>Maintenance ON</span>
+              </Link>
+            ) : null}
             <button
               type="button"
               onClick={() => {

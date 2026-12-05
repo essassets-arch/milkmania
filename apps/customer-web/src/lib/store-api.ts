@@ -106,6 +106,16 @@ export interface FaqItemPublic {
   answer: string;
 }
 
+export interface PublicReviewItem {
+  id: string;
+  customerName: string;
+  rating: number;
+  comment: string | null;
+  mediaType: 'NONE' | 'PHOTO' | 'VIDEO';
+  mediaUrl: string | null;
+  createdAt: string;
+}
+
 export interface CustomerOrderItem {
   id: string;
   addonProductId: string;
@@ -610,6 +620,37 @@ export const storeApi = {
   },
   getPublicFaqs() {
     return storeFetch<{ items: FaqItemPublic[] }>('/policies/faqs/public');
+  },
+  getPublicReviews() {
+    return storeFetch<{ items: PublicReviewItem[] }>('/reviews/public');
+  },
+  async submitReview(params: { rating: number; comment?: string; media?: File | null }) {
+    const token = await ensureCsrf();
+    const form = new FormData();
+    form.append('rating', String(params.rating));
+    if (params.comment?.trim()) {
+      form.append('comment', params.comment.trim());
+    }
+    if (params.media) {
+      form.append('media', params.media);
+    }
+    const res = await fetch(`${env.apiUrl}/reviews`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'X-CSRF-Token': token,
+      },
+      body: form,
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      const err = (await res.json().catch(() => null)) as {
+        code?: string;
+        userMessage?: string;
+      } | null;
+      throw new Error(err?.userMessage || getPlainErrorMessage(err?.code));
+    }
+    return (await res.json()) as { id: string; rating: number; mediaUrl: string | null };
   },
   redeemVoucherToWallet(code: string) {
     return storeFetch<{

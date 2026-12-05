@@ -52,7 +52,12 @@ function buildShareMessage(c: CouponDto): string {
       ? `${window.location.origin}/store`
       : 'https://organic.emperorsmartsolutions.com/store';
 
-  return `${customerGreeting} here is your exclusive Organic HILLS™ voucher code ${c.code} for ${discountText}${minText}!${expiryText} Apply it during checkout or in your Billing Wallet at ${storeUrl}`;
+  const redeemHint =
+    c.type === 'FLAT_MINOR'
+      ? `Apply it during checkout or in your Billing Wallet at ${storeUrl}`
+      : `Apply it during checkout at ${storeUrl}`;
+
+  return `${customerGreeting} here is your exclusive Organic HILLS™ ${c.isVoucher ? 'voucher' : 'coupon'} code ${c.code} for ${discountText}${minText}!${expiryText} ${redeemHint}`;
 }
 
 function toWhatsAppDigits(phone: string | null | undefined): string {

@@ -5,19 +5,24 @@ import Link from 'next/link';
 import {
   Bell,
   Calendar,
+  Camera,
   CheckCircle2,
   Heart,
   MapPin,
+  MessageSquarePlus,
   ShieldCheck,
   Sparkles,
+  Star,
   Wallet,
   X,
 } from 'lucide-react';
 import { STORE_TRANSLATIONS, type StoreLocale } from '@milkmania/shared';
+import { resolveStoreMediaUrl } from '@/lib/env';
 import {
   storeApi,
   type PrepaidPackOfferPublic,
   type PublicCatalogProduct,
+  type PublicReviewItem,
   type StoreUser,
 } from '@/lib/store-api';
 import {
@@ -382,7 +387,7 @@ export function ProductDetailModal({
         {product.imageUrl ? (
           <div className="overflow-hidden rounded-2xl border border-hills-border bg-hills-canvas">
             <img
-              src={product.imageUrl}
+              src={resolveStoreMediaUrl(product.imageUrl) ?? product.imageUrl}
               alt={product.name}
               className="h-52 w-full object-cover"
             />
@@ -485,5 +490,266 @@ export function ProductDetailModal({
         )}
       </div>
     </div>
+  );
+}
+
+export function CustomerReviewsSection({
+  user,
+  onRequireAuth,
+}: {
+  user: StoreUser | null;
+  onRequireAuth: () => void;
+}) {
+  const [reviews, setReviews] = useState<PublicReviewItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState('');
+  const [mediaFile, setMediaFile] = useState<File | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [formMsg, setFormMsg] = useState<string | null>(null);
+  const [formErr, setFormErr] = useState<string | null>(null);
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+
+  const loadReviews = async () => {
+    try {
+      const res = await storeApi.getPublicReviews();
+      setReviews(res.items ?? []);
+    } catch {
+      // Non-blocking public reviews fetch
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadReviews();
+  }, []);
+
+  const avgRating =
+    reviews.length > 0
+      ? (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1)
+      : null;
+
+  const handleOpenComposer = () => {
+    if (!user) {
+      onRequireAuth();
+      return;
+    }
+    setFormMsg(null);
+    setFormErr(null);
+    setComposerOpen((prev) => !prev);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
+    setFormErr(null);
+    setFormMsg(null);
+    try {
+      await storeApi.submitReview({
+        rating,
+        comment: comment.trim() || undefined,
+        media: mediaFile,
+      });
+      setComment('');
+      setRating(5);
+      setMediaFile(null);
+      setComposerOpen(false);
+      setFormMsg('Thank you! Your review has been shared with our farm community.');
+      await loadReviews();
+    } catch (err) {
+      setFormErr(err instanceof Error ? err.message : 'Could not submit your review right now.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <h2 className="text-lg font-bold text-hills-text sm:text-xl">
+            Verified Customer Reviews
+          </h2>
+          <p className="text-xs text-hills-secondary sm:text-sm">
+            {avgRating
+              ? `Rated ${avgRating} / 5 across ${reviews.length} customer ${reviews.length === 1 ? 'review' : 'reviews'}`
+              : 'Share your experience with Organic HILLS farm-fresh milk & produce'}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={handleOpenComposer}
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-hills-green bg-hills-green-soft px-4 py-2 text-xs font-bold text-hills-green hover:bg-emerald-100"
+        >
+          <MessageSquarePlus className="h-4 w-4" />
+          {composerOpen ? 'Close Form' : 'Write a Review'}
+        </button>
+      </div>
+
+      {formMsg ? (
+        <div className="rounded-2xl border border-emerald-200 bg-hills-green-soft px-4 py-3 text-xs font-semibold text-hills-green">
+          {formMsg}
+        </div>
+      ) : null}
+
+      {composerOpen ? (
+        <form
+          onSubmit={handleSubmit}
+          className="rounded-2xl border border-hills-border bg-white p-4 shadow-sm space-y-3 sm:p-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-bold text-hills-text">Rate Your Experience</p>
+            <div className="flex items-center gap-1">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  type="button"
+                  aria-label={`${star} star${star > 1 ? 's' : ''}`}
+                  onClick={() => setRating(star)}
+                  className="p-0.5"
+                >
+                  <Star
+                    className={`h-6 w-6 ${
+                      star <= rating ? 'fill-amber-400 text-amber-400' : 'text-stone-300'
+                    }`}
+                  />
+                </button>
+              ))}
+              <span className="ml-1.5 text-xs font-bold text-hills-brown">{rating} / 5</span>
+            </div>
+          </div>
+
+          <textarea
+            rows={3}
+            maxLength={1000}
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder="Tell neighbours about milk freshness, timely delivery, or desi ghee taste..."
+            className="w-full rounded-xl border border-hills-border px-3.5 py-2.5 text-sm"
+          />
+
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-hills-border bg-hills-canvas px-3 py-2 text-xs font-semibold text-hills-text hover:bg-hills-subtle">
+              <Camera className="h-4 w-4 text-hills-green" />
+              <span>{mediaFile ? mediaFile.name : 'Attach Photo or Short Video (Optional)'}</span>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime"
+                onChange={(e) => setMediaFile(e.target.files?.[0] ?? null)}
+                className="hidden"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="rounded-xl bg-hills-green px-5 py-2.5 text-xs font-bold text-white hover:bg-hills-green-hover disabled:opacity-60"
+            >
+              {submitting ? 'Submitting...' : 'Post Review'}
+            </button>
+          </div>
+
+          {formErr ? (
+            <p className="text-xs font-semibold text-hills-danger">{formErr}</p>
+          ) : null}
+        </form>
+      ) : null}
+
+      {loading ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {[1, 2, 3].map((n) => (
+            <div key={n} className="h-32 animate-pulse rounded-2xl bg-hills-subtle" />
+          ))}
+        </div>
+      ) : reviews.length === 0 ? (
+        <div className="rounded-2xl border border-hills-border bg-white p-6 text-center text-xs text-hills-muted">
+          Be the first customer to review Organic HILLS farm-fresh deliveries!
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {reviews.slice(0, 6).map((rev) => {
+            const mediaSrc = resolveStoreMediaUrl(rev.mediaUrl);
+            return (
+              <div
+                key={rev.id}
+                className="flex flex-col justify-between rounded-2xl border border-hills-border bg-white p-4 shadow-sm space-y-3"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="truncate text-sm font-bold text-hills-text">{rev.customerName}</p>
+                    <div className="flex items-center gap-0.5">
+                      {Array.from({ length: 5 }).map((_, idx) => (
+                        <Star
+                          key={idx}
+                          className={`h-3.5 w-3.5 ${
+                            idx < rev.rating ? 'fill-amber-400 text-amber-400' : 'text-stone-300'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  {rev.comment ? (
+                    <p className="text-xs leading-relaxed text-hills-secondary">{rev.comment}</p>
+                  ) : null}
+                  {mediaSrc && rev.mediaType === 'PHOTO' ? (
+                    <button
+                      type="button"
+                      onClick={() => setLightboxUrl(mediaSrc)}
+                      className="block w-full overflow-hidden rounded-xl border border-hills-border bg-hills-canvas"
+                    >
+                      <img
+                        src={mediaSrc}
+                        alt={`Review by ${rev.customerName}`}
+                        className="h-36 w-full object-cover"
+                      />
+                    </button>
+                  ) : mediaSrc && rev.mediaType === 'VIDEO' ? (
+                    <video
+                      controls
+                      preload="metadata"
+                      src={mediaSrc}
+                      className="max-h-40 w-full rounded-xl border border-hills-border bg-black"
+                    />
+                  ) : null}
+                </div>
+                <p className="text-[10px] font-medium text-hills-muted">
+                  Verified Organic HILLS Customer
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {lightboxUrl ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setLightboxUrl(null)}
+        >
+          <div
+            className="relative max-h-[90vh] max-w-3xl overflow-hidden rounded-2xl bg-white p-2 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              aria-label="Close photo"
+              onClick={() => setLightboxUrl(null)}
+              className="absolute right-3 top-3 rounded-full bg-black/60 p-1.5 text-white hover:bg-black/80"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <img
+              src={lightboxUrl}
+              alt="Customer review"
+              className="max-h-[82vh] w-auto rounded-xl object-contain"
+            />
+          </div>
+        </div>
+      ) : null}
+    </section>
   );
 }

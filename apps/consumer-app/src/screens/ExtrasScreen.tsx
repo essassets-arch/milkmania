@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -20,6 +21,7 @@ import {
 import { ApiClientError, generateIdempotencyKey } from '../lib/api-client';
 import { consumerApi } from '../lib/consumer-api';
 import { getOrderStatusLabel, sanitizePlainText } from '../lib/copy';
+import { resolveApiMediaUrl } from '../lib/env';
 import { formatInrFromMinor, formatIstDateTime } from '../lib/format';
 import type { AddonOrder, AddonProduct } from '../lib/types';
 import { colors, commonStyles, radii, spacing } from '../theme';
@@ -263,6 +265,19 @@ export function ExtrasScreen() {
                     ]}
                   >
                     <View style={styles.productHeader}>
+                      {product.imageUrl ? (
+                        <Image
+                          source={{ uri: resolveApiMediaUrl(product.imageUrl) }}
+                          style={{
+                            width: 56,
+                            height: 56,
+                            borderRadius: radii.md,
+                            marginRight: 10,
+                            backgroundColor: colors.canvas,
+                          }}
+                          resizeMode="cover"
+                        />
+                      ) : null}
                       <View style={styles.productInfo}>
                         <Text style={styles.productName}>
                           {sanitizePlainText(product.name)}

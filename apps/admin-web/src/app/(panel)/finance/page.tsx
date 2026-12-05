@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pencil } from 'lucide-react';
+import { formatInrFromMinor } from '@milkmania/shared';
 import { financeApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import { LEDGER_DIRECTION_LABELS, LEDGER_TYPE_LABELS } from '@/lib/copy';
@@ -340,12 +341,53 @@ export default function AdminFinancePage() {
       render: (r) => <span>{r.addonAmountFormatted}</span>,
     },
     {
+      key: 'adjustments',
+      header: 'Adjustments',
+      align: 'right',
+      render: (r) => {
+        const net = r.adjustmentsNetMinor ?? 0;
+        if (net === 0) return <span className="text-xs text-hills-muted">—</span>;
+        return (
+          <span
+            className={`text-xs font-semibold ${
+              net < 0 ? 'text-hills-green' : 'text-hills-danger'
+            }`}
+          >
+            {net > 0 ? `+${formatInrFromMinor(net)}` : `-${formatInrFromMinor(Math.abs(net))}`}
+          </span>
+        );
+      },
+    },
+    {
       key: 'total',
       header: 'Total Billed',
       align: 'right',
       render: (r) => (
-        <span className="font-semibold text-hills-text">{r.totalBilledFormatted}</span>
+        <span className="font-semibold text-hills-text">
+          {r.netBilledFormatted ?? r.totalBilledFormatted}
+        </span>
       ),
+    },
+    {
+      key: 'balance',
+      header: 'Current Balance',
+      align: 'right',
+      render: (r) => {
+        const b = formatBalanceLabel(r.currentBalanceMinor);
+        return (
+          <span
+            className={`font-semibold ${
+              b.tone === 'due'
+                ? 'text-hills-danger'
+                : b.tone === 'credit'
+                  ? 'text-hills-green'
+                  : 'text-hills-secondary'
+            }`}
+          >
+            {b.label}
+          </span>
+        );
+      },
     },
     {
       key: 'action',

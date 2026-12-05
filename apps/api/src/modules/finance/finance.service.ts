@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
   UnauthorizedException,
@@ -346,8 +347,12 @@ export class FinanceService {
           totalAddonOrdersCount: 0,
           totalAddonAmountMinor: 0,
           totalAddonAmountFormatted: formatInrFromMinor(0),
+          totalAdjustmentsNetMinor: 0,
+          totalAdjustmentsNetFormatted: formatInrFromMinor(0),
           grandTotalMinor: 0,
           grandTotalFormatted: formatInrFromMinor(0),
+          grandNetTotalMinor: 0,
+          grandNetTotalFormatted: formatInrFromMinor(0),
         },
         items: [],
         meta: {
@@ -361,7 +366,7 @@ export class FinanceService {
 
     const customerIds = customers.map((c) => c.id);
 
-    const [{ byCustomer }, addonAggs] = await Promise.all([
+    const [{ byCustomer }, addonAggs, adjustmentAggs] = await Promise.all([
       this.resolver.resolveForCustomersInDateRange(
         startDate,
         endDate,
@@ -382,6 +387,20 @@ export class FinanceService {
         _sum: { totalAmountMinor: true },
         _count: { id: true },
       }),
+      this.prisma.ledgerEntry.groupBy({
+        by: ['customerId', 'direction'],
+        where: {
+          customerId: { in: customerIds },
+          entryType: {
+            in: [
+              LedgerEntryType.MANUAL_ADJUSTMENT_CREDIT,
+              LedgerEntryType.MANUAL_ADJUSTMENT_DEBIT,
+            ],
+          },
+          createdAt: { gte: startUtc, lte: endUtc },
+        },
+        _sum: { amountMinor: true },
+      }),
     ]);
 
     const addonMap = new Map<
@@ -395,12 +414,25 @@ export class FinanceService {
       });
     }
 
+    const adjMap = new Map<string, { creditsMinor: number; debitsMinor: number }>();
+    for (const row of adjustmentAggs) {
+      const current = adjMap.get(row.customerId) ?? { creditsMinor: 0, debitsMinor: 0 };
+      const amt = row._sum.amountMinor ?? 0;
+      if (row.direction === LedgerDirection.CREDIT) {
+        current.creditsMinor += amt;
+      } else {
+        current.debitsMinor += amt;
+      }
+      adjMap.set(row.customerId, current);
+    }
+
     let grandActiveDays = 0;
     let grandLeaveDays = 0;
     let grandMilkLitresMl = 0;
     let grandAddonCount = 0;
     const grandMilkAmounts: number[] = [];
     const grandAddonAmounts: number[] = [];
+    const grandAdjustmentsNet: number[] = [];
 
     const rows = customers.map((c) => {
       const days = byCustomer.get(c.id) ?? [];
@@ -423,7 +455,10 @@ export class FinanceService {
 
       const milkAmountMinor = sumMinor(dayAmounts);
       const addon = addonMap.get(c.id) ?? { count: 0, amountMinor: 0 };
+      const adj = adjMap.get(c.id) ?? { creditsMinor: 0, debitsMinor: 0 };
+      const adjustmentsNetMinor = adj.debitsMinor - adj.creditsMinor;
       const totalBilledMinor = sumMinor([milkAmountMinor, addon.amountMinor]);
+      const netBilledMinor = totalBilledMinor + adjustmentsNetMinor;
 
       grandActiveDays += activeDeliveryDays;
       grandLeaveDays += leaveDaysExcluded;
@@ -431,6 +466,7 @@ export class FinanceService {
       grandAddonCount += addon.count;
       grandMilkAmounts.push(milkAmountMinor);
       grandAddonAmounts.push(addon.amountMinor);
+      grandAdjustmentsNet.push(adjustmentsNetMinor);
 
       return {
         customerId: c.id,
@@ -449,8 +485,14 @@ export class FinanceService {
         addonOrdersCount: addon.count,
         addonAmountMinor: addon.amountMinor,
         addonAmountFormatted: formatInrFromMinor(addon.amountMinor),
+        adjustmentCreditsMinor: adj.creditsMinor,
+        adjustmentDebitsMinor: adj.debitsMinor,
+        adjustmentsNetMinor,
+        adjustmentsNetFormatted: formatInrFromMinor(adjustmentsNetMinor),
         totalBilledMinor,
         totalBilledFormatted: formatInrFromMinor(totalBilledMinor),
+        netBilledMinor,
+        netBilledFormatted: formatInrFromMinor(netBilledMinor),
         currentBalanceMinor: c.balanceMinor,
         currentBalanceFormatted: formatInrFromMinor(c.balanceMinor),
       };
@@ -479,10 +521,12 @@ export class FinanceService {
 
     const totalMilkAmountMinor = sumMinor(grandMilkAmounts);
     const totalAddonAmountMinor = sumMinor(grandAddonAmounts);
+    const totalAdjustmentsNetMinor = grandAdjustmentsNet.reduce((acc, v) => acc + v, 0);
     const grandTotalMinor = sumMinor([
       totalMilkAmountMinor,
       totalAddonAmountMinor,
     ]);
+    const grandNetTotalMinor = grandTotalMinor + totalAdjustmentsNetMinor;
 
     return {
       fromDate: startDate,
@@ -497,8 +541,12 @@ export class FinanceService {
         totalAddonOrdersCount: grandAddonCount,
         totalAddonAmountMinor,
         totalAddonAmountFormatted: formatInrFromMinor(totalAddonAmountMinor),
+        totalAdjustmentsNetMinor,
+        totalAdjustmentsNetFormatted: formatInrFromMinor(totalAdjustmentsNetMinor),
         grandTotalMinor,
         grandTotalFormatted: formatInrFromMinor(grandTotalMinor),
+        grandNetTotalMinor,
+        grandNetTotalFormatted: formatInrFromMinor(grandNetTotalMinor),
       },
       items: pagedItems,
       meta: {
@@ -870,8 +918,47 @@ export class FinanceService {
 
     const refDateYmd = dto.referenceDate ?? getTodayIst();
     const refDateDb = istDateToDbDate(refDateYmd);
+    const rawIdem = req.header('idempotency-key')?.trim();
+    const idempotencyKey =
+      rawIdem && rawIdem.length >= 6 && rawIdem.length <= 128 ? rawIdem : null;
 
     return this.prisma.runInTransaction(async (tx) => {
+      if (idempotencyKey) {
+        const existing = await tx.ledgerEntry.findUnique({
+          where: { idempotencyKey },
+        });
+        if (existing) {
+          if (existing.customerId !== dto.customerId) {
+            throw new ConflictException({
+              code: 'DUPLICATE_REQUEST_CONFLICT',
+              message: getPlainErrorMessage('DUPLICATE_REQUEST_CONFLICT'),
+              userMessage: getPlainErrorMessage('DUPLICATE_REQUEST_CONFLICT'),
+            });
+          }
+          const isCredit = existing.direction === LedgerDirection.CREDIT;
+          const deltaMinor = isCredit ? existing.amountMinor : -existing.amountMinor;
+          const prevBal = existing.balanceAfterMinor - deltaMinor;
+          return {
+            ledgerEntryId: existing.id,
+            customerId: existing.customerId,
+            previousBalanceMinor: prevBal,
+            previousBalanceFormatted: formatInrFromMinor(prevBal),
+            newBalanceMinor: existing.balanceAfterMinor,
+            newBalanceFormatted: formatInrFromMinor(existing.balanceAfterMinor),
+            deltaMinor,
+            deltaFormatted: formatInrFromMinor(existing.amountMinor),
+            direction: existing.direction,
+            entryType: existing.entryType,
+            referenceDate: existing.referenceDate
+              ? dbDateToIstString(existing.referenceDate)
+              : refDateYmd,
+            message: isCredit
+              ? `Credited ${formatInrFromMinor(existing.amountMinor)} to customer account.`
+              : `Added ${formatInrFromMinor(existing.amountMinor)} billing charge to customer account.`,
+          };
+        }
+      }
+
       const [locked] = await tx.$queryRaw<
         Array<{ id: string; balance_minor: number }>
       >`SELECT id, balance_minor FROM customer_profiles WHERE id = ${dto.customerId} AND deleted_at IS NULL FOR UPDATE`;
@@ -926,6 +1013,7 @@ export class FinanceService {
           description: reason,
           referenceDate: refDateDb,
           createdByUserId: actor.userId,
+          ...(idempotencyKey ? { idempotencyKey } : {}),
         },
       });
 

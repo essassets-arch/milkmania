@@ -29,6 +29,7 @@ import {
   type PublicCatalogResponse,
   type StoreUser,
 } from '@/lib/store-api';
+import { resolveStoreMediaUrl } from '@/lib/env';
 import { MobileBottomNav, StoreHeader } from '@/components/StoreChrome';
 
 const MONTH_NAMES = [
@@ -353,6 +354,12 @@ export default function MilkPlanPage() {
         </div>
 
         {/* 7:00 PM Cutoff Notice */}
+        {catalog?.businessProfile?.maintenanceMode ? (
+          <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-950">
+            Scheduled Maintenance in Progress — Milk plan updates are temporarily paused and will
+            reopen shortly. Your already-scheduled deliveries continue normally.
+          </div>
+        ) : null}
         <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs font-semibold text-amber-900 sm:items-center sm:px-4">
           <Clock className="mt-0.5 h-4 w-4 shrink-0 sm:mt-0" />
           <span>
@@ -714,7 +721,7 @@ export default function MilkPlanPage() {
                       <div className="flex min-w-0 items-center gap-3">
                         {pouch.imageUrl ? (
                           <img
-                            src={pouch.imageUrl}
+                            src={resolveStoreMediaUrl(pouch.imageUrl) ?? pouch.imageUrl}
                             alt={pouch.name}
                             className="h-12 w-12 shrink-0 rounded-xl border border-hills-border object-cover bg-hills-canvas"
                           />

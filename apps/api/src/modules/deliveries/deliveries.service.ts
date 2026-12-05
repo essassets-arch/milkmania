@@ -100,21 +100,26 @@ export class DeliveriesService {
         })
       : [];
 
-    const substitutedOut = activeSubstitutions.some(
-      (s) => s.absentDeliveryBoyId === deliveryBoy.id,
+    const substitutedOutFull = activeSubstitutions.some(
+      (s) => s.absentDeliveryBoyId === deliveryBoy.id && !s.zoneId,
     );
-    const coveredBoyIds = activeSubstitutions
-      .filter((s) => s.substituteDeliveryBoyId === deliveryBoy.id)
-      .map((s) => s.absentDeliveryBoyId);
+    const substitutedOutZoneIds = new Set(
+      activeSubstitutions
+        .filter((s) => s.absentDeliveryBoyId === deliveryBoy.id && Boolean(s.zoneId))
+        .map((s) => s.zoneId!),
+    );
+    const substitutedOut = substitutedOutFull;
+    const coveredSubs = activeSubstitutions.filter(
+      (s) => s.substituteDeliveryBoyId === deliveryBoy.id,
+    );
+    const coveredBoyIds = coveredSubs.map((s) => s.absentDeliveryBoyId);
 
     const coveredNameMap = new Map(
-      activeSubstitutions
-        .filter((s) => s.substituteDeliveryBoyId === deliveryBoy.id)
-        .map((s) => [s.absentDeliveryBoyId, s.absentDeliveryBoy.user.fullName]),
+      coveredSubs.map((s) => [s.absentDeliveryBoyId, s.absentDeliveryBoy.user.fullName]),
     );
 
     const effectiveOwnerBoyIds: string[] = [];
-    if (!substitutedOut) {
+    if (!substitutedOutFull) {
       effectiveOwnerBoyIds.push(deliveryBoy.id);
     }
     for (const cid of coveredBoyIds) {
@@ -123,7 +128,7 @@ export class DeliveriesService {
       }
     }
 
-    const assignedCustomers =
+    const rawAssignedCustomers =
       effectiveOwnerBoyIds.length === 0
         ? []
         : await this.prisma.customerProfile.findMany({
@@ -144,6 +149,7 @@ export class DeliveriesService {
             select: {
               id: true,
               userId: true,
+              zoneId: true,
               assignedDeliveryBoyId: true,
               societyGroupId: true,
               routeSequenceOrder: true,
@@ -175,6 +181,24 @@ export class DeliveriesService {
                 },
               },
             },
+          });
+
+    const assignedCustomers =
+      activeSubstitutions.length === 0
+        ? rawAssignedCustomers
+        : rawAssignedCustomers.filter((c) => {
+            const ownerId = c.assignedDeliveryBoyId ?? deliveryBoy.id;
+            const custZoneId = c.zoneId ?? c.zone?.id ?? null;
+            if (ownerId === deliveryBoy.id) {
+              if (substitutedOutFull) return false;
+              if (custZoneId && substitutedOutZoneIds.has(custZoneId)) return false;
+              return true;
+            }
+            return coveredSubs.some(
+              (s) =>
+                s.absentDeliveryBoyId === ownerId &&
+                (!s.zoneId || s.zoneId === custZoneId),
+            );
           });
 
     const [resolvedByCustomer, existingRecords, societyGroups, allocation] =
@@ -564,6 +588,7 @@ export class DeliveriesService {
       },
       select: {
         id: true,
+        zoneId: true,
         assignedDeliveryBoyId: true,
         approvalStatus: true,
         deletedAt: true,
@@ -588,6 +613,10 @@ export class DeliveriesService {
           isActive: true,
           startDate: { lte: dbDate },
           endDate: { gte: dbDate },
+          OR: [
+            { zoneId: null },
+            ...(customer.zoneId ? [{ zoneId: customer.zoneId }] : []),
+          ],
         },
         select: { id: true },
       });

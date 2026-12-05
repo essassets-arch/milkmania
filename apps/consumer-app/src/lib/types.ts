@@ -67,6 +67,7 @@ export interface MilkPouch {
   priceMinor: number;
   priceFormatted: string;
   description: string | null;
+  imageUrl?: string | null;
   isActive: boolean;
   sortOrder: number;
 }

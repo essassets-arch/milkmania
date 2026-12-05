@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Clock,
   Download,
+  Eye,
   FileText,
   Gift,
   Package,
@@ -15,9 +16,11 @@ import {
   RefreshCw,
   Upload,
   Wallet,
+  X,
   XCircle,
 } from 'lucide-react';
 import { formatInrFromMinor } from '@milkmania/shared';
+import { env } from '@/lib/env';
 import {
   storeApi,
   type CustomerBalanceSummary,
@@ -93,7 +96,52 @@ export default function OrdersAndWalletPage() {
   const [redeemingVoucher, setRedeemingVoucher] = useState(false);
   const [voucherMsg, setVoucherMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
+  const [viewingReceiptUrl, setViewingReceiptUrl] = useState<string | null>(null);
+  const [viewingReceiptCaption, setViewingReceiptCaption] = useState<string>('');
+  const [loadingReceiptId, setLoadingReceiptId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+
+  const closeReceiptModal = useCallback(() => {
+    setViewingReceiptUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!viewingReceiptUrl) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeReceiptModal();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [viewingReceiptUrl, closeReceiptModal]);
+
+  const handleViewReceipt = async (p: CustomerP2pPayment) => {
+    if (loadingReceiptId) return;
+    setLoadingReceiptId(p.id);
+    setUploadErr(null);
+    try {
+      const res = await fetch(`${env.apiUrl}/p2p-payments/${p.id}/screenshot`, {
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      if (!res.ok) {
+        throw new Error('Could not open receipt screenshot.');
+      }
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      setViewingReceiptUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return objUrl;
+      });
+      setViewingReceiptCaption(`${p.amountFormatted} · ${p.statusLabel}`);
+    } catch (err) {
+      setUploadErr(err instanceof Error ? err.message : 'Could not load receipt screenshot.');
+    } finally {
+      setLoadingReceiptId(null);
+    }
+  };
   const [uploadMsg, setUploadMsg] = useState<string | null>(null);
   const [uploadErr, setUploadErr] = useState<string | null>(null);
   const uploadLockRef = useRef(false);
@@ -689,6 +737,11 @@ export default function OrdersAndWalletPage() {
                               )}
                               {p.statusLabel}
                             </span>
+                            {p.isOverridden ? (
+                              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                                Updated by Super Admin
+                              </span>
+                            ) : null}
                           </div>
                           {p.referenceNote ? (
                             <p className="text-xs text-hills-secondary">
@@ -697,13 +750,27 @@ export default function OrdersAndWalletPage() {
                           ) : null}
                           {p.reviewReason ? (
                             <p className="text-xs text-hills-danger">
-                              Note: {p.reviewReason}
+                              Finance Note: {p.reviewReason}
+                            </p>
+                          ) : null}
+                          {p.overrideReason ? (
+                            <p className="text-xs font-medium text-amber-900">
+                              Admin Note: {p.overrideReason}
                             </p>
                           ) : null}
                           <p className="text-[11px] text-hills-muted">
                             Submitted {formatDateTime(p.createdAt)}
                           </p>
                         </div>
+                        <button
+                          type="button"
+                          disabled={loadingReceiptId === p.id}
+                          onClick={() => void handleViewReceipt(p)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-hills-canvas px-3 py-1.5 text-xs font-semibold text-hills-text hover:bg-hills-subtle disabled:opacity-50"
+                        >
+                          <Eye className="h-3.5 w-3.5 text-hills-green" />
+                          {loadingReceiptId === p.id ? 'Loading...' : 'View Receipt'}
+                        </button>
                       </div>
                     ))
                   )}
@@ -771,6 +838,37 @@ export default function OrdersAndWalletPage() {
           </>
         )}
       </main>
+
+      {viewingReceiptUrl ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={closeReceiptModal}
+        >
+          <div
+            className="relative max-h-[90vh] max-w-3xl overflow-hidden rounded-2xl bg-white p-2 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-3 py-2">
+              <p className="text-xs font-bold text-hills-text">{viewingReceiptCaption}</p>
+              <button
+                type="button"
+                aria-label="Close receipt preview"
+                onClick={closeReceiptModal}
+                className="rounded-lg p-1 text-hills-muted hover:bg-hills-subtle hover:text-hills-text"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <img
+              src={viewingReceiptUrl}
+              alt="Payment receipt"
+              className="max-h-[78vh] w-auto rounded-xl object-contain"
+            />
+          </div>
+        </div>
+      ) : null}
 
       <MobileBottomNav />
     </div>

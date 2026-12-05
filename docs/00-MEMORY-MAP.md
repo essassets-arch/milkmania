@@ -88,7 +88,7 @@
   - `POST /api/v1/payments/webhooks/cashfree` (`@Public()`, `@SkipCsrf()`, HMAC-SHA256 verified + `FOR UPDATE` idempotent ledger settlement)
 - **Phase 3 — Sub-User RBAC, Reviews, Tickets, PDF Invoices & Policy CMS:**
   - `GET/POST/PATCH /api/v1/team/roles`, `GET/POST/PATCH /api/v1/team/staff` (`SUPER_ADMIN`)
-  - `GET /api/v1/reviews/public` (`@Public()`), `GET /api/v1/reviews`, `POST /api/v1/reviews` (`CONSUMER`, multipart photo/video <= 25 MB), `PATCH /api/v1/reviews/:id/moderate`, `GET /api/v1/reviews/:id/media`
+  - `GET /api/v1/reviews/public` (`@Public()`), `GET /api/v1/reviews`, `POST /api/v1/reviews` (`CONSUMER`, multipart photo/video <= 25 MB), `PATCH /api/v1/reviews/:id/moderate`, `DELETE /api/v1/reviews/:id` (`SUPER_ADMIN`), `GET /api/v1/reviews/:id/media` (HTTP `Range` `206` video streaming)
   - `POST /api/v1/tickets`, `GET /api/v1/tickets/my`, `GET /api/v1/tickets`, `POST /api/v1/tickets/:id/reply`, `PATCH /api/v1/tickets/:id/status`
   - `GET /api/v1/invoices/order/:orderId/pdf`, `GET /api/v1/invoices/monthly/:month/pdf` (real PDF 1.4 binary downloads)
   - `GET /api/v1/policies/public` (`@Public()`), `GET /api/v1/policies`, `PUT /api/v1/policies/:key` (`SUPER_ADMIN`)

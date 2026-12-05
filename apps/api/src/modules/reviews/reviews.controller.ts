@@ -1,10 +1,13 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  Headers,
   Param,
   Patch,
   Post,
+  Req,
   Res,
   UploadedFile,
   UseInterceptors,
@@ -29,6 +32,7 @@ import {
 } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
 import { ParseEntityIdPipe } from '../../common/pipes/parse-entity-id.pipe';
 import { ReviewsService } from './reviews.service';
 
@@ -95,21 +99,44 @@ export class ReviewsController {
   moderate(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: ModerateReviewDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithContext,
   ) {
-    return this.reviewsService.moderate(id, dto.isApproved);
+    return this.reviewsService.moderate(id, dto.isApproved, user, req);
+  }
+
+  @Delete(':id')
+  @Roles(UserRole.SUPER_ADMIN)
+  remove(
+    @Param('id', ParseEntityIdPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.reviewsService.remove(id, user, req);
   }
 
   @Get(':id/media')
   @Public()
   async getMedia(
     @Param('id', ParseEntityIdPipe) id: string,
+    @Headers('range') rangeHeader: string | undefined,
     @Res() res: Response,
   ) {
-    const file = await this.reviewsService.getMediaStream(id);
+    const file = await this.reviewsService.getMediaStream(id, rangeHeader);
     res.setHeader('Content-Type', file.mimeType);
-    res.setHeader('Content-Length', String(file.sizeBytes));
     res.setHeader('Content-Disposition', 'inline');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (file.acceptRanges) {
+      res.setHeader('Accept-Ranges', 'bytes');
+    }
+    if (file.isPartial && file.start !== undefined && file.end !== undefined) {
+      const chunkSize = file.end - file.start + 1;
+      res.status(206);
+      res.setHeader('Content-Range', `bytes ${file.start}-${file.end}/${file.sizeBytes}`);
+      res.setHeader('Content-Length', String(chunkSize));
+    } else {
+      res.setHeader('Content-Length', String(file.sizeBytes));
+    }
     file.stream.pipe(res);
   }
 }

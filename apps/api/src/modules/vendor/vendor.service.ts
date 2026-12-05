@@ -491,6 +491,7 @@ export class VendorService {
         select: {
           absentDeliveryBoyId: true,
           substituteDeliveryBoyId: true,
+          zoneId: true,
         },
       }),
       this.prisma.customerProfile.findMany({
@@ -502,6 +503,7 @@ export class VendorService {
         },
         select: {
           id: true,
+          zoneId: true,
           assignedDeliveryBoyId: true,
           approvalStatus: true,
           deletedAt: true,
@@ -509,9 +511,14 @@ export class VendorService {
       }),
     ]);
 
-    const subMap = new Map<string, string>();
+    const fullSubMap = new Map<string, string>();
+    const zoneSubMap = new Map<string, string>();
     for (const s of substitutions) {
-      subMap.set(s.absentDeliveryBoyId, s.substituteDeliveryBoyId);
+      if (s.zoneId) {
+        zoneSubMap.set(`${s.absentDeliveryBoyId}::${s.zoneId}`, s.substituteDeliveryBoyId);
+      } else {
+        fullSubMap.set(s.absentDeliveryBoyId, s.substituteDeliveryBoyId);
+      }
     }
 
     const resolvedMap = await this.resolver.resolveForCustomersOnDate(
@@ -560,7 +567,10 @@ export class VendorService {
         continue;
       }
       const primaryBoyId = c.assignedDeliveryBoyId!;
-      const effectiveBoyId = subMap.get(primaryBoyId) ?? primaryBoyId;
+      const effectiveBoyId =
+        (c.zoneId ? zoneSubMap.get(`${primaryBoyId}::${c.zoneId}`) : undefined) ??
+        fullSubMap.get(primaryBoyId) ??
+        primaryBoyId;
       const bucket = perBoy.get(effectiveBoyId);
       if (!bucket) continue;
       bucket.activeCustomerCount += 1;
@@ -656,6 +666,53 @@ export class VendorService {
           notes: dto.notes?.trim() || null,
         },
       });
+
+      // Auto-sync into IncomingMilkSupply so Admin Overview, /supply, and Finance Supply Cost stay live
+      const vendorProfile = await tx.vendorProfile.findUnique({
+        where: { id: vendorId },
+        select: { companyName: true, ratePerLitreMinor: true },
+      });
+      if (vendorProfile && volumeMl > 0) {
+        const ratePerLitreMinor = vendorProfile.ratePerLitreMinor ?? 5500;
+        const computedCostMinor = Math.max(
+          0,
+          Math.round((volumeMl * ratePerLitreMinor) / 1000),
+        );
+        const syncedNotes = `Synced from Vendor Portal (${saved.totalImportedPouches} pouches)${saved.notes ? ` — ${saved.notes}` : ''}`;
+
+        const existingSupply = await tx.incomingMilkSupply.findFirst({
+          where: {
+            supplyDate: dbDate,
+            supplierName: vendorProfile.companyName,
+            deletedAt: null,
+            notes: { startsWith: 'Synced from Vendor Portal' },
+          },
+          select: { id: true },
+        });
+
+        if (existingSupply) {
+          await tx.incomingMilkSupply.update({
+            where: { id: existingSupply.id },
+            data: {
+              volumeMl,
+              costMinor: computedCostMinor,
+              notes: syncedNotes,
+              recordedByUserId: actor.userId,
+            },
+          });
+        } else {
+          await tx.incomingMilkSupply.create({
+            data: {
+              supplyDate: dbDate,
+              supplierName: vendorProfile.companyName,
+              volumeMl,
+              costMinor: computedCostMinor,
+              notes: syncedNotes,
+              recordedByUserId: actor.userId,
+            },
+          });
+        }
+      }
 
       await this.audit.log(
         {

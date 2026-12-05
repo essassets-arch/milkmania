@@ -496,8 +496,14 @@ export interface FinanceBillingRowDto {
   addonOrdersCount: number;
   addonAmountMinor: number;
   addonAmountFormatted: string;
+  adjustmentCreditsMinor?: number;
+  adjustmentDebitsMinor?: number;
+  adjustmentsNetMinor?: number;
+  adjustmentsNetFormatted?: string;
   totalBilledMinor: number;
   totalBilledFormatted: string;
+  netBilledMinor?: number;
+  netBilledFormatted?: string;
   currentBalanceMinor: number;
   currentBalanceFormatted: string;
 }
@@ -515,8 +521,12 @@ export interface FinanceBillingResponseDto {
     totalAddonOrdersCount: number;
     totalAddonAmountMinor: number;
     totalAddonAmountFormatted: string;
+    totalAdjustmentsNetMinor?: number;
+    totalAdjustmentsNetFormatted?: string;
     grandTotalMinor: number;
     grandTotalFormatted: string;
+    grandNetTotalMinor?: number;
+    grandNetTotalFormatted?: string;
   };
   items: FinanceBillingRowDto[];
   meta: PaginationMeta;

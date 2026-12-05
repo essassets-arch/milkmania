@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -21,6 +22,7 @@ import { ApiClientError } from '../lib/api-client';
 import { useAuth } from '../lib/auth-context';
 import { consumerApi } from '../lib/consumer-api';
 import { CONSUMER_COPY, sanitizePlainText } from '../lib/copy';
+import { resolveApiMediaUrl } from '../lib/env';
 import {
   formatBalanceLabel,
   formatInrFromMinor,
@@ -462,6 +464,13 @@ export function HomeScreen() {
                   testID={`promo-banner-${banner.id}`}
                   style={[commonStyles.card, styles.bannerCard]}
                 >
+                  {banner.imageUrl ? (
+                    <Image
+                      source={{ uri: resolveApiMediaUrl(banner.imageUrl) }}
+                      style={styles.bannerImage}
+                      resizeMode="cover"
+                    />
+                  ) : null}
                   <StatusPill label="Special Offer" tone="info" />
                   <Text style={styles.bannerTitle}>
                     {sanitizePlainText(banner.title)}
@@ -548,6 +557,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.brownSoft,
     borderColor: '#E8D8C8',
     gap: 8,
+  },
+  bannerImage: {
+    width: '100%',
+    height: 130,
+    borderRadius: radii.md,
+    backgroundColor: colors.canvas,
   },
   bannerTitle: {
     fontSize: 17,

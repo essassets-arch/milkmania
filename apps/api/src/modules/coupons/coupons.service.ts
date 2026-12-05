@@ -221,6 +221,16 @@ export class CouponsService {
       });
     }
 
+    const nextType = dto.type ?? existing.type;
+    const nextValue = dto.value ?? existing.value;
+    if (nextType === CouponType.PERCENTAGE && (nextValue < 1 || nextValue > 100)) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Percentage value must be between 1 and 100.',
+        userMessage: 'Percentage value must be between 1 and 100.',
+      });
+    }
+
     if (dto.assignedCustomerId !== undefined && dto.assignedCustomerId !== null) {
       const trimmed = dto.assignedCustomerId.trim();
       if (trimmed) {

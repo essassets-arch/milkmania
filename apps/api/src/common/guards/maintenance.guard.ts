@@ -13,6 +13,9 @@ const BYPASS_PREFIXES = [
   '/api/v1/auth',
   '/api/v1/settings',
   '/api/v1/public/catalog',
+  '/api/v1/public/media',
+  '/api/v1/policies/public',
+  '/api/v1/reviews/public',
 ];
 
 @Injectable()
@@ -52,7 +55,9 @@ export class MaintenanceGuard implements CanActivate {
       req.user &&
       (req.user.role === UserRole.SUPER_ADMIN ||
         req.user.role === UserRole.FINANCE ||
-        req.user.role === UserRole.STAFF)
+        req.user.role === UserRole.STAFF ||
+        req.user.role === UserRole.DELIVERY_BOY ||
+        req.user.role === UserRole.VENDOR)
     ) {
       return true;
     }

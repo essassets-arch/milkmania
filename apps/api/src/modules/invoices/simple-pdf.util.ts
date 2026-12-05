@@ -10,7 +10,10 @@ function escapePdfText(input: string): string {
   return ascii.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
 }
 
-export function buildInvoicePdfBuffer(lines: Array<{ text: string; bold?: boolean; size?: number }>): Buffer {
+export function buildInvoicePdfBuffer(
+  lines: Array<{ text: string; bold?: boolean; size?: number }>,
+  footerText = 'Organic HILLS - Fresh Farm Milk & Organic Produce | Generated Invoice',
+): Buffer {
   const ops: string[] = [];
   let y = 785;
 
@@ -29,7 +32,7 @@ export function buildInvoicePdfBuffer(lines: Array<{ text: string; bold?: boolea
 
   // Footer rule
   ops.push('0.85 0.85 0.85 RG 0.8 w 44 42 m 551 42 l S');
-  ops.push('BT /F1 8.5 Tf 44 28 Td (Organic HILLS - Fresh Farm Milk & Organic Produce | Generated Invoice) Tj ET');
+  ops.push(`BT /F1 8.5 Tf 44 28 Td (${escapePdfText(footerText)}) Tj ET`);
 
   const streamContent = ops.join('\n');
   const objects: string[] = [];

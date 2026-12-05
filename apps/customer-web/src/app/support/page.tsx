@@ -502,9 +502,25 @@ export default function SupportAndPoliciesPage() {
                   className="rounded-2xl border border-hills-border bg-white p-5 space-y-2 shadow-sm"
                 >
                   <h3 className="text-base font-bold text-hills-text">{pol.title}</h3>
-                  <p className="whitespace-pre-line text-sm leading-relaxed text-hills-secondary">
-                    {pol.contentMarkdown}
-                  </p>
+                  <div className="space-y-1.5 text-sm leading-relaxed text-hills-secondary">
+                    {pol.contentMarkdown
+                      .split(/\r?\n/)
+                      .map((l) => l.trim())
+                      .filter((l) => l.length > 0)
+                      .map((l, idx) =>
+                        l.startsWith('#') ? (
+                          <p key={idx} className="pt-1 font-bold text-hills-text">
+                            {l.replace(/^#+\s*/, '').replace(/\*\*/g, '')}
+                          </p>
+                        ) : l.startsWith('- ') || l.startsWith('* ') ? (
+                          <p key={idx} className="pl-3">
+                            • {l.slice(2).replace(/\*\*/g, '')}
+                          </p>
+                        ) : (
+                          <p key={idx}>{l.replace(/\*\*/g, '')}</p>
+                        ),
+                      )}
+                  </div>
                 </div>
               ))}
             </div>

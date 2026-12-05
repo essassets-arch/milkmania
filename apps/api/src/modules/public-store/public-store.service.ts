@@ -18,8 +18,10 @@ import {
   computeCheckoutQuote,
   computeDiscountPercent,
   computePrepaidPackMetrics,
+  dbDateToIstString,
   formatInrFromMinor,
   getPlainErrorMessage,
+  getTodayIst,
   PRODUCT_CATEGORY_LABELS,
 } from '@milkmania/shared';
 import { ARGON2_OPTIONS } from '../../common/constants/auth.constants';
@@ -31,6 +33,7 @@ import { LoginLockoutService } from '../../common/redis/login-lockout.service';
 import { getTrustedClientIp } from '../../common/utils/ip.util';
 import { normalizePhone } from '../../common/utils/phone.util';
 import { AuthService } from '../auth/auth.service';
+import { resolveUnitPriceForDate } from '../calendar/effective-milk.resolver';
 import { SettingsService } from '../settings/settings.service';
 import { ZonesService } from '../zones/zones.service';
 
@@ -51,6 +54,15 @@ export class PublicStoreService {
         this.prisma.milkPouch.findMany({
           where: { isActive: true, deletedAt: null },
           orderBy: [{ sortOrder: 'asc' }, { volumeMl: 'asc' }],
+          include: {
+            priceHistory: {
+              select: {
+                effectiveFromDate: true,
+                priceMinor: true,
+              },
+              orderBy: { effectiveFromDate: 'asc' },
+            },
+          },
         }),
         this.prisma.addonProduct.findMany({
           where: { isActive: true, deletedAt: null },
@@ -101,15 +113,36 @@ export class PublicStoreService {
         defaultDeliveryFeeMinor: ruleRow?.defaultDeliveryFeeMinor ?? 2500,
         freeDeliveryThresholdMinor: ruleRow?.freeDeliveryThresholdMinor ?? 50000,
       },
-      milkPouches: milkPouches.map((p) => ({
-        id: p.id,
-        name: p.name,
-        volumeMl: p.volumeMl,
-        priceMinor: p.priceMinor,
-        priceFormatted: formatInrFromMinor(p.priceMinor),
-        description: p.description,
-        imageUrl: p.imageUrl,
-      })),
+      milkPouches: milkPouches.map((p) => {
+        const activePriceMinor =
+          p.priceHistory && p.priceHistory.length > 0
+            ? resolveUnitPriceForDate(
+                {
+                  id: p.id,
+                  name: p.name,
+                  volumeMl: p.volumeMl,
+                  priceMinor: p.priceMinor,
+                  isActive: p.isActive,
+                  sortOrder: p.sortOrder,
+                  deletedAt: p.deletedAt,
+                  priceHistory: p.priceHistory.map((h) => ({
+                    effectiveFromDate: dbDateToIstString(h.effectiveFromDate),
+                    priceMinor: h.priceMinor,
+                  })),
+                },
+                getTodayIst(),
+              )
+            : p.priceMinor;
+        return {
+          id: p.id,
+          name: p.name,
+          volumeMl: p.volumeMl,
+          priceMinor: activePriceMinor,
+          priceFormatted: formatInrFromMinor(activePriceMinor),
+          description: p.description,
+          imageUrl: p.imageUrl,
+        };
+      }),
       prepaidPacks: prepaidPacks.map((o) => {
         const m = computePrepaidPackMetrics({
           litresIncluded: o.litresIncluded,

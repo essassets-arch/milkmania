@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Image,
   Modal,
   Pressable,
   RefreshControl,
@@ -20,6 +21,7 @@ import {
 import { ApiClientError } from '../lib/api-client';
 import { consumerApi } from '../lib/consumer-api';
 import { CONSUMER_COPY, sanitizePlainText } from '../lib/copy';
+import { resolveApiMediaUrl } from '../lib/env';
 import {
   compareIstDates,
   formatInrFromMinor,
@@ -399,6 +401,19 @@ export function CalendarScreen() {
                 <View style={styles.pouchList}>
                   {pouches.map((pouch) => (
                     <View key={pouch.id} style={styles.pouchRow}>
+                      {pouch.imageUrl ? (
+                        <Image
+                          source={{ uri: resolveApiMediaUrl(pouch.imageUrl) }}
+                          style={{
+                            width: 44,
+                            height: 44,
+                            borderRadius: radii.md,
+                            marginRight: 10,
+                            backgroundColor: colors.canvas,
+                          }}
+                          resizeMode="cover"
+                        />
+                      ) : null}
                       <View style={styles.pouchInfo}>
                         <Text style={styles.pouchTitle}>{pouch.name}</Text>
                         <Text style={commonStyles.muted}>

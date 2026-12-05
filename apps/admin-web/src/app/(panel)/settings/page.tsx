@@ -1,15 +1,18 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Clock, LogOut, Save, ShieldCheck } from 'lucide-react';
+import { rupeesToPaise } from '@milkmania/shared';
 import { settingsApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { ROLE_LABELS } from '@/lib/copy';
 import { formatIstDateTime } from '@/lib/format';
 import type { OperationalRulesDto } from '@/lib/types';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useToast } from '@/components/ui/ToastProvider';
+import { ErrorBanner } from '@/components/ui/UiStates';
 
 export default function SettingsPage() {
   const { user, logout } = useAuth();
@@ -27,36 +30,75 @@ export default function SettingsPage() {
   const [defaultGstPct, setDefaultGstPct] = useState('5');
   const [defaultDeliveryFeeRs, setDefaultDeliveryFeeRs] = useState('25');
   const [freeDeliveryThresholdRs, setFreeDeliveryThresholdRs] = useState('500');
-  const [globalCodLimitRs, setGlobalCodLimitRs] = useState('5000');
+  const [globalCodLimitRs, setGlobalCodLimitRs] = useState('15000');
   const [loadingRules, setLoadingRules] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [savingRules, setSavingRules] = useState(false);
+  const [confirmMaintOpen, setConfirmMaintOpen] = useState(false);
+
+  const loadRules = useCallback(async (signal?: AbortSignal) => {
+    setLoadingRules(true);
+    setLoadError(null);
+    try {
+      const res = await settingsApi.getOperationalRules(signal);
+      setRules(res);
+      setCutoffEnabled(res.cutoffEnabled);
+      setCutoffHour(res.cutoffHourIst);
+      setCutoffMinute(res.cutoffMinuteIst);
+      setBusinessName(res.businessName ?? 'Organic HILLS™');
+      setGstNumber(res.gstNumber ?? '');
+      setFssaiNumber(res.fssaiNumber ?? '');
+      setMaintenanceMode(Boolean(res.maintenanceMode));
+      setDefaultGstPct(
+        String(((res.defaultGstBps ?? 500) / 100).toFixed(2).replace(/\.00$/, '')),
+      );
+      setDefaultDeliveryFeeRs(
+        String(((res.defaultDeliveryFeeMinor ?? 2500) / 100).toFixed(2).replace(/\.00$/, '')),
+      );
+      setFreeDeliveryThresholdRs(
+        String(((res.freeDeliveryThresholdMinor ?? 50000) / 100).toFixed(2).replace(/\.00$/, '')),
+      );
+      setGlobalCodLimitRs(
+        String(((res.globalCodCashLimitMinor ?? 1500000) / 100).toFixed(2).replace(/\.00$/, '')),
+      );
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      setLoadError(
+        err instanceof ApiClientError
+          ? err.userMessage
+          : 'Could not load current settings. Please retry before making changes.',
+      );
+    } finally {
+      setLoadingRules(false);
+    }
+  }, []);
 
   useEffect(() => {
     const c = new AbortController();
-    settingsApi
-      .getOperationalRules(c.signal)
-      .then((res) => {
-        setRules(res);
-        setCutoffEnabled(res.cutoffEnabled);
-        setCutoffHour(res.cutoffHourIst);
-        setCutoffMinute(res.cutoffMinuteIst);
-        setBusinessName(res.businessName ?? 'Organic HILLS™');
-        setGstNumber(res.gstNumber ?? '');
-        setFssaiNumber(res.fssaiNumber ?? '');
-        setMaintenanceMode(Boolean(res.maintenanceMode));
-        setDefaultGstPct(String(((res.defaultGstBps ?? 500) / 100).toFixed(2).replace(/\.00$/, '')));
-        setDefaultDeliveryFeeRs(String(((res.defaultDeliveryFeeMinor ?? 2500) / 100).toFixed(2).replace(/\.00$/, '')));
-        setFreeDeliveryThresholdRs(String(((res.freeDeliveryThresholdMinor ?? 50000) / 100).toFixed(2).replace(/\.00$/, '')));
-        setGlobalCodLimitRs(String(((res.globalCodCashLimitMinor ?? 500000) / 100).toFixed(2).replace(/\.00$/, '')));
-      })
-      .catch(() => {})
-      .finally(() => setLoadingRules(false));
+    void loadRules(c.signal);
     return () => c.abort();
-  }, []);
+  }, [loadRules]);
 
-  const handleSaveRules = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (savingRules) return;
+  const executeSaveRules = async () => {
+    if (savingRules || loadError) return;
+    let deliveryFeeMinor: number;
+    let freeThresholdMinor: number;
+    let codLimitMinor: number;
+    try {
+      deliveryFeeMinor = rupeesToPaise(defaultDeliveryFeeRs.trim() || '0');
+      freeThresholdMinor = rupeesToPaise(freeDeliveryThresholdRs.trim() || '0');
+      codLimitMinor = rupeesToPaise(globalCodLimitRs.trim() || '0');
+    } catch {
+      showToast('Please enter valid rupee amounts (up to 2 decimal places).', 'error');
+      return;
+    }
+
+    const parsedGstPct = Number(defaultGstPct);
+    if (!Number.isFinite(parsedGstPct) || parsedGstPct < 0 || parsedGstPct > 28) {
+      showToast('Default GST (%) must be between 0 and 28.', 'error');
+      return;
+    }
+
     setSavingRules(true);
     try {
       const updated = await settingsApi.updateOperationalRules({
@@ -67,13 +109,23 @@ export default function SettingsPage() {
         gstNumber: gstNumber.trim() || null,
         fssaiNumber: fssaiNumber.trim() || null,
         maintenanceMode,
-        defaultGstBps: Math.max(0, Math.round((Number(defaultGstPct) || 0) * 100)),
-        defaultDeliveryFeeMinor: Math.max(0, Math.round((Number(defaultDeliveryFeeRs) || 0) * 100)),
-        freeDeliveryThresholdMinor: Math.max(0, Math.round((Number(freeDeliveryThresholdRs) || 0) * 100)),
-        globalCodCashLimitMinor: Math.max(0, Math.round((Number(globalCodLimitRs) || 0) * 100)),
+        defaultGstBps: Math.round(parsedGstPct * 100),
+        defaultDeliveryFeeMinor: deliveryFeeMinor,
+        freeDeliveryThresholdMinor: freeThresholdMinor,
+        globalCodCashLimitMinor: codLimitMinor,
       });
       setRules(updated);
-      showToast(`Settings saved (Cutoff ${updated.cutoffLabel}${updated.maintenanceMode ? ' • Maintenance ON' : ''}).`);
+      setConfirmMaintOpen(false);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('oh-maintenance-updated', {
+            detail: { maintenanceMode: updated.maintenanceMode },
+          }),
+        );
+      }
+      showToast(
+        `Settings saved (Cutoff ${updated.cutoffLabel}${updated.maintenanceMode ? ' · Maintenance ON' : ''}).`,
+      );
     } catch (err) {
       showToast(
         err instanceof ApiClientError ? err.userMessage : 'Could not update settings.',
@@ -84,18 +136,31 @@ export default function SettingsPage() {
     }
   };
 
+  const handleSaveRules = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingRules || loadError) return;
+    // Ask confirmation when turning Maintenance Mode ON from OFF
+    if (maintenanceMode && !rules?.maintenanceMode) {
+      setConfirmMaintOpen(true);
+      return;
+    }
+    void executeSaveRules();
+  };
+
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-hills-text">
-          Account & Settings
+          Account &amp; Settings
         </h1>
         <p className="mt-0.5 text-sm text-hills-secondary">
-          Daily milk cutoff schedule and signed-in administrator profile
+          Daily milk cutoff schedule, tax &amp; business profile, and signed-in administrator account
         </p>
       </div>
 
-      {/* 7:00 PM IST Daily Cutoff Rule */}
+      {loadError ? <ErrorBanner message={loadError} onRetry={() => void loadRules()} /> : null}
+
+      {/* Daily Cutoff & Business Settings */}
       <form
         onSubmit={handleSaveRules}
         className="rounded-2xl border border-hills-border bg-hills-surface p-6 shadow-sm space-y-5"
@@ -199,10 +264,11 @@ export default function SettingsPage() {
               </h3>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div>
-                  <label className="block text-xs font-medium text-hills-secondary">
+                  <label htmlFor="set-business-name" className="block text-xs font-medium text-hills-secondary">
                     Business Name
                   </label>
                   <input
+                    id="set-business-name"
                     type="text"
                     value={businessName}
                     onChange={(e) => setBusinessName(e.target.value)}
@@ -210,10 +276,11 @@ export default function SettingsPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-hills-secondary">
+                  <label htmlFor="set-gst-number" className="block text-xs font-medium text-hills-secondary">
                     GST Number
                   </label>
                   <input
+                    id="set-gst-number"
                     type="text"
                     value={gstNumber}
                     onChange={(e) => setGstNumber(e.target.value)}
@@ -222,10 +289,11 @@ export default function SettingsPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-hills-secondary">
+                  <label htmlFor="set-fssai-number" className="block text-xs font-medium text-hills-secondary">
                     FSSAI License No.
                   </label>
                   <input
+                    id="set-fssai-number"
                     type="text"
                     value={fssaiNumber}
                     onChange={(e) => setFssaiNumber(e.target.value)}
@@ -237,10 +305,11 @@ export default function SettingsPage() {
 
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                 <div>
-                  <label className="block text-xs font-medium text-hills-secondary">
+                  <label htmlFor="set-default-gst" className="block text-xs font-medium text-hills-secondary">
                     Default GST (%)
                   </label>
                   <input
+                    id="set-default-gst"
                     type="number"
                     step="0.5"
                     min="0"
@@ -251,11 +320,13 @@ export default function SettingsPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-hills-secondary">
+                  <label htmlFor="set-delivery-fee" className="block text-xs font-medium text-hills-secondary">
                     Delivery Fee (₹)
                   </label>
                   <input
+                    id="set-delivery-fee"
                     type="number"
+                    step="0.01"
                     min="0"
                     value={defaultDeliveryFeeRs}
                     onChange={(e) => setDefaultDeliveryFeeRs(e.target.value)}
@@ -263,11 +334,13 @@ export default function SettingsPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-hills-secondary">
+                  <label htmlFor="set-free-threshold" className="block text-xs font-medium text-hills-secondary">
                     Free Delivery Above (₹)
                   </label>
                   <input
+                    id="set-free-threshold"
                     type="number"
+                    step="0.01"
                     min="0"
                     value={freeDeliveryThresholdRs}
                     onChange={(e) => setFreeDeliveryThresholdRs(e.target.value)}
@@ -275,11 +348,13 @@ export default function SettingsPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-hills-secondary">
+                  <label htmlFor="set-cod-limit" className="block text-xs font-medium text-hills-secondary">
                     Global COD Limit (₹)
                   </label>
                   <input
+                    id="set-cod-limit"
                     type="number"
+                    step="0.01"
                     min="0"
                     value={globalCodLimitRs}
                     onChange={(e) => setGlobalCodLimitRs(e.target.value)}
@@ -292,7 +367,7 @@ export default function SettingsPage() {
                 <div>
                   <p className="font-medium text-amber-900">Maintenance Mode</p>
                   <p className="text-xs text-amber-700">
-                    Temporarily pause customer storefront &amp; app orders while keeping Admin/Finance online
+                    Temporarily pause customer storefront &amp; app orders while keeping Admin, Finance, Vendors &amp; Delivery Partners online
                   </p>
                 </div>
                 <input
@@ -306,7 +381,7 @@ export default function SettingsPage() {
 
             <button
               type="submit"
-              disabled={savingRules}
+              disabled={savingRules || Boolean(loadError)}
               className="inline-flex items-center gap-2 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
             >
               <Save className="h-4 w-4" />
@@ -366,6 +441,17 @@ export default function SettingsPage() {
           Sign out of Super Admin
         </button>
       </div>
+
+      <ConfirmDialog
+        open={confirmMaintOpen}
+        title="Enable Customer Maintenance Mode?"
+        description="Customers will see a maintenance notice and won't be able to place new orders or edit milk plans until you turn this off. Super Admin, Finance, Vendors, and Delivery Partners stay online."
+        confirmLabel="Turn ON Maintenance Mode"
+        tone="amber"
+        isSubmitting={savingRules}
+        onClose={() => setConfirmMaintOpen(false)}
+        onConfirm={() => void executeSaveRules()}
+      />
     </div>
   );
 }

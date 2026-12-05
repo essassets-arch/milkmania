@@ -1075,6 +1075,12 @@ export const reviewsApi = {
       body: { isApproved },
     });
   },
+  remove(id: string) {
+    return apiRequest<{ id: string; deleted: boolean; message: string }>(
+      `/reviews/${id}`,
+      { method: 'DELETE' },
+    );
+  },
 };
 
 export interface PolicyDocumentDto {

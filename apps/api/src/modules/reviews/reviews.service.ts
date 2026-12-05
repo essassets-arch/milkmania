@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
-  BadRequestException,
   Injectable,
   NotFoundException,
   UnauthorizedException,
@@ -11,16 +10,30 @@ import { ReviewMediaType } from '@prisma/client';
 import { fromBuffer } from 'file-type';
 import { getPlainErrorMessage } from '@milkmania/shared';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
+import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { ReceiptStorageService } from '../../common/uploads/receipt-storage.service';
+import { getTrustedClientIp } from '../../common/utils/ip.util';
+import { AuditService } from '../audit/audit.service';
 
 const ALLOWED_VIDEO_MIMES = new Set(['video/mp4', 'video/quicktime', 'video/webm']);
+
+export interface ReviewMediaResponse {
+  stream: fs.ReadStream;
+  mimeType: string;
+  sizeBytes: number;
+  start?: number;
+  end?: number;
+  isPartial: boolean;
+  acceptRanges: boolean;
+}
 
 @Injectable()
 export class ReviewsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly receiptStorage: ReceiptStorageService,
+    private readonly audit: AuditService,
   ) {}
 
   private getMediaDir(): string {
@@ -83,7 +96,10 @@ export class ReviewsService {
       },
     });
 
-    return created;
+    return {
+      ...created,
+      mediaUrl: created.mediaFileKey ? `/api/v1/reviews/${created.id}/media` : null,
+    };
   }
 
   async listPublicReviews() {
@@ -102,7 +118,7 @@ export class ReviewsService {
         rating: r.rating,
         comment: r.comment,
         mediaType: r.mediaType,
-        mediaUrl: r.mediaFileKey ? `/reviews/${r.id}/media` : null,
+        mediaUrl: r.mediaFileKey ? `/api/v1/reviews/${r.id}/media` : null,
         createdAt: r.createdAt,
       })),
     };
@@ -124,14 +140,19 @@ export class ReviewsService {
         rating: r.rating,
         comment: r.comment,
         mediaType: r.mediaType,
-        mediaUrl: r.mediaFileKey ? `/reviews/${r.id}/media` : null,
+        mediaUrl: r.mediaFileKey ? `/api/v1/reviews/${r.id}/media` : null,
         isApproved: r.isApproved,
         createdAt: r.createdAt,
       })),
     };
   }
 
-  async moderate(id: string, isApproved: boolean) {
+  async moderate(
+    id: string,
+    isApproved: boolean,
+    actor?: AuthenticatedUser,
+    req?: RequestWithContext,
+  ) {
     const existing = await this.prisma.customerReview.findUnique({ where: { id } });
     if (!existing) {
       throw new NotFoundException({
@@ -140,13 +161,74 @@ export class ReviewsService {
         userMessage: getPlainErrorMessage('NOT_FOUND'),
       });
     }
-    return this.prisma.customerReview.update({
+    const updated = await this.prisma.customerReview.update({
       where: { id },
       data: { isApproved },
     });
+    if (actor) {
+      await this.audit.log({
+        actorUserId: actor.userId,
+        actorRole: actor.role,
+        action: 'REVIEW_MODERATED',
+        entityType: 'CustomerReview',
+        entityId: id,
+        before: { isApproved: existing.isApproved },
+        after: { isApproved: updated.isApproved },
+        ipAddress: req ? getTrustedClientIp(req) : null,
+        userAgent: req?.header('user-agent') ?? null,
+        requestId: req?.requestId ?? null,
+      });
+    }
+    return updated;
   }
 
-  async getMediaStream(id: string) {
+  async remove(id: string, actor: AuthenticatedUser, req: RequestWithContext) {
+    const existing = await this.prisma.customerReview.findUnique({ where: { id } });
+    if (!existing) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: getPlainErrorMessage('NOT_FOUND'),
+        userMessage: getPlainErrorMessage('NOT_FOUND'),
+      });
+    }
+
+    await this.prisma.customerReview.delete({ where: { id } });
+
+    if (existing.mediaFileKey) {
+      try {
+        if (existing.mediaType === ReviewMediaType.VIDEO) {
+          const fullPath = path.join(this.getMediaDir(), path.basename(existing.mediaFileKey));
+          if (fs.existsSync(fullPath)) {
+            await fs.promises.unlink(fullPath);
+          }
+        } else {
+          await this.receiptStorage.deleteQuietly(existing.mediaFileKey);
+        }
+      } catch {
+        // Non-blocking best-effort file cleanup
+      }
+    }
+
+    await this.audit.log({
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+      action: 'REVIEW_DELETED',
+      entityType: 'CustomerReview',
+      entityId: id,
+      before: {
+        rating: existing.rating,
+        isApproved: existing.isApproved,
+        mediaType: existing.mediaType,
+      },
+      ipAddress: getTrustedClientIp(req),
+      userAgent: req.header('user-agent') ?? null,
+      requestId: req.requestId,
+    });
+
+    return { id, deleted: true, message: 'Customer review removed.' };
+  }
+
+  async getMediaStream(id: string, rangeHeader?: string): Promise<ReviewMediaResponse> {
     const review = await this.prisma.customerReview.findUnique({ where: { id } });
     if (!review || !review.mediaFileKey || !review.mediaMimeType) {
       throw new NotFoundException({
@@ -159,13 +241,44 @@ export class ReviewsService {
     if (review.mediaType === ReviewMediaType.VIDEO) {
       const fullPath = path.join(this.getMediaDir(), path.basename(review.mediaFileKey));
       if (!fs.existsSync(fullPath)) {
-        throw new BadRequestException({ code: 'NOT_FOUND', message: 'Media file missing.' });
+        throw new NotFoundException({
+          code: 'NOT_FOUND',
+          message: 'Media file not found.',
+          userMessage: 'This review video could not be found.',
+        });
       }
       const stat = fs.statSync(fullPath);
+      const fileSize = stat.size;
+
+      if (rangeHeader && rangeHeader.startsWith('bytes=')) {
+        const [rawStart, rawEnd] = rangeHeader.replace(/bytes=/, '').split('-');
+        const start = rawStart ? parseInt(rawStart, 10) : 0;
+        const end = rawEnd ? Math.min(parseInt(rawEnd, 10), fileSize - 1) : fileSize - 1;
+        if (
+          Number.isFinite(start) &&
+          Number.isFinite(end) &&
+          start >= 0 &&
+          start <= end &&
+          start < fileSize
+        ) {
+          return {
+            stream: fs.createReadStream(fullPath, { start, end }),
+            mimeType: review.mediaMimeType,
+            sizeBytes: fileSize,
+            start,
+            end,
+            isPartial: true,
+            acceptRanges: true,
+          };
+        }
+      }
+
       return {
         stream: fs.createReadStream(fullPath),
         mimeType: review.mediaMimeType,
-        sizeBytes: stat.size,
+        sizeBytes: fileSize,
+        isPartial: false,
+        acceptRanges: true,
       };
     }
 
@@ -174,6 +287,8 @@ export class ReviewsService {
       stream: file.stream,
       mimeType: review.mediaMimeType,
       sizeBytes: file.sizeBytes,
+      isPartial: false,
+      acceptRanges: false,
     };
   }
 }

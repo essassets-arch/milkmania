@@ -26,7 +26,7 @@ export class CodCashService {
   ) {}
 
   async getBalances(filterDeliveryBoyId?: string) {
-    const [boys, collections, handovers] = await Promise.all([
+    const [boys, collections, handovers, ruleRow] = await Promise.all([
       this.prisma.deliveryBoyProfile.findMany({
         where: {
           deletedAt: null,
@@ -36,6 +36,7 @@ export class CodCashService {
         select: {
           id: true,
           employeeCode: true,
+          cashLimitMinor: true,
           user: { select: { fullName: true, phone: true } },
         },
       }),
@@ -56,7 +57,13 @@ export class CodCashService {
           confirmedByUser: { select: { id: true, fullName: true } },
         },
       }),
+      this.prisma.operationalRule.findUnique({
+        where: { id: 'default' },
+        select: { globalCodCashLimitMinor: true },
+      }),
     ]);
+
+    const globalCodCashLimitMinor = ruleRow?.globalCodCashLimitMinor ?? 1500000;
 
     const [colAgg, handAgg] = await Promise.all([
       this.prisma.codCashCollection.groupBy({
@@ -80,6 +87,8 @@ export class CodCashService {
       const totalCollectedMinor = colMap.get(b.id) ?? 0;
       const totalHandedOverMinor = handMap.get(b.id) ?? 0;
       const cashInHandMinor = Math.max(0, totalCollectedMinor - totalHandedOverMinor);
+      const effectiveCashLimitMinor =
+        b.cashLimitMinor > 0 ? b.cashLimitMinor : globalCodCashLimitMinor;
       return {
         deliveryBoyId: b.id,
         fullName: b.user.fullName,
@@ -88,6 +97,9 @@ export class CodCashService {
         totalCollectedMinor,
         totalHandedOverMinor,
         cashInHandMinor,
+        cashLimitMinor: effectiveCashLimitMinor,
+        isOverLimit:
+          effectiveCashLimitMinor > 0 && cashInHandMinor > effectiveCashLimitMinor,
       };
     });
 
@@ -95,6 +107,7 @@ export class CodCashService {
 
     return {
       totalCashInHandMinor,
+      globalCodCashLimitMinor,
       boyBalances,
       recentCollections: collections.slice(0, 50).map((c) => ({
         id: c.id,

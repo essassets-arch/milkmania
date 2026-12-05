@@ -67,7 +67,7 @@ export class SettingsService {
       defaultGstBps: row?.defaultGstBps ?? 500,
       defaultDeliveryFeeMinor: row?.defaultDeliveryFeeMinor ?? 2500,
       freeDeliveryThresholdMinor: row?.freeDeliveryThresholdMinor ?? 50000,
-      globalCodCashLimitMinor: row?.globalCodCashLimitMinor ?? 500000,
+      globalCodCashLimitMinor: row?.globalCodCashLimitMinor ?? 1500000,
       homeSectionsJson: row?.homeSectionsJson ?? [
         'DAILY_ESSENTIALS',
         'BEST_SELLERS',
@@ -110,7 +110,7 @@ export class SettingsService {
       before?.freeDeliveryThresholdMinor ??
       50000;
     const nextCodLimit =
-      dto.globalCodCashLimitMinor ?? before?.globalCodCashLimitMinor ?? 500000;
+      dto.globalCodCashLimitMinor ?? before?.globalCodCashLimitMinor ?? 1500000;
     const nextHomeSections =
       dto.homeSectionsJson !== undefined
         ? (dto.homeSectionsJson as object)

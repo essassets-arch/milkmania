@@ -29,6 +29,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { SkipCsrf } from '../../common/decorators/skip-csrf.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
 import { ParseEntityIdPipe } from '../../common/pipes/parse-entity-id.pipe';
+import { AuthService } from '../auth/auth.service';
 import { CouponsService } from './coupons.service';
 
 class CreateCouponDto {
@@ -167,7 +168,10 @@ class RedeemVoucherToWalletDto {
 
 @Controller('coupons')
 export class CouponsController {
-  constructor(private readonly couponsService: CouponsService) {}
+  constructor(
+    private readonly couponsService: CouponsService,
+    private readonly authService: AuthService,
+  ) {}
 
   @Get()
   @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE)
@@ -229,7 +233,16 @@ export class CouponsController {
   @Post('validate')
   @Public()
   @SkipCsrf()
-  validate(@Body() dto: ValidateCouponDto) {
-    return this.couponsService.validateCode(dto.code, dto.subtotalMinor);
+  async validate(
+    @Body() dto: ValidateCouponDto,
+    @Req() req: RequestWithContext,
+  ) {
+    const session = await this.authService.getOptionalSession(req);
+    const customerProfileId = session.user?.customerProfile?.id ?? null;
+    return this.couponsService.validateCode(
+      dto.code,
+      dto.subtotalMinor,
+      customerProfileId,
+    );
   }
 }
