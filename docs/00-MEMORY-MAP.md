@@ -49,7 +49,8 @@
   - `POST /api/v1/auth/register` (`@Public()`, `@SkipCsrf()`, `@RateLimit('register')`, delegates zone matching to `ZonesService.findZoneForCoordinates`)
   - `POST /api/v1/auth/refresh` (`@Public()`, `@RateLimit('refresh')`)
   - `POST /api/v1/auth/logout` (`@Authenticated()`)
-  - `GET /api/v1/auth/me` (`@Authenticated()`)
+  - `POST /api/v1/auth/change-password` (`@Authenticated()`, Argon2id verify + revokes other active sessions)
+  - `GET /api/v1/auth/me` (`@Authenticated()`, includes active `staffRole.permissions` for `STAFF`)
 - **Delivery Boys (`@Roles('SUPER_ADMIN')`, `:id` via `ParseEntityIdPipe`):**
   - `GET /api/v1/delivery-boys`, `POST /api/v1/delivery-boys`, `GET /api/v1/delivery-boys/:id`, `PATCH /api/v1/delivery-boys/:id`, `DELETE /api/v1/delivery-boys/:id`, plus private KYC document endpoints `POST/GET/DELETE /api/v1/delivery-boys/:id/documents/:docType` (`aadhaar` | `pan`, validated via `ReceiptStorageService`)
 - **Delivery Zones (`/api/v1/zones`):**
@@ -70,8 +71,9 @@
   - `PATCH /api/v1/deliveries/sequence` (atomic straight-line sequence + society assignment), `POST /api/v1/deliveries/optimize-sequence` (nearest-neighbor proximity sequencing), `POST /api/v1/deliveries/auto-assign/:customerId` (weighted rider scoring & assignment)
   - `POST /api/v1/deliveries/mark-delivered` (1-tap delivered setting `actualDeliveredByBoyId` + optional `codCollectedMinor` + geofence distance check)
   - `POST /api/v1/deliveries/leakage-claims` (multipart live-camera photo validated via `ReceiptStorageService`)
-- **Operational Cutoff Rules (`/api/v1/settings`):**
+- **Operational Cutoff Rules, Pincodes & Waitlist (`/api/v1/settings`):**
   - `GET /api/v1/settings/operational-rules` (`@Authenticated()`), `PATCH /api/v1/settings/operational-rules` (`@Roles('SUPER_ADMIN')`, default `19:00 IST` enforced in `CalendarService`)
+  - `GET/POST/DELETE /api/v1/settings/pincodes` & `GET /api/v1/settings/waitlist` (`SUPER_ADMIN` / `STAFF` with `MANAGE_CATALOG`)
 - **Vendor & 0-0 Reconciliation (`/api/v1/vendor`):**
   - `GET/POST /api/v1/vendor/vendors` (`SUPER_ADMIN` / `FINANCE` read), `PATCH/DELETE /api/v1/vendor/vendors/:id` (`SUPER_ADMIN`, edit details/location/password/status & soft-delete revoking active sessions while preserving batch history), `GET /api/v1/vendor/demand`, `POST /api/v1/vendor/batches`, `POST /api/v1/vendor/batches/:id/allocations` (`FOR UPDATE`), `PATCH /api/v1/vendor/allocations/:id/returns`, `GET /api/v1/vendor/reconciliation`, `POST /api/v1/vendor/leakage/:id/review` (`FOR UPDATE`), `GET /api/v1/vendor/leakage/:id/photo` (IDOR-safe stream)
 - **Partner Salaries & Leave Substitutions (`/api/v1/salary`):**
@@ -87,7 +89,7 @@
   - `GET/POST/PATCH/DELETE /api/v1/coupons` (`SUPER_ADMIN`, supports `isVoucher`, customer-locked `assignedCustomerId`, and expiry), `POST /api/v1/coupons/:id/mark-shared` (`SUPER_ADMIN`), `POST /api/v1/coupons/redeem-to-wallet` (`CONSUMER`, atomic `FOR UPDATE` flat ₹ voucher credit to billing wallet), `POST /api/v1/coupons/validate` (`@Public()`)
   - `POST /api/v1/payments/webhooks/cashfree` (`@Public()`, `@SkipCsrf()`, HMAC-SHA256 verified + `FOR UPDATE` idempotent ledger settlement)
 - **Phase 3 — Sub-User RBAC, Reviews, Tickets, PDF Invoices & Policy CMS:**
-  - `GET/POST/PATCH /api/v1/team/roles`, `GET/POST/PATCH /api/v1/team/staff` (`SUPER_ADMIN`)
+  - `GET/POST/PATCH/DELETE /api/v1/team/roles`, `GET/POST/PATCH/DELETE /api/v1/team/staff` (`SUPER_ADMIN` / `STAFF` with `MANAGE_TEAM_ROLES`); active `STAFF` users sign into `admin-web` with permission-filtered navigation and server-enforced `@RequirePermissions(...)` guards
   - `GET /api/v1/reviews/public` (`@Public()`), `GET /api/v1/reviews`, `POST /api/v1/reviews` (`CONSUMER`, multipart photo/video <= 25 MB), `PATCH /api/v1/reviews/:id/moderate`, `DELETE /api/v1/reviews/:id` (`SUPER_ADMIN`), `GET /api/v1/reviews/:id/media` (HTTP `Range` `206` video streaming)
   - `POST /api/v1/tickets`, `GET /api/v1/tickets/my`, `GET /api/v1/tickets`, `POST /api/v1/tickets/:id/reply`, `PATCH /api/v1/tickets/:id/status`
   - `GET /api/v1/invoices/order/:orderId/pdf`, `GET /api/v1/invoices/monthly/:month/pdf` (real PDF 1.4 binary downloads)

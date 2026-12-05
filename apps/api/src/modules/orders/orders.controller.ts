@@ -15,6 +15,7 @@ import {
   type AuthenticatedUser,
   CurrentUser,
 } from '../../common/decorators/current-user.decorator';
+import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
 import { ParseEntityIdPipe } from '../../common/pipes/parse-entity-id.pipe';
@@ -44,6 +45,7 @@ export class OrdersController {
 
   @Post('admin')
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequirePermissions('MANAGE_ORDERS')
   @HttpCode(HttpStatus.CREATED)
   async createOnBehalf(
     @Body() dto: CreateAdminOrderDto,
@@ -70,13 +72,15 @@ export class OrdersController {
   }
 
   @Get()
-  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
+  @RequirePermissions('MANAGE_ORDERS')
   async listAll(@Query() query: ListOrdersDto) {
     return this.ordersService.listAll(query);
   }
 
   @Get(':id')
-  @Roles(UserRole.CONSUMER, UserRole.SUPER_ADMIN, UserRole.FINANCE)
+  @Roles(UserRole.CONSUMER, UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
+  @RequirePermissions('MANAGE_ORDERS')
   async getById(
     @Param('id', ParseEntityIdPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
@@ -85,7 +89,8 @@ export class OrdersController {
   }
 
   @Patch(':id/status')
-  @Roles(UserRole.SUPER_ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequirePermissions('MANAGE_ORDERS')
   async updateStatus(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: UpdateOrderStatusDto,

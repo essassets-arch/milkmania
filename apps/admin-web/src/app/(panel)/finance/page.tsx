@@ -1,11 +1,16 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pencil } from 'lucide-react';
-import { formatInrFromMinor } from '@milkmania/shared';
-import { financeApi } from '@/lib/admin-api';
+import { Download, FileText, Pencil, Plus, RotateCcw } from 'lucide-react';
+import {
+  formatInrFromMinor,
+  type LedgerDirection,
+  type LedgerEntryType,
+} from '@milkmania/shared';
+import { customersApi, financeApi, invoicesApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import { LEDGER_DIRECTION_LABELS, LEDGER_TYPE_LABELS } from '@/lib/copy';
+import { downloadCsv } from '@/lib/csv';
 import {
   formatBalanceLabel,
   formatIstDateTime,
@@ -15,18 +20,26 @@ import {
   rupeesToPaise,
 } from '@/lib/format';
 import type {
+  CustomerDto,
   FinanceAccountDto,
   FinanceBillingResponseDto,
   FinanceSummaryDto,
   LedgerEntryDto,
+  RefundRecordDto,
 } from '@/lib/types';
 import { DataTable, type TableColumn } from '@/components/ui/DataTable';
+import { SearchFilterBar } from '@/components/ui/SearchFilterBar';
 import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
-import { CardGridSkeleton, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
+import {
+  CardGridSkeleton,
+  EmptyState,
+  ErrorBanner,
+  TableSkeleton,
+} from '@/components/ui/UiStates';
 
-type SubTab = 'billing' | 'accounts' | 'ledger';
+type SubTab = 'billing' | 'accounts' | 'ledger' | 'refunds';
 type AdjustMode = 'CREDIT' | 'DEBIT' | 'SET_EXACT_BALANCE';
 
 interface AdjustTarget {
@@ -52,6 +65,12 @@ export default function AdminFinancePage() {
   const [toDate, setToDate] = useState(defaultBounds.endDate);
   const [tab, setTab] = useState<SubTab>('billing');
 
+  // Filters
+  const [search, setSearch] = useState('');
+  const [balanceFilter, setBalanceFilter] = useState<'ALL' | 'DUE' | 'CREDIT' | 'SETTLED'>('ALL');
+  const [entryType, setEntryType] = useState<LedgerEntryType | ''>('');
+  const [direction, setDirection] = useState<LedgerDirection | ''>('');
+
   const [billingPage, setBillingPage] = useState(1);
   const [billingLimit, setBillingLimit] = useState(25);
   const [accountsPage, setAccountsPage] = useState(1);
@@ -75,11 +94,14 @@ export default function AdminFinancePage() {
     total: 0,
     totalPages: 0,
   });
+  const [refunds, setRefunds] = useState<RefundRecordDto[]>([]);
 
   const [loadingSummary, setLoadingSummary] = useState(true);
   const [loadingBilling, setLoadingBilling] = useState(true);
   const [loadingAccounts, setLoadingAccounts] = useState(true);
   const [loadingLedger, setLoadingLedger] = useState(true);
+  const [loadingRefunds, setLoadingRefunds] = useState(false);
+  const [downloadingPdfFor, setDownloadingPdfFor] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Billing Adjustment Drawer state
@@ -90,6 +112,15 @@ export default function AdminFinancePage() {
   const [adjustReason, setAdjustReason] = useState('');
   const [adjustDate, setAdjustDate] = useState(() => getTodayIst());
   const [submittingAdjust, setSubmittingAdjust] = useState(false);
+
+  // Issue Refund Drawer state
+  const [refundDrawerOpen, setRefundDrawerOpen] = useState(false);
+  const [refundCustomers, setRefundCustomers] = useState<CustomerDto[]>([]);
+  const [refundCustomerId, setRefundCustomerId] = useState('');
+  const [refundAmountRs, setRefundAmountRs] = useState('');
+  const [refundDestination, setRefundDestination] = useState<'WALLET' | 'ORIGINAL_SOURCE'>('WALLET');
+  const [refundReason, setRefundReason] = useState('');
+  const [submittingRefund, setSubmittingRefund] = useState(false);
 
   const loadSummary = useCallback(
     async (signal?: AbortSignal) => {
@@ -117,7 +148,13 @@ export default function AdminFinancePage() {
       setLoadingBilling(true);
       try {
         const billRes = await financeApi.getBilling(
-          { fromDate, toDate, page: billingPage, limit: billingLimit },
+          {
+            fromDate,
+            toDate,
+            search: search.trim() || undefined,
+            page: billingPage,
+            limit: billingLimit,
+          },
           signal,
         );
         setBilling(billRes);
@@ -133,7 +170,7 @@ export default function AdminFinancePage() {
         setLoadingBilling(false);
       }
     },
-    [fromDate, toDate, billingPage, billingLimit],
+    [fromDate, toDate, search, billingPage, billingLimit],
   );
 
   const loadAccounts = useCallback(
@@ -141,7 +178,12 @@ export default function AdminFinancePage() {
       setLoadingAccounts(true);
       try {
         const accRes = await financeApi.getAccounts(
-          { page: accountsPage, limit: accountsLimit },
+          {
+            page: accountsPage,
+            limit: accountsLimit,
+            search: search.trim() || undefined,
+            balanceFilter,
+          },
           signal,
         );
         setAccounts(accRes.items);
@@ -158,7 +200,7 @@ export default function AdminFinancePage() {
         setLoadingAccounts(false);
       }
     },
-    [accountsPage, accountsLimit],
+    [accountsPage, accountsLimit, search, balanceFilter],
   );
 
   const loadLedger = useCallback(
@@ -166,7 +208,15 @@ export default function AdminFinancePage() {
       setLoadingLedger(true);
       try {
         const ledRes = await financeApi.getLedger(
-          { fromDate, toDate, page: ledgerPage, limit: ledgerLimit },
+          {
+            fromDate,
+            toDate,
+            search: search.trim() || undefined,
+            entryType,
+            direction,
+            page: ledgerPage,
+            limit: ledgerLimit,
+          },
           signal,
         );
         setLedger(ledRes.items);
@@ -183,8 +233,25 @@ export default function AdminFinancePage() {
         setLoadingLedger(false);
       }
     },
-    [fromDate, toDate, ledgerPage, ledgerLimit],
+    [fromDate, toDate, search, entryType, direction, ledgerPage, ledgerLimit],
   );
+
+  const loadRefunds = useCallback(async (signal?: AbortSignal) => {
+    setLoadingRefunds(true);
+    try {
+      const res = await financeApi.listRefunds(signal);
+      setRefunds(res.items);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.userMessage
+          : 'Could not load refunds right now.',
+      );
+    } finally {
+      setLoadingRefunds(false);
+    }
+  }, []);
 
   useEffect(() => {
     const c = new AbortController();
@@ -210,6 +277,13 @@ export default function AdminFinancePage() {
     return () => c.abort();
   }, [loadLedger]);
 
+  useEffect(() => {
+    if (tab !== 'refunds') return;
+    const c = new AbortController();
+    void loadRefunds(c.signal);
+    return () => c.abort();
+  }, [tab, loadRefunds]);
+
   const retryAll = useCallback(() => {
     setErrorMsg(null);
     void Promise.all([
@@ -217,8 +291,20 @@ export default function AdminFinancePage() {
       loadBilling(),
       loadAccounts(),
       loadLedger(),
+      tab === 'refunds' ? loadRefunds() : Promise.resolve(),
     ]);
-  }, [loadSummary, loadBilling, loadAccounts, loadLedger]);
+  }, [loadSummary, loadBilling, loadAccounts, loadLedger, loadRefunds, tab]);
+
+  const filteredRefunds = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return refunds;
+    return refunds.filter(
+      (r) =>
+        (r.customerName ?? '').toLowerCase().includes(q) ||
+        (r.customerPhone ?? '').toLowerCase().includes(q) ||
+        r.reason.toLowerCase().includes(q),
+    );
+  }, [refunds, search]);
 
   const openAdjustDrawer = (target: AdjustTarget) => {
     setAdjustTarget(target);
@@ -227,6 +313,161 @@ export default function AdminFinancePage() {
     setAmountRupees('');
     setAdjustReason('');
     setAdjustDate(getTodayIst());
+  };
+
+  const openRefundDrawer = async () => {
+    setRefundDrawerOpen(true);
+    setRefundAmountRs('');
+    setRefundDestination('WALLET');
+    setRefundReason('');
+    if (refundCustomers.length === 0) {
+      try {
+        const res = await customersApi.list({ limit: 100, approvalStatus: 'APPROVED' });
+        setRefundCustomers(res.items);
+      } catch {
+        showToast('Could not load customer list for refund.', 'error');
+      }
+    }
+  };
+
+  const handleDownloadMonthlyPdf = async (customerId: string, fullName: string) => {
+    if (downloadingPdfFor) return;
+    const monthStr = fromDate.slice(0, 7);
+    setDownloadingPdfFor(customerId);
+    try {
+      const blob = await invoicesApi.downloadMonthlyStatementPdf(monthStr, customerId);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const safeName = fullName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      a.download = `statement-${safeName || 'customer'}-${monthStr}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      showToast(`Downloaded ${monthStr} statement for ${fullName}.`);
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError
+          ? err.userMessage
+          : 'Could not download monthly statement PDF.',
+        'error',
+      );
+    } finally {
+      setDownloadingPdfFor(null);
+    }
+  };
+
+  const handleExportCsv = () => {
+    if (tab === 'billing') {
+      const rows = billing?.items ?? [];
+      if (rows.length === 0) {
+        showToast('No billing rows to export.', 'info');
+        return;
+      }
+      downloadCsv(
+        `billing-${fromDate}-to-${toDate}.csv`,
+        [
+          'Customer',
+          'Phone',
+          'Active Days',
+          'Leave Days',
+          'Milk (Litres)',
+          'Milk Total (₹)',
+          'Extra Orders (₹)',
+          'Adjustments (₹)',
+          'Net Billed (₹)',
+          'Current Balance',
+        ],
+        rows.map((r) => [
+          r.fullName,
+          r.phone,
+          r.activeDeliveryDays,
+          r.leaveDaysExcluded,
+          (r.totalMilkLitresMl / 1000).toFixed(2),
+          (r.milkAmountMinor / 100).toFixed(2),
+          (r.addonAmountMinor / 100).toFixed(2),
+          ((r.adjustmentsNetMinor ?? 0) / 100).toFixed(2),
+          ((r.netBilledMinor ?? r.totalBilledMinor) / 100).toFixed(2),
+          formatBalanceLabel(r.currentBalanceMinor).label,
+        ]),
+      );
+      showToast(`Exported ${rows.length} billing rows.`);
+      return;
+    }
+
+    if (tab === 'accounts') {
+      if (accounts.length === 0) {
+        showToast('No customer accounts to export.', 'info');
+        return;
+      }
+      downloadCsv(
+        `customer-accounts-${getTodayIst()}.csv`,
+        ['Customer', 'Phone', 'Total Paid (₹)', 'Total Billed (₹)', 'Current Balance'],
+        accounts.map((r) => [
+          r.fullName,
+          r.phone,
+          (r.totalCreditsMinor / 100).toFixed(2),
+          (r.totalDebitsMinor / 100).toFixed(2),
+          formatBalanceLabel(r.balanceMinor).label,
+        ]),
+      );
+      showToast(`Exported ${accounts.length} customer accounts.`);
+      return;
+    }
+
+    if (tab === 'ledger') {
+      if (ledger.length === 0) {
+        showToast('No ledger entries to export.', 'info');
+        return;
+      }
+      downloadCsv(
+        `ledger-${fromDate}-to-${toDate}.csv`,
+        [
+          'Date (IST)',
+          'Customer',
+          'Phone',
+          'Type',
+          'Direction',
+          'Amount (₹)',
+          'Balance After',
+          'Description',
+          'Done By',
+        ],
+        ledger.map((r) => [
+          formatIstDateTime(r.createdAt),
+          r.customerName,
+          r.customerPhone,
+          LEDGER_TYPE_LABELS[r.entryType] ?? r.entryTypeLabel,
+          LEDGER_DIRECTION_LABELS[r.direction],
+          (r.amountMinor / 100).toFixed(2),
+          formatBalanceLabel(r.balanceAfterMinor).label,
+          r.description,
+          r.createdByUser?.fullName ?? 'System',
+        ]),
+      );
+      showToast(`Exported ${ledger.length} ledger entries.`);
+      return;
+    }
+
+    if (filteredRefunds.length === 0) {
+      showToast('No refunds to export.', 'info');
+      return;
+    }
+    downloadCsv(
+      `refunds-${getTodayIst()}.csv`,
+      ['Date (IST)', 'Customer', 'Phone', 'Destination', 'Amount (₹)', 'Reason', 'Issued By'],
+      filteredRefunds.map((r) => [
+        formatIstDateTime(r.createdAt),
+        r.customerName ?? 'Customer',
+        r.customerPhone ?? '',
+        r.destination === 'WALLET' ? 'Wallet Credit' : 'Original Payment Method',
+        (r.amountMinor / 100).toFixed(2),
+        r.reason,
+        r.approvedByName ?? 'Team',
+      ]),
+    );
+    showToast(`Exported ${filteredRefunds.length} refunds.`);
   };
 
   const previewNewBalanceMinor = useMemo(() => {
@@ -266,7 +507,10 @@ export default function AdminFinancePage() {
       return;
     }
     if (adjustReason.trim().length < 3) {
-      showToast('Please enter a short reason (at least 3 characters) for the customer statement.', 'error');
+      showToast(
+        'Please enter a short reason (at least 3 characters) for the customer statement.',
+        'error',
+      );
       return;
     }
 
@@ -298,6 +542,60 @@ export default function AdminFinancePage() {
       );
     } finally {
       setSubmittingAdjust(false);
+    }
+  };
+
+  const handleIssueRefund = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submittingRefund) return;
+    if (!refundCustomerId) {
+      showToast('Please select a customer.', 'error');
+      return;
+    }
+    let amountMinor: number;
+    try {
+      amountMinor = rupeesToPaise(refundAmountRs);
+    } catch {
+      showToast('Please enter a valid refund amount in rupees.', 'error');
+      return;
+    }
+    if (amountMinor <= 0) {
+      showToast('Refund amount must be greater than ₹0.', 'error');
+      return;
+    }
+    if (refundReason.trim().length < 3) {
+      showToast('Please enter a reason (at least 3 characters).', 'error');
+      return;
+    }
+
+    setSubmittingRefund(true);
+    try {
+      await financeApi.createRefund({
+        customerId: refundCustomerId,
+        amountMinor,
+        destination: refundDestination,
+        reason: refundReason.trim(),
+      });
+      showToast(
+        refundDestination === 'WALLET'
+          ? `Refund of ${formatInrFromMinor(amountMinor)} credited to customer wallet.`
+          : `Refund of ${formatInrFromMinor(amountMinor)} recorded for original payment source.`,
+      );
+      setRefundDrawerOpen(false);
+      setRefundCustomerId('');
+      setRefundAmountRs('');
+      setRefundReason('');
+      setTab('refunds');
+      void Promise.all([loadRefunds(), loadAccounts(), loadLedger(), loadSummary()]);
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError
+          ? err.userMessage
+          : 'Could not process refund right now.',
+        'error',
+      );
+    } finally {
+      setSubmittingRefund(false);
     }
   };
 
@@ -394,22 +692,37 @@ export default function AdminFinancePage() {
       header: 'Action',
       align: 'right',
       render: (r) => (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            openAdjustDrawer({
-              customerId: r.customerId,
-              fullName: r.fullName,
-              phone: r.phone,
-              currentBalanceMinor: r.currentBalanceMinor,
-            });
-          }}
-          className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
-        >
-          <Pencil className="h-3.5 w-3.5 text-hills-green" />
-          Adjust Bill
-        </button>
+        <div className="inline-flex items-center justify-end gap-1.5">
+          <button
+            type="button"
+            disabled={downloadingPdfFor === r.customerId}
+            onClick={(e) => {
+              e.stopPropagation();
+              void handleDownloadMonthlyPdf(r.customerId, r.fullName);
+            }}
+            title={`Download ${fromDate.slice(0, 7)} Monthly Statement PDF`}
+            className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle disabled:opacity-50"
+          >
+            <FileText className="h-3.5 w-3.5 text-hills-brown" />
+            PDF
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openAdjustDrawer({
+                customerId: r.customerId,
+                fullName: r.fullName,
+                phone: r.phone,
+                currentBalanceMinor: r.currentBalanceMinor,
+              });
+            }}
+            className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+          >
+            <Pencil className="h-3.5 w-3.5 text-hills-green" />
+            Adjust
+          </button>
+        </div>
       ),
     },
   ];
@@ -463,22 +776,37 @@ export default function AdminFinancePage() {
       header: 'Action',
       align: 'right',
       render: (r) => (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            openAdjustDrawer({
-              customerId: r.customerId,
-              fullName: r.fullName,
-              phone: r.phone,
-              currentBalanceMinor: r.balanceMinor,
-            });
-          }}
-          className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
-        >
-          <Pencil className="h-3.5 w-3.5 text-hills-green" />
-          Adjust Bill
-        </button>
+        <div className="inline-flex items-center justify-end gap-1.5">
+          <button
+            type="button"
+            disabled={downloadingPdfFor === r.customerId}
+            onClick={(e) => {
+              e.stopPropagation();
+              void handleDownloadMonthlyPdf(r.customerId, r.fullName);
+            }}
+            title={`Download ${fromDate.slice(0, 7)} Monthly Statement PDF`}
+            className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle disabled:opacity-50"
+          >
+            <FileText className="h-3.5 w-3.5 text-hills-brown" />
+            PDF
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openAdjustDrawer({
+                customerId: r.customerId,
+                fullName: r.fullName,
+                phone: r.phone,
+                currentBalanceMinor: r.balanceMinor,
+              });
+            }}
+            className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+          >
+            <Pencil className="h-3.5 w-3.5 text-hills-green" />
+            Adjust
+          </button>
+        </div>
       ),
     },
   ];
@@ -520,7 +848,7 @@ export default function AdminFinancePage() {
       render: (r) => (
         <div>
           <p
-            className={`font-semibold ${
+            className={`font-semibold tabular-nums ${
               r.direction === 'CREDIT' ? 'text-hills-green' : 'text-hills-text'
             }`}
           >
@@ -533,7 +861,43 @@ export default function AdminFinancePage() {
         </div>
       ),
     },
+    {
+      key: 'balanceAfter',
+      header: 'Balance After',
+      align: 'right',
+      render: (r) => {
+        const b = formatBalanceLabel(r.balanceAfterMinor);
+        return (
+          <span
+            className={`text-xs font-semibold tabular-nums ${
+              b.tone === 'due'
+                ? 'text-hills-danger'
+                : b.tone === 'credit'
+                  ? 'text-hills-green'
+                  : 'text-hills-secondary'
+            }`}
+          >
+            {b.label}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'doneBy',
+      header: 'Done By',
+      render: (r) => (
+        <span className="text-xs text-hills-secondary">
+          {r.createdByUser?.fullName ?? 'System'}
+        </span>
+      ),
+    },
   ];
+
+  const hasActiveFilters = Boolean(
+    search ||
+      (tab === 'accounts' && balanceFilter !== 'ALL') ||
+      (tab === 'ledger' && (entryType || direction)),
+  );
 
   return (
     <div className="space-y-6">
@@ -543,7 +907,7 @@ export default function AdminFinancePage() {
             Billing & Finance Summary
           </h1>
           <p className="mt-0.5 text-sm text-hills-secondary">
-            Milk & extra product totals, leave-day exclusions, customer balances, and ledger entries
+            Milk & extra product totals, monthly statement PDFs, customer balances, ledger, and refunds
           </p>
         </div>
 
@@ -576,6 +940,22 @@ export default function AdminFinancePage() {
               className="font-medium text-hills-text focus:outline-none"
             />
           </label>
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-white px-3 py-2 text-xs font-semibold text-hills-text hover:bg-hills-subtle"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export CSV
+          </button>
+          <button
+            type="button"
+            onClick={() => void openRefundDrawer()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-3.5 py-2 text-xs font-semibold text-white hover:bg-hills-green-hover"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Issue Refund
+          </button>
         </div>
       </div>
 
@@ -633,6 +1013,7 @@ export default function AdminFinancePage() {
             { id: 'billing', label: 'Billing Breakdown' },
             { id: 'accounts', label: 'Customer Accounts' },
             { id: 'ledger', label: 'Ledger Entries' },
+            { id: 'refunds', label: `Refunds (${refunds.length})` },
           ] as const
         ).map((t) => (
           <button
@@ -642,7 +1023,7 @@ export default function AdminFinancePage() {
               setTab(t.id);
               if (t.id === 'billing') setBillingPage(1);
               else if (t.id === 'accounts') setAccountsPage(1);
-              else setLedgerPage(1);
+              else if (t.id === 'ledger') setLedgerPage(1);
             }}
             className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition ${
               tab === t.id
@@ -655,9 +1036,88 @@ export default function AdminFinancePage() {
         ))}
       </div>
 
+      <SearchFilterBar
+        searchValue={search}
+        onSearchChange={(val) => {
+          setSearch(val);
+          setBillingPage(1);
+          setAccountsPage(1);
+          setLedgerPage(1);
+        }}
+        searchPlaceholder={
+          tab === 'refunds'
+            ? 'Search refunds by customer or reason...'
+            : 'Search by customer name or phone...'
+        }
+        onClearAll={
+          hasActiveFilters
+            ? () => {
+                setSearch('');
+                setBalanceFilter('ALL');
+                setEntryType('');
+                setDirection('');
+                setBillingPage(1);
+                setAccountsPage(1);
+                setLedgerPage(1);
+              }
+            : undefined
+        }
+      >
+        {tab === 'accounts' ? (
+          <select
+            aria-label="Filter by balance status"
+            value={balanceFilter}
+            onChange={(e) => {
+              setBalanceFilter(e.target.value as 'ALL' | 'DUE' | 'CREDIT' | 'SETTLED');
+              setAccountsPage(1);
+            }}
+            className="rounded-lg border border-hills-border bg-white px-3 py-2 text-sm"
+          >
+            <option value="ALL">All balances</option>
+            <option value="DUE">Amount Due</option>
+            <option value="CREDIT">Advance Credit</option>
+            <option value="SETTLED">Settled (₹0)</option>
+          </select>
+        ) : null}
+
+        {tab === 'ledger' ? (
+          <>
+            <select
+              aria-label="Filter by entry type"
+              value={entryType}
+              onChange={(e) => {
+                setEntryType(e.target.value as LedgerEntryType | '');
+                setLedgerPage(1);
+              }}
+              className="rounded-lg border border-hills-border bg-white px-3 py-2 text-sm"
+            >
+              <option value="">All entry types</option>
+              {Object.entries(LEDGER_TYPE_LABELS).map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Filter by direction"
+              value={direction}
+              onChange={(e) => {
+                setDirection(e.target.value as LedgerDirection | '');
+                setLedgerPage(1);
+              }}
+              className="rounded-lg border border-hills-border bg-white px-3 py-2 text-sm"
+            >
+              <option value="">Credits & Charges</option>
+              <option value="CREDIT">Credits (+)</option>
+              <option value="DEBIT">Charges (-)</option>
+            </select>
+          </>
+        ) : null}
+      </SearchFilterBar>
+
       {tab === 'billing' ? (
         loadingBilling && !billing ? (
-          <TableSkeleton rows={5} cols={5} />
+          <TableSkeleton rows={5} cols={7} />
         ) : billing ? (
           <DataTable
             columns={billingCols}
@@ -673,7 +1133,7 @@ export default function AdminFinancePage() {
         ) : null
       ) : tab === 'accounts' ? (
         loadingAccounts && accounts.length === 0 ? (
-          <TableSkeleton rows={5} cols={4} />
+          <TableSkeleton rows={5} cols={5} />
         ) : (
           <DataTable
             columns={accountCols}
@@ -687,20 +1147,80 @@ export default function AdminFinancePage() {
             }}
           />
         )
-      ) : loadingLedger && ledger.length === 0 ? (
-        <TableSkeleton rows={5} cols={4} />
-      ) : (
-        <DataTable
-          columns={ledgerCols}
-          rows={ledger}
-          rowKey={(r) => r.id}
-          meta={ledgerMeta}
-          onPageChange={setLedgerPage}
-          onLimitChange={(nextLimit) => {
-            setLedgerLimit(nextLimit);
-            setLedgerPage(1);
-          }}
+      ) : tab === 'ledger' ? (
+        loadingLedger && ledger.length === 0 ? (
+          <TableSkeleton rows={5} cols={6} />
+        ) : (
+          <DataTable
+            columns={ledgerCols}
+            rows={ledger}
+            rowKey={(r) => r.id}
+            meta={ledgerMeta}
+            onPageChange={setLedgerPage}
+            onLimitChange={(nextLimit) => {
+              setLedgerLimit(nextLimit);
+              setLedgerPage(1);
+            }}
+          />
+        )
+      ) : loadingRefunds ? (
+        <TableSkeleton rows={4} cols={5} />
+      ) : filteredRefunds.length === 0 ? (
+        <EmptyState
+          title="No refunds recorded yet"
+          description="Use the Issue Refund button above to credit a customer's wallet or log an original-method refund."
         />
+      ) : (
+        <div className="rounded-2xl border border-hills-border bg-hills-surface p-4 overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-hills-border text-xs uppercase tracking-wider text-hills-muted">
+                <th className="py-2.5 pr-4">Date</th>
+                <th className="py-2.5 px-3">Customer</th>
+                <th className="py-2.5 px-3">Destination</th>
+                <th className="py-2.5 px-3">Reason</th>
+                <th className="py-2.5 px-3">Issued By</th>
+                <th className="py-2.5 pl-3 text-right">Amount</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-hills-border">
+              {filteredRefunds.map((r) => (
+                <tr key={r.id} className="hover:bg-hills-canvas/40">
+                  <td className="py-3 pr-4 text-xs text-hills-muted">
+                    {formatIstDateTime(r.createdAt)}
+                  </td>
+                  <td className="py-3 px-3">
+                    <p className="font-semibold text-hills-text">
+                      {r.customerName ?? 'Customer'}
+                    </p>
+                    {r.customerPhone ? (
+                      <p className="text-xs text-hills-muted">{r.customerPhone}</p>
+                    ) : null}
+                  </td>
+                  <td className="py-3 px-3">
+                    <StatusBadge
+                      label={
+                        r.destination === 'WALLET'
+                          ? 'Wallet Credit'
+                          : 'Original Payment Method'
+                      }
+                      tone={r.destination === 'WALLET' ? 'green' : 'amber'}
+                    />
+                  </td>
+                  <td className="py-3 px-3 text-xs text-hills-secondary max-w-xs">
+                    {r.reason}
+                  </td>
+                  <td className="py-3 px-3 text-xs text-hills-secondary">
+                    {r.approvedByName ?? 'Team'}
+                  </td>
+                  <td className="py-3 pl-3 text-right font-bold tabular-nums text-hills-green">
+                    {r.amountFormatted}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       {/* Correct / Adjust Customer Bill Drawer */}
@@ -860,6 +1380,96 @@ export default function AdminFinancePage() {
             </button>
           </form>
         ) : null}
+      </SlideOverDrawer>
+
+      {/* Issue Customer Refund Drawer */}
+      <SlideOverDrawer
+        open={refundDrawerOpen}
+        onClose={() => setRefundDrawerOpen(false)}
+        title="Issue Customer Refund"
+        subtitle="Credit directly to customer wallet or record an original-source bank/UPI refund"
+      >
+        <form onSubmit={handleIssueRefund} className="space-y-4">
+          <div>
+            <label htmlFor="ref-cust" className="block text-sm font-medium">
+              Customer *
+            </label>
+            <select
+              id="ref-cust"
+              required
+              value={refundCustomerId}
+              onChange={(e) => setRefundCustomerId(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+            >
+              <option value="">Select customer...</option>
+              {refundCustomers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.fullName} ({c.phone})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="ref-amt" className="block text-sm font-medium">
+                Refund Amount (₹) *
+              </label>
+              <input
+                id="ref-amt"
+                type="text"
+                inputMode="decimal"
+                required
+                value={refundAmountRs}
+                onChange={(e) => setRefundAmountRs(e.target.value)}
+                placeholder="e.g. 120"
+                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm tabular-nums"
+              />
+            </div>
+            <div>
+              <label htmlFor="ref-dest" className="block text-sm font-medium">
+                Refund Destination *
+              </label>
+              <select
+                id="ref-dest"
+                value={refundDestination}
+                onChange={(e) =>
+                  setRefundDestination(e.target.value as 'WALLET' | 'ORIGINAL_SOURCE')
+                }
+                className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+              >
+                <option value="WALLET">Credit Customer Wallet (Instant)</option>
+                <option value="ORIGINAL_SOURCE">Original Payment Method (UPI/Bank)</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="ref-reason" className="block text-sm font-medium">
+              Refund Reason *
+            </label>
+            <textarea
+              id="ref-reason"
+              rows={3}
+              required
+              minLength={3}
+              maxLength={300}
+              value={refundReason}
+              onChange={(e) => setRefundReason(e.target.value)}
+              placeholder="e.g. Damaged ghee jar reported on delivery — refunded to wallet"
+              className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={submittingRefund}
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
+          >
+            <RotateCcw className="h-4 w-4" />
+            {submittingRefund ? 'Processing Refund...' : 'Confirm & Issue Refund'}
+          </button>
+        </form>
       </SlideOverDrawer>
     </div>
   );

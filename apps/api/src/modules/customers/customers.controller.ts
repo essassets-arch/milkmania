@@ -12,6 +12,7 @@ import {
   Req,
 } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
+import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
 import { ParseEntityIdPipe } from '../../common/pipes/parse-entity-id.pipe';
@@ -31,13 +32,15 @@ export class CustomersController {
   constructor(private readonly customersService: CustomersService) {}
 
   @Get()
-  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
+  @RequirePermissions('MANAGE_CUSTOMERS')
   async list(@Query() query: ListCustomersDto) {
     return this.customersService.list(query);
   }
 
   @Post()
-  @Roles(UserRole.SUPER_ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequirePermissions('MANAGE_CUSTOMERS')
   @HttpCode(HttpStatus.CREATED)
   async create(
     @Body() dto: CreateCustomerDto,
@@ -66,13 +69,15 @@ export class CustomersController {
   }
 
   @Get(':id')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
+  @RequirePermissions('MANAGE_CUSTOMERS')
   async getById(@Param('id', ParseEntityIdPipe) id: string) {
     return this.customersService.getById(id);
   }
 
   @Patch(':id')
-  @Roles(UserRole.SUPER_ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequirePermissions('MANAGE_CUSTOMERS')
   async update(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: UpdateCustomerDto,
@@ -82,7 +87,8 @@ export class CustomersController {
   }
 
   @Delete(':id')
-  @Roles(UserRole.SUPER_ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequirePermissions('MANAGE_CUSTOMERS')
   async remove(
     @Param('id', ParseEntityIdPipe) id: string,
     @Req() req: RequestWithContext,
@@ -91,7 +97,8 @@ export class CustomersController {
   }
 
   @Post(':id/approve')
-  @Roles(UserRole.SUPER_ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequirePermissions('MANAGE_CUSTOMERS')
   @HttpCode(HttpStatus.OK)
   async approve(
     @Param('id', ParseEntityIdPipe) id: string,
@@ -102,7 +109,8 @@ export class CustomersController {
   }
 
   @Post(':id/reject')
-  @Roles(UserRole.SUPER_ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequirePermissions('MANAGE_CUSTOMERS')
   @HttpCode(HttpStatus.OK)
   async reject(
     @Param('id', ParseEntityIdPipe) id: string,

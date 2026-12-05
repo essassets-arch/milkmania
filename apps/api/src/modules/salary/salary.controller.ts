@@ -16,6 +16,7 @@ import {
   type AuthenticatedUser,
 } from '../../common/decorators/current-user.decorator';
 import { IsIstDateString } from '../../common/decorators/is-ist-date.decorator';
+import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
 import { ParseEntityIdPipe } from '../../common/pipes/parse-entity-id.pipe';
@@ -62,13 +63,15 @@ export class SalaryController {
   constructor(private readonly salaryService: SalaryService) {}
 
   @Get('substitutions')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
+  @RequirePermissions('MANAGE_SALARIES')
   listSubstitutions() {
     return this.salaryService.listSubstitutions(true);
   }
 
   @Post('substitutions')
-  @Roles(UserRole.SUPER_ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequirePermissions('MANAGE_SALARIES')
   createSubstitution(
     @Body() dto: CreateSubstitutionDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -78,7 +81,8 @@ export class SalaryController {
   }
 
   @Delete('substitutions/:id')
-  @Roles(UserRole.SUPER_ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequirePermissions('MANAGE_SALARIES')
   cancelSubstitution(
     @Param('id', ParseEntityIdPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
@@ -88,7 +92,8 @@ export class SalaryController {
   }
 
   @Get('summary')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
+  @RequirePermissions('MANAGE_SALARIES')
   getMonthlySummary(@Query('month') month?: string) {
     return this.salaryService.getMonthlySummary(month);
   }
@@ -103,7 +108,8 @@ export class SalaryController {
   }
 
   @Post('generate')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
+  @RequirePermissions('MANAGE_SALARIES')
   generateStatements(
     @Body() dto: GenerateSalaryDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -113,7 +119,8 @@ export class SalaryController {
   }
 
   @Post(':id/mark-paid')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
+  @RequirePermissions('MANAGE_SALARIES')
   markPaid(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: MarkPaidDto,

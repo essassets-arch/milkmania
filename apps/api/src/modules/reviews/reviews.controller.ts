@@ -31,6 +31,7 @@ import {
   type AuthenticatedUser,
 } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
+import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
 import { ParseEntityIdPipe } from '../../common/pipes/parse-entity-id.pipe';
@@ -74,6 +75,7 @@ export class ReviewsController {
 
   @Get()
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequirePermissions('MANAGE_REVIEWS')
   listAdmin() {
     return this.reviewsService.listAdminReviews();
   }
@@ -96,6 +98,7 @@ export class ReviewsController {
 
   @Patch(':id/moderate')
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequirePermissions('MANAGE_REVIEWS')
   moderate(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: ModerateReviewDto,

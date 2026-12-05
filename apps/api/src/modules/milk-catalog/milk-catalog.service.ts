@@ -58,8 +58,14 @@ export class MilkCatalogService {
       priceMinor: number;
     }>;
   }) {
+    const formattedHistory = (pouch.priceHistory ?? []).map((h) => ({
+      effectiveFromDate: dbDateToIstString(h.effectiveFromDate),
+      priceMinor: h.priceMinor,
+      priceFormatted: formatInrFromMinor(h.priceMinor),
+    }));
+
     const activePriceMinor =
-      pouch.priceHistory && pouch.priceHistory.length > 0
+      formattedHistory.length > 0
         ? resolveUnitPriceForDate(
             {
               id: pouch.id,
@@ -69,8 +75,8 @@ export class MilkCatalogService {
               isActive: pouch.isActive,
               sortOrder: pouch.sortOrder,
               deletedAt: pouch.deletedAt ?? null,
-              priceHistory: pouch.priceHistory.map((h) => ({
-                effectiveFromDate: dbDateToIstString(h.effectiveFromDate),
+              priceHistory: formattedHistory.map((h) => ({
+                effectiveFromDate: h.effectiveFromDate,
                 priceMinor: h.priceMinor,
               })),
             },
@@ -84,6 +90,7 @@ export class MilkCatalogService {
       volumeMl: pouch.volumeMl,
       priceMinor: activePriceMinor,
       priceFormatted: formatInrFromMinor(activePriceMinor),
+      priceHistory: formattedHistory,
       description: pouch.description,
       imageUrl: pouch.imageUrl ?? null,
       isActive: pouch.isActive,

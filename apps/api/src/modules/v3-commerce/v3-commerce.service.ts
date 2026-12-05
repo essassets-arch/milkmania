@@ -526,6 +526,14 @@ export class V3CommerceService {
     return { ok: true };
   }
 
+  async listWaitlist() {
+    const items = await this.prisma.pincodeWaitlist.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+    return { items };
+  }
+
   // =========================================================================
   // 3. WISHLIST, BACK-IN-STOCK & FAQS CMS
   // =========================================================================
@@ -683,11 +691,43 @@ export class V3CommerceService {
       orderBy: { createdAt: 'desc' },
       take: 100,
     });
+    const customerIds = Array.from(new Set(items.map((r) => r.customerId)));
+    const approverIds = Array.from(new Set(items.map((r) => r.approvedByUserId)));
+
+    const [customers, approvers] = await Promise.all([
+      customerIds.length > 0
+        ? this.prisma.customerProfile.findMany({
+            where: { id: { in: customerIds } },
+            select: {
+              id: true,
+              user: { select: { fullName: true, phone: true } },
+            },
+          })
+        : Promise.resolve([]),
+      approverIds.length > 0
+        ? this.prisma.user.findMany({
+            where: { id: { in: approverIds } },
+            select: { id: true, fullName: true },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const customerMap = new Map(
+      customers.map((c) => [c.id, { fullName: c.user.fullName, phone: c.user.phone }]),
+    );
+    const approverMap = new Map(approvers.map((u) => [u.id, u.fullName]));
+
     return {
-      items: items.map((r) => ({
-        ...r,
-        amountFormatted: formatInrFromMinor(r.amountMinor),
-      })),
+      items: items.map((r) => {
+        const cust = customerMap.get(r.customerId);
+        return {
+          ...r,
+          customerName: cust?.fullName ?? 'Customer',
+          customerPhone: cust?.phone ?? '',
+          approvedByName: approverMap.get(r.approvedByUserId) ?? 'Team',
+          amountFormatted: formatInrFromMinor(r.amountMinor),
+        };
+      }),
     };
   }
 

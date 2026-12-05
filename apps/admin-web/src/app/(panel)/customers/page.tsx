@@ -5,18 +5,28 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   Calendar,
   Check,
+  Download,
+  ExternalLink,
   Eye,
   EyeOff,
   MapPin,
   Plus,
+  Save,
+  Sparkles,
   Trash2,
   UserCheck,
   UserX,
 } from 'lucide-react';
 import type { CustomerApprovalStatus } from '@milkmania/shared';
-import { customersApi, deliveryBoysApi, zonesApi } from '@/lib/admin-api';
+import {
+  customersApi,
+  deliveryBoysApi,
+  milkPouchesApi,
+  zonesApi,
+} from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import { APPROVAL_STATUS_LABELS, formatSubmissionSource } from '@/lib/copy';
+import { downloadCsv } from '@/lib/csv';
 import {
   formatBalanceLabel,
   formatInrFromMinor,
@@ -29,6 +39,7 @@ import type {
   CustomerDto,
   DeliveryBoyDto,
   DeliveryZoneDto,
+  MilkPouchDto,
 } from '@/lib/types';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { DataTable, type TableColumn } from '@/components/ui/DataTable';
@@ -86,6 +97,10 @@ function CustomersInner() {
   const [meta, setMeta] = useState({ page: 1, limit: 25, total: 0, totalPages: 0 });
   const [zones, setZones] = useState<DeliveryZoneDto[]>([]);
   const [boys, setBoys] = useState<DeliveryBoyDto[]>([]);
+  const [pouches, setPouches] = useState<MilkPouchDto[]>([]);
+  const [planQty, setPlanQty] = useState<Record<string, number>>({});
+  const [savingPlan, setSavingPlan] = useState(false);
+  const [autoAssigning, setAutoAssigning] = useState(false);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -147,12 +162,14 @@ function CustomersInner() {
 
   const loadLookups = useCallback(async (signal?: AbortSignal) => {
     try {
-      const [zRes, bRes] = await Promise.all([
+      const [zRes, bRes, pRes] = await Promise.all([
         zonesApi.list({ isActive: 'true', limit: 100 }, signal),
         deliveryBoysApi.list({ isActive: 'true', limit: 100 }, signal),
+        milkPouchesApi.list({ activeOnly: 'true', limit: 100 }, signal),
       ]);
       setZones(zRes.items);
       setBoys(bRes.items);
+      setPouches(pRes.items);
     } catch {
       // Non-fatal lookup failure
     }
@@ -210,6 +227,11 @@ function CustomersInner() {
       try {
         const res = await customersApi.getCalendar(customerId, year, month);
         setCalendarData(res);
+        const map: Record<string, number> = {};
+        for (const item of res.defaultPlan ?? []) {
+          map[item.milkPouchId] = item.quantity;
+        }
+        setPlanQty(map);
       } catch {
         setCalendarData(null);
       } finally {
@@ -218,6 +240,81 @@ function CustomersInner() {
     },
     [],
   );
+
+  const handleSaveMilkPlan = async () => {
+    if (!selected || savingPlan) return;
+    setSavingPlan(true);
+    try {
+      const items = Object.entries(planQty)
+        .filter(([, q]) => q > 0)
+        .map(([milkPouchId, quantity]) => ({ milkPouchId, quantity }));
+      await customersApi.updateMilkPlan(selected.id, items);
+      showToast(`Saved daily milk plan for ${selected.fullName}.`);
+      await loadCalendar(selected.id, calYear, calMonth);
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError ? err.userMessage : 'Could not update milk plan.',
+        'error',
+      );
+    } finally {
+      setSavingPlan(false);
+    }
+  };
+
+  const handleAutoAssignPartner = async () => {
+    if (!selected || autoAssigning) return;
+    setAutoAssigning(true);
+    try {
+      const res = await customersApi.autoAssignPartner(selected.id);
+      const refreshed = await customersApi.getById(selected.id);
+      setSelected(refreshed);
+      setEditBoyId(refreshed.assignedDeliveryBoyId ?? '');
+      showToast(
+        res.assignedDeliveryBoyName
+          ? `Assigned best-fit partner: ${res.assignedDeliveryBoyName}.`
+          : 'Auto-assigned delivery partner.',
+      );
+      await loadCustomers();
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError
+          ? err.userMessage
+          : 'Could not auto-assign a delivery partner right now.',
+        'error',
+      );
+    } finally {
+      setAutoAssigning(false);
+    }
+  };
+
+  const handleExportCsv = () => {
+    downloadCsv(
+      `OrganicHILLS-Customers-${getTodayIst()}.csv`,
+      [
+        'Full Name',
+        'Phone',
+        'Email',
+        'Address',
+        'Pincode',
+        'Delivery Area',
+        'Delivery Partner',
+        'Status',
+        'Balance (INR)',
+      ],
+      rows.map((r) => [
+        r.fullName,
+        r.phone,
+        r.email ?? '',
+        r.addressLine,
+        r.pincode ?? '',
+        r.zone?.name ?? '',
+        r.assignedDeliveryBoy?.fullName ?? '',
+        APPROVAL_STATUS_LABELS[r.approvalStatus] ?? r.approvalStatus,
+        (r.balanceMinor / 100).toFixed(2),
+      ]),
+    );
+    showToast(`Exported ${rows.length} customer row(s) to CSV.`);
+  };
 
   const openDetail = (c: CustomerDto) => {
     setSelected(c);
@@ -575,14 +672,25 @@ function CustomersInner() {
             Review new customer submissions, assign delivery areas & partners, and check monthly milk calendars
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setCreateOpen(true)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-hills-green-hover"
-        >
-          <Plus className="h-4 w-4" />
-          Add Customer
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={rows.length === 0}
+            onClick={handleExportCsv}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-white px-3.5 py-2.5 text-sm font-medium text-hills-text hover:bg-hills-subtle disabled:opacity-50"
+          >
+            <Download className="h-4 w-4 text-hills-green" />
+            Export CSV
+          </button>
+          <button
+            type="button"
+            onClick={() => setCreateOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-hills-green-hover"
+          >
+            <Plus className="h-4 w-4" />
+            Add Customer
+          </button>
+        </div>
       </div>
 
       {/* Status Tabs */}
@@ -606,7 +714,7 @@ function CustomersInner() {
       <SearchFilterBar
         searchValue={searchQuery}
         onSearchChange={(val) => updateParams({ search: val || undefined, page: 1 })}
-        searchPlaceholder="Search by customer name, phone, or address..."
+        searchPlaceholder="Search by customer name, phone, pincode, or address..."
         chips={chips}
         onClearAll={() => router.replace(pathname)}
       >
@@ -990,20 +1098,37 @@ function CustomersInner() {
                   ) : null}
                 </div>
                 <div>
-                  <p className="text-xs text-hills-muted">Assigned Area & Partner</p>
+                  <p className="text-xs text-hills-muted">Assigned Area &amp; Partner</p>
                   <p className="mt-0.5 font-medium text-hills-text">
                     {selected.zone?.name ?? 'No area assigned'}
                   </p>
                   <p className="text-xs text-hills-secondary">
                     Partner: {selected.assignedDeliveryBoy?.fullName ?? 'Unassigned'}
                   </p>
+                  {selected.approvalStatus === 'APPROVED' ? (
+                    <button
+                      type="button"
+                      disabled={autoAssigning}
+                      onClick={() => void handleAutoAssignPartner()}
+                      className="mt-2 inline-flex items-center gap-1 rounded-lg border border-hills-green/40 bg-hills-green-soft px-2.5 py-1 text-[11px] font-semibold text-hills-green hover:bg-emerald-100 disabled:opacity-50"
+                    >
+                      <Sparkles className="h-3 w-3" />
+                      {autoAssigning ? 'Assigning...' : 'Smart Auto-Assign Partner'}
+                    </button>
+                  ) : null}
                 </div>
                 {selected.latitude !== null && selected.longitude !== null ? (
                   <div className="flex items-center gap-1.5 text-xs text-hills-secondary">
                     <MapPin className="h-3.5 w-3.5 text-hills-green" />
-                    <span className="tabular-nums">
+                    <a
+                      href={`https://www.google.com/maps?q=${selected.latitude},${selected.longitude}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-medium text-hills-green hover:underline tabular-nums"
+                    >
                       Pin: {selected.latitude.toFixed(5)}, {selected.longitude.toFixed(5)}
-                    </span>
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
                   </div>
                 ) : null}
                 <div className="text-xs text-hills-muted">
@@ -1011,6 +1136,78 @@ function CustomersInner() {
                 </div>
               </div>
             )}
+
+            {/* Everyday Milk Plan Editor */}
+            {selected.approvalStatus === 'APPROVED' && pouches.length > 0 ? (
+              <div className="rounded-2xl border border-hills-border bg-white p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold text-hills-text">
+                      Edit Everyday Milk Plan
+                    </h3>
+                    <p className="text-xs text-hills-muted">
+                      Set default daily milk pouches on behalf of {selected.fullName}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={savingPlan}
+                    onClick={() => void handleSaveMilkPlan()}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-3 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-50"
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    {savingPlan ? 'Saving...' : 'Save Plan'}
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  {pouches.map((pouch) => {
+                    const q = planQty[pouch.id] ?? 0;
+                    return (
+                      <div
+                        key={pouch.id}
+                        className="flex items-center justify-between rounded-xl border border-hills-border bg-hills-canvas/50 px-3 py-2 text-xs"
+                      >
+                        <div>
+                          <p className="font-semibold text-hills-text">{pouch.name}</p>
+                          <p className="text-[11px] text-hills-muted">
+                            {formatLitresFromMl(pouch.volumeMl)} · {pouch.priceFormatted}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPlanQty((prev) => ({
+                                ...prev,
+                                [pouch.id]: Math.max(0, (prev[pouch.id] ?? 0) - 1),
+                              }))
+                            }
+                            className="rounded-lg border border-hills-border bg-white px-2.5 py-1 font-bold hover:bg-hills-subtle"
+                          >
+                            −
+                          </button>
+                          <span className="min-w-[20px] text-center font-bold tabular-nums">
+                            {q}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPlanQty((prev) => ({
+                                ...prev,
+                                [pouch.id]: Math.min(50, (prev[pouch.id] ?? 0) + 1),
+                              }))
+                            }
+                            className="rounded-lg bg-hills-green px-2.5 py-1 font-bold text-white"
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
 
             {/* Monthly Milk Calendar Preview */}
             <div className="rounded-2xl border border-hills-border bg-white p-4 space-y-3">

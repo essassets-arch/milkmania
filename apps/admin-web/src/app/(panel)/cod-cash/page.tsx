@@ -1,8 +1,11 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { Banknote, CheckCircle2, RefreshCw } from 'lucide-react';
-import { formatInrFromMinor as formatPaise } from '@milkmania/shared';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, Banknote, CheckCircle2, RefreshCw } from 'lucide-react';
+import {
+  formatInrFromMinor as formatPaise,
+  rupeesToPaise,
+} from '@milkmania/shared';
 import { codCashApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import { formatIstDateTime } from '@/lib/format';
@@ -10,6 +13,10 @@ import type { CodCashBalancesResponseDto } from '@/lib/types';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
+
+function formatSourceLabel(sourceType: 'MILK_BILL' | 'PRODUCT_ORDER'): string {
+  return sourceType === 'PRODUCT_ORDER' ? 'Product Order' : 'Milk Bill';
+}
 
 export default function CodCashPage() {
   const { showToast } = useToast();
@@ -22,7 +29,8 @@ export default function CodCashPage() {
     fullName: string;
     cashInHandMinor: number;
   } | null>(null);
-  const [handoverRs, setHandoverRs] = useState('');
+  const [declaredRs, setDeclaredRs] = useState('');
+  const [verifiedRs, setVerifiedRs] = useState('');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -48,24 +56,67 @@ export default function CodCashPage() {
     return () => c.abort();
   }, [loadData]);
 
+  const partnerNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const b of data?.boyBalances ?? []) {
+      map.set(b.deliveryBoyId, b.fullName);
+    }
+    return map;
+  }, [data]);
+
+  const overLimitCount = useMemo(
+    () => (data?.boyBalances ?? []).filter((b) => b.isOverLimit).length,
+    [data],
+  );
+
+  const previewVarianceMinor = useMemo(() => {
+    try {
+      const d = rupeesToPaise(declaredRs.trim() || '0');
+      const v = rupeesToPaise(verifiedRs.trim() || '0');
+      return v - d;
+    } catch {
+      return null;
+    }
+  }, [declaredRs, verifiedRs]);
+
   const handleConfirmHandover = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedBoy || submitting) return;
-    const amountMinor = Math.round((Number(handoverRs) || 0) * 100);
-    if (amountMinor <= 0) {
-      showToast('Please enter a valid cash amount.', 'error');
+    let declaredMinor = 0;
+    let verifiedMinor = 0;
+    try {
+      declaredMinor = rupeesToPaise(declaredRs.trim() || '0');
+      verifiedMinor = rupeesToPaise(verifiedRs.trim() || '0');
+    } catch {
+      showToast('Please enter valid rupee amounts for declared and verified cash.', 'error');
+      return;
+    }
+    if (verifiedMinor <= 0) {
+      showToast('Verified cash counted must be greater than ₹0.', 'error');
+      return;
+    }
+    if (verifiedMinor > selectedBoy.cashInHandMinor) {
+      showToast(
+        `Verified cash cannot exceed cash in hand (${formatPaise(selectedBoy.cashInHandMinor)}).`,
+        'error',
+      );
       return;
     }
     setSubmitting(true);
     try {
       await codCashApi.confirmHandover({
         deliveryBoyId: selectedBoy.deliveryBoyId,
-        amountMinor,
+        amountMinor: verifiedMinor,
+        declaredMinor,
+        verifiedMinor,
         notes: notes.trim() || undefined,
       });
-      showToast(`Confirmed cash handover of ${formatPaise(amountMinor)} from ${selectedBoy.fullName}.`);
+      showToast(
+        `Confirmed cash handover of ${formatPaise(verifiedMinor)} from ${selectedBoy.fullName}.`,
+      );
       setSelectedBoy(null);
-      setHandoverRs('');
+      setDeclaredRs('');
+      setVerifiedRs('');
       setNotes('');
       await loadData();
     } catch (err) {
@@ -86,7 +137,7 @@ export default function CodCashPage() {
             Cash on Delivery (COD) Tracker
           </h1>
           <p className="mt-0.5 text-sm text-hills-secondary">
-            See exactly how much customer cash each delivery partner currently holds and confirm handovers
+            Track customer cash held by delivery partners, monitor cash limits, and verify office handovers
           </p>
         </div>
         <button
@@ -101,17 +152,55 @@ export default function CodCashPage() {
 
       {errorMsg ? <ErrorBanner message={errorMsg} onRetry={() => void loadData()} /> : null}
 
-      <div className="rounded-2xl border border-hills-border bg-hills-surface p-5 flex items-center justify-between">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-hills-muted">
-            Total Cash Currently Held by Delivery Partners
-          </p>
-          <p className="mt-1 text-3xl font-bold tabular-nums text-hills-text">
-            {formatPaise(data?.totalCashInHandMinor ?? 0)}
-          </p>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="md:col-span-2 rounded-2xl border border-hills-border bg-hills-surface p-5 flex items-center justify-between">
+          <div>
+            <p className="text-xs font-medium uppercase tracking-wide text-hills-muted">
+              Total Cash Currently Held by Delivery Partners
+            </p>
+            <p className="mt-1 text-3xl font-bold tabular-nums text-hills-text">
+              {formatPaise(data?.totalCashInHandMinor ?? 0)}
+            </p>
+            {data?.globalCodCashLimitMinor ? (
+              <p className="mt-1 text-xs text-hills-secondary">
+                Default partner cash limit: {formatPaise(data.globalCodCashLimitMinor)}
+              </p>
+            ) : null}
+          </div>
+          <div className="rounded-2xl bg-hills-green-soft p-3 text-hills-green">
+            <Banknote className="h-7 w-7" />
+          </div>
         </div>
-        <div className="rounded-2xl bg-hills-green-soft p-3 text-hills-green">
-          <Banknote className="h-7 w-7" />
+
+        <div
+          className={`rounded-2xl border p-5 flex flex-col justify-center ${
+            overLimitCount > 0
+              ? 'border-amber-300 bg-amber-50'
+              : 'border-hills-border bg-hills-surface'
+          }`}
+        >
+          <p className="text-xs font-medium uppercase tracking-wide text-hills-muted">
+            Cash Limit Alerts
+          </p>
+          <div className="mt-1 flex items-center gap-2">
+            {overLimitCount > 0 ? (
+              <AlertTriangle className="h-5 w-5 text-amber-700" />
+            ) : (
+              <CheckCircle2 className="h-5 w-5 text-hills-green" />
+            )}
+            <p
+              className={`text-xl font-bold ${
+                overLimitCount > 0 ? 'text-amber-900' : 'text-hills-green'
+              }`}
+            >
+              {overLimitCount > 0
+                ? `${overLimitCount} Partner${overLimitCount === 1 ? '' : 's'} Over Limit`
+                : 'All Within Limit'}
+            </p>
+          </div>
+          <p className="mt-1 text-xs text-hills-secondary">
+            Collect cash handover from partners crossing their holding limit.
+          </p>
         </div>
       </div>
 
@@ -119,7 +208,7 @@ export default function CodCashPage() {
       <div className="rounded-2xl border border-hills-border bg-hills-surface p-5 space-y-4">
         <h2 className="text-base font-semibold text-hills-text">Cash in Hand by Partner</h2>
         {loading ? (
-          <TableSkeleton rows={4} cols={5} />
+          <TableSkeleton rows={4} cols={6} />
         ) : !data || data.boyBalances.length === 0 ? (
           <EmptyState
             title="No delivery partners found"
@@ -133,15 +222,22 @@ export default function CodCashPage() {
                   <th className="py-2.5 pr-4">Delivery Partner</th>
                   <th className="py-2.5 px-3 text-right">Total Collected</th>
                   <th className="py-2.5 px-3 text-right">Handed Over</th>
+                  <th className="py-2.5 px-3 text-right">Cash Limit</th>
                   <th className="py-2.5 px-3 text-right">Cash in Hand</th>
                   <th className="py-2.5 pl-3 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-hills-border">
                 {data.boyBalances.map((b) => (
-                  <tr key={b.deliveryBoyId} className="hover:bg-hills-canvas/40">
+                  <tr
+                    key={b.deliveryBoyId}
+                    className={b.isOverLimit ? 'bg-amber-50/60 hover:bg-amber-50' : 'hover:bg-hills-canvas/40'}
+                  >
                     <td className="py-3 pr-4">
-                      <p className="font-semibold text-hills-text">{b.fullName}</p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-semibold text-hills-text">{b.fullName}</p>
+                        {b.isOverLimit ? <StatusBadge label="Over Limit" tone="red" /> : null}
+                      </div>
                       <p className="text-xs text-hills-muted">{b.phone}</p>
                     </td>
                     <td className="py-3 px-3 text-right tabular-nums">
@@ -150,8 +246,19 @@ export default function CodCashPage() {
                     <td className="py-3 px-3 text-right tabular-nums text-hills-secondary">
                       {formatPaise(b.totalHandedOverMinor)}
                     </td>
+                    <td className="py-3 px-3 text-right tabular-nums text-xs text-hills-secondary">
+                      {b.cashLimitMinor ? formatPaise(b.cashLimitMinor) : '—'}
+                    </td>
                     <td className="py-3 px-3 text-right tabular-nums font-bold">
-                      <span className={b.cashInHandMinor > 0 ? 'text-amber-700' : 'text-hills-green'}>
+                      <span
+                        className={
+                          b.isOverLimit
+                            ? 'text-hills-danger'
+                            : b.cashInHandMinor > 0
+                              ? 'text-amber-700'
+                              : 'text-hills-green'
+                        }
+                      >
                         {formatPaise(b.cashInHandMinor)}
                       </span>
                     </td>
@@ -160,8 +267,12 @@ export default function CodCashPage() {
                         <button
                           type="button"
                           onClick={() => {
+                            const initRs = (b.cashInHandMinor / 100)
+                              .toFixed(2)
+                              .replace(/\.00$/, '');
                             setSelectedBoy(b);
-                            setHandoverRs((b.cashInHandMinor / 100).toFixed(2).replace(/\.00$/, ''));
+                            setDeclaredRs(initRs);
+                            setVerifiedRs(initRs);
                             setNotes('');
                           }}
                           className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-3 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover"
@@ -181,25 +292,108 @@ export default function CodCashPage() {
         )}
       </div>
 
+      {/* Recent COD Collections Log */}
+      <div className="rounded-2xl border border-hills-border bg-hills-surface p-5 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-hills-text">Recent COD Collections</h2>
+          <span className="text-xs text-hills-muted">
+            Latest {data?.recentCollections.length ?? 0} entries
+          </span>
+        </div>
+        {loading ? (
+          <TableSkeleton rows={3} cols={5} />
+        ) : !data || data.recentCollections.length === 0 ? (
+          <EmptyState
+            title="No COD collections recorded yet"
+            description="Cash collected by delivery partners during doorstep deliveries appears here."
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-hills-border text-xs uppercase tracking-wider text-hills-muted">
+                  <th className="py-2 pr-3">Customer</th>
+                  <th className="py-2 px-3">Delivery Partner</th>
+                  <th className="py-2 px-3">Source</th>
+                  <th className="py-2 px-3">Date</th>
+                  <th className="py-2 px-3 text-right">Amount</th>
+                  <th className="py-2 pl-3 text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-hills-border">
+                {data.recentCollections.map((c) => (
+                  <tr key={c.id} className="hover:bg-hills-canvas/40">
+                    <td className="py-2.5 pr-3">
+                      <p className="font-medium text-hills-text">{c.customerName}</p>
+                      {c.notes ? <p className="text-xs text-hills-muted">{c.notes}</p> : null}
+                    </td>
+                    <td className="py-2.5 px-3 text-xs text-hills-secondary">
+                      {partnerNameById.get(c.deliveryBoyId) ?? 'Delivery Partner'}
+                    </td>
+                    <td className="py-2.5 px-3 text-xs text-hills-secondary">
+                      {formatSourceLabel(c.sourceType)}
+                    </td>
+                    <td className="py-2.5 px-3 text-xs text-hills-secondary">
+                      {c.collectionDate}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-semibold tabular-nums text-hills-text">
+                      {formatPaise(c.amountMinor)}
+                    </td>
+                    <td className="py-2.5 pl-3 text-right">
+                      {c.handoverId ? (
+                        <StatusBadge label="Handed Over" tone="green" />
+                      ) : (
+                        <StatusBadge label="In Hand" tone="amber" />
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
       {/* Recent Handovers */}
       {data && data.recentHandovers.length > 0 ? (
         <div className="rounded-2xl border border-hills-border bg-hills-surface p-5 space-y-3">
           <h2 className="text-base font-semibold text-hills-text">Recent Cash Handovers</h2>
           <div className="divide-y divide-hills-border text-sm">
-            {data.recentHandovers.map((h) => (
-              <div key={h.id} className="flex items-center justify-between py-2.5">
-                <div>
-                  <p className="font-medium text-hills-text">{h.deliveryBoyName}</p>
-                  <p className="text-xs text-hills-muted">
-                    Confirmed by {h.confirmedByName} · {formatIstDateTime(h.confirmedAt)}
-                    {h.notes ? ` · ${h.notes}` : ''}
-                  </p>
+            {data.recentHandovers.map((h) => {
+              const variance = h.varianceMinor ?? 0;
+              return (
+                <div key={h.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-medium text-hills-text">{h.deliveryBoyName}</p>
+                      {variance < 0 ? (
+                        <StatusBadge
+                          label={`Shortage ${formatPaise(Math.abs(variance))}`}
+                          tone="red"
+                        />
+                      ) : variance > 0 ? (
+                        <StatusBadge
+                          label={`Excess ${formatPaise(variance)}`}
+                          tone="amber"
+                        />
+                      ) : null}
+                    </div>
+                    <p className="text-xs text-hills-muted">
+                      Confirmed by {h.confirmedByName} · {formatIstDateTime(h.confirmedAt)}
+                      {typeof h.declaredMinor === 'number' &&
+                      typeof h.verifiedMinor === 'number' &&
+                      h.declaredMinor !== h.verifiedMinor
+                        ? ` · Declared ${formatPaise(h.declaredMinor)} vs Counted ${formatPaise(h.verifiedMinor)}`
+                        : ''}
+                      {h.notes ? ` · ${h.notes}` : ''}
+                    </p>
+                  </div>
+                  <span className="font-semibold tabular-nums text-hills-green">
+                    {formatPaise(h.amountMinor)}
+                  </span>
                 </div>
-                <span className="font-semibold tabular-nums text-hills-green">
-                  {formatPaise(h.amountMinor)}
-                </span>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       ) : null}
@@ -217,30 +411,66 @@ export default function CodCashPage() {
           >
             <div>
               <h3 className="text-lg font-bold text-hills-text">
-                Confirm Cash Handover — {selectedBoy.fullName}
+                Verify Cash Handover — {selectedBoy.fullName}
               </h3>
               <p className="text-xs text-hills-secondary">
                 Current cash in hand: {formatPaise(selectedBoy.cashInHandMinor)}
               </p>
             </div>
-            <div>
-              <label htmlFor="cod-amt" className="block text-sm font-medium">
-                Cash Received (₹) *
-              </label>
-              <input
-                id="cod-amt"
-                type="number"
-                required
-                min="1"
-                step="0.01"
-                max={(selectedBoy.cashInHandMinor / 100).toFixed(2)}
-                value={handoverRs}
-                onChange={(e) => setHandoverRs(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
-              />
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="cod-declared" className="block text-xs font-medium">
+                  Declared by Partner (₹) *
+                </label>
+                <input
+                  id="cod-declared"
+                  type="number"
+                  required
+                  min="0"
+                  step="0.01"
+                  value={declaredRs}
+                  onChange={(e) => setDeclaredRs(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="cod-verified" className="block text-xs font-medium">
+                  Verified Cash Counted (₹) *
+                </label>
+                <input
+                  id="cod-verified"
+                  type="number"
+                  required
+                  min="0.01"
+                  step="0.01"
+                  max={(selectedBoy.cashInHandMinor / 100).toFixed(2)}
+                  value={verifiedRs}
+                  onChange={(e) => setVerifiedRs(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+                />
+              </div>
             </div>
+
+            {previewVarianceMinor !== null ? (
+              <div
+                className={`rounded-xl px-3.5 py-2 text-xs font-semibold ${
+                  previewVarianceMinor === 0
+                    ? 'bg-hills-green-soft text-hills-green'
+                    : previewVarianceMinor < 0
+                      ? 'bg-red-50 text-hills-danger'
+                      : 'bg-amber-50 text-amber-800'
+                }`}
+              >
+                {previewVarianceMinor === 0
+                  ? 'Exact match — zero cash variance.'
+                  : previewVarianceMinor < 0
+                    ? `Cash shortage of ${formatPaise(Math.abs(previewVarianceMinor))} (counted less than declared).`
+                    : `Cash excess of ${formatPaise(previewVarianceMinor)} (counted more than declared).`}
+              </div>
+            ) : null}
+
             <div>
-              <label htmlFor="cod-note" className="block text-sm font-medium">
+              <label htmlFor="cod-note" className="block text-xs font-medium">
                 Note (optional)
               </label>
               <input

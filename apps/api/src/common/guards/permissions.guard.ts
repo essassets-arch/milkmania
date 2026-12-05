@@ -49,10 +49,18 @@ export class PermissionsGuard implements CanActivate {
 
     const dbUser = await this.prisma.user.findUnique({
       where: { id: user.userId },
-      select: { staffRole: { select: { permissions: true } } },
+      select: { staffRole: { select: { isActive: true, permissions: true } } },
     });
 
-    const granted = new Set(dbUser?.staffRole?.permissions ?? []);
+    if (!dbUser?.staffRole?.isActive) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: getPlainErrorMessage('FORBIDDEN'),
+        userMessage: getPlainErrorMessage('FORBIDDEN'),
+      });
+    }
+
+    const granted = new Set(dbUser.staffRole.permissions ?? []);
     const hasAll = required.every((perm) => granted.has(perm));
     if (!hasAll) {
       throw new ForbiddenException({

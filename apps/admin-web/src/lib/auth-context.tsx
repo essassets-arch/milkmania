@@ -72,7 +72,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setStatus('unauthenticated');
       return;
     }
-    if (candidate.role !== UserRole.SUPER_ADMIN) {
+    const isAllowedAdmin =
+      candidate.role === UserRole.SUPER_ADMIN ||
+      (candidate.role === UserRole.STAFF && Boolean(candidate.staffRole?.isActive));
+    if (!isAllowedAdmin) {
       setAdminSessionHint(false);
       setUser(candidate);
       setStatus('wrong_role');

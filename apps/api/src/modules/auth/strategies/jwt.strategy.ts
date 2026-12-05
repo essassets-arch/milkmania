@@ -64,6 +64,9 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
             vendorProfile: {
               select: { id: true, isActive: true, deletedAt: true },
             },
+            staffRole: {
+              select: { id: true, isActive: true },
+            },
           },
         },
       },
@@ -115,6 +118,17 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       (!session.user.vendorProfile ||
         !session.user.vendorProfile.isActive ||
         session.user.vendorProfile.deletedAt !== null)
+    ) {
+      throw new UnauthorizedException({
+        code: 'ACCOUNT_INACTIVE',
+        message: getPlainErrorMessage('ACCOUNT_INACTIVE'),
+        userMessage: getPlainErrorMessage('ACCOUNT_INACTIVE'),
+      });
+    }
+
+    if (
+      session.user.role === 'STAFF' &&
+      (!session.user.staffRole || !session.user.staffRole.isActive)
     ) {
       throw new UnauthorizedException({
         code: 'ACCOUNT_INACTIVE',

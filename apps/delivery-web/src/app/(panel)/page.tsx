@@ -10,7 +10,7 @@ import {
   Phone,
   RefreshCw,
 } from 'lucide-react';
-import { formatInrFromMinor, getTodayIst } from '@milkmania/shared';
+import { formatInrFromMinor, getTodayIst, rupeesToPaise } from '@milkmania/shared';
 import { ApiClientError } from '@/lib/api-client';
 import { deliveryApi, type DeliveryRouteResponse, type DeliveryStop } from '@/lib/delivery-api';
 
@@ -27,6 +27,7 @@ export default function TodayRoutePage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busyStopId, setBusyStopId] = useState<string | null>(null);
+  const [codByCustomer, setCodByCustomer] = useState<Record<string, string>>({});
 
   // Leakage report form
   const [leakOpen, setLeakOpen] = useState(false);
@@ -79,17 +80,43 @@ export default function TodayRoutePage() {
       }
     }
 
+    let codCollectedMinor: number | undefined;
+    const rawCod = (codByCustomer[stop.customerId] ?? '').trim();
+    if (rawCod) {
+      try {
+        const parsed = rupeesToPaise(rawCod);
+        if (parsed < 0) {
+          setError('Cash collected cannot be negative.');
+          setBusyStopId(null);
+          return;
+        }
+        if (parsed > 0) {
+          codCollectedMinor = parsed;
+        }
+      } catch {
+        setError('Please enter a valid rupee amount for COD cash collected.');
+        setBusyStopId(null);
+        return;
+      }
+    }
+
     try {
       const res = await deliveryApi.markDelivered({
         customerId: stop.customerId,
         date,
+        codCollectedMinor,
         deliveryLatitude,
         deliveryLongitude,
       });
+      setCodByCustomer((prev) => {
+        const next = { ...prev };
+        delete next[stop.customerId];
+        return next;
+      });
       setNotice(
         res.tooFarWarning
-          ? `Marked ${stop.fullName} as delivered (note: recorded outside usual pin range).`
-          : `Marked ${stop.fullName} as delivered!`,
+          ? `Marked ${stop.fullName} as delivered${codCollectedMinor ? ` with ${formatInrFromMinor(codCollectedMinor)} COD cash` : ''} (note: recorded outside usual pin range).`
+          : `Marked ${stop.fullName} as delivered${codCollectedMinor ? ` with ${formatInrFromMinor(codCollectedMinor)} COD cash` : ''}!`,
       );
       await loadRoute(date);
     } catch (err) {
@@ -306,6 +333,47 @@ export default function TodayRoutePage() {
         </div>
       ) : null}
 
+      {/* Today's Leakage Claims Status */}
+      {route?.allocation && route.allocation.leakageClaims.length > 0 ? (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/60 px-4 py-3 space-y-2">
+          <p className="text-xs font-bold text-amber-950">
+            Submitted Leakage Claims ({route.allocation.leakageClaims.length})
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {route.allocation.leakageClaims.map((claim) => {
+              const statusLabel =
+                claim.status === 'APPROVED'
+                  ? 'Approved'
+                  : claim.status === 'REJECTED'
+                    ? 'Rejected'
+                    : 'Pending Review';
+              const toneCls =
+                claim.status === 'APPROVED'
+                  ? 'bg-hills-green-soft text-hills-green'
+                  : claim.status === 'REJECTED'
+                    ? 'bg-red-100 text-hills-danger'
+                    : 'bg-amber-100 text-amber-900';
+              return (
+                <div
+                  key={claim.id}
+                  className="inline-flex items-center gap-2 rounded-xl border border-amber-200/80 bg-white px-3 py-1.5 text-xs"
+                >
+                  <span className="font-semibold text-hills-text">
+                    {claim.wastedPouches} {claim.wastedPouches === 1 ? 'pouch' : 'pouches'}
+                  </span>
+                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${toneCls}`}>
+                    {statusLabel}
+                  </span>
+                  {claim.notes ? (
+                    <span className="text-hills-muted">· {claim.notes}</span>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+
       {/* Stops List */}
       {loading ? (
         <div className="space-y-3">
@@ -399,15 +467,36 @@ export default function TodayRoutePage() {
                       Delivered
                     </span>
                   ) : (
-                    <button
-                      type="button"
-                      disabled={busyStopId === stop.customerId}
-                      onClick={() => void handleMarkDelivered(stop)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-xs font-bold text-white hover:bg-hills-green-hover disabled:opacity-50"
-                    >
-                      <CheckCircle2 className="h-4 w-4" />
-                      {busyStopId === stop.customerId ? 'Saving...' : 'Mark Delivered'}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-hills-canvas/60 px-2.5 py-1.5 text-xs text-hills-secondary">
+                        <span className="font-semibold">COD ₹</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          inputMode="decimal"
+                          placeholder="0"
+                          aria-label={`Cash collected from ${stop.fullName}`}
+                          value={codByCustomer[stop.customerId] ?? ''}
+                          onChange={(e) =>
+                            setCodByCustomer((prev) => ({
+                              ...prev,
+                              [stop.customerId]: e.target.value,
+                            }))
+                          }
+                          className="w-20 bg-transparent text-right text-xs font-semibold text-hills-text focus:outline-none"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        disabled={busyStopId === stop.customerId}
+                        onClick={() => void handleMarkDelivered(stop)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-xs font-bold text-white hover:bg-hills-green-hover disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        {busyStopId === stop.customerId ? 'Saving...' : 'Mark Delivered'}
+                      </button>
+                    </div>
                   )}
                 </div>
               </article>

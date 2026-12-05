@@ -20,6 +20,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { UserRole } from '@prisma/client';
 import type { Response } from 'express';
 import { memoryStorage } from 'multer';
+import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { ParseEntityIdPipe } from '../../common/pipes/parse-entity-id.pipe';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
@@ -40,7 +41,8 @@ function parseDocType(docType: string): DeliveryBoyDocType {
 }
 
 @Controller('delivery-boys')
-@Roles(UserRole.SUPER_ADMIN)
+@Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+@RequirePermissions('MANAGE_DELIVERY_BOYS')
 export class DeliveryBoysController {
   constructor(private readonly deliveryBoysService: DeliveryBoysService) {}
 

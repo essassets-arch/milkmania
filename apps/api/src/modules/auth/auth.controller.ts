@@ -8,6 +8,7 @@ import {
   Req,
   Res,
 } from '@nestjs/common';
+import { IsString, Matches, MaxLength, MinLength } from 'class-validator';
 import type { Response } from 'express';
 import { Authenticated } from '../../common/decorators/authenticated.decorator';
 import {
@@ -22,6 +23,19 @@ import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RefreshDto } from './dto/refresh.dto';
 import { RegisterDto } from './dto/register.dto';
+
+class ChangePasswordDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(128)
+  currentPassword!: string;
+
+  @IsString()
+  @MinLength(8)
+  @MaxLength(128)
+  @Matches(/\S/, { message: 'Password cannot be blank spaces.' })
+  newPassword!: string;
+}
 
 @Controller('auth')
 export class AuthController {
@@ -82,6 +96,17 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     return this.authService.logout(user.userId, user.sessionId, req, res);
+  }
+
+  @Post('change-password')
+  @Authenticated()
+  @HttpCode(HttpStatus.OK)
+  async changePassword(
+    @Body() dto: ChangePasswordDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.authService.changePassword(user.userId, user.sessionId, dto, req);
   }
 
   @Get('me')

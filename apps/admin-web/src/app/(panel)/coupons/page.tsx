@@ -7,15 +7,17 @@ import {
   Gift,
   MessageCircle,
   PauseCircle,
+  Pencil,
   PlayCircle,
   Plus,
   RefreshCw,
+  Search,
   Sparkles,
   Tag,
   Trash2,
   User,
 } from 'lucide-react';
-import { formatInrFromMinor } from '@milkmania/shared';
+import { formatInrFromMinor, rupeesToPaise } from '@milkmania/shared';
 import { couponsApi, customersApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import type { CouponDto, CustomerDto } from '@/lib/types';
@@ -74,8 +76,10 @@ export default function CouponsPage() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'all' | 'vouchers' | 'coupons'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
 
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [editingCoupon, setEditingCoupon] = useState<CouponDto | null>(null);
   const [isVoucher, setIsVoucher] = useState(false);
   const [code, setCode] = useState('');
   const [description, setDescription] = useState('');
@@ -86,6 +90,7 @@ export default function CouponsPage() {
   const [minOrderRs, setMinOrderRs] = useState('500');
   const [maxDiscountRs, setMaxDiscountRs] = useState('150');
   const [usageLimit, setUsageLimit] = useState('200');
+  const [startsAtDate, setStartsAtDate] = useState('');
   const [endsAtDate, setEndsAtDate] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -121,10 +126,22 @@ export default function CouponsPage() {
   }, [loadData]);
 
   const filteredItems = useMemo(() => {
-    if (activeTab === 'vouchers') return items.filter((i) => i.isVoucher);
-    if (activeTab === 'coupons') return items.filter((i) => !i.isVoucher);
-    return items;
-  }, [items, activeTab]);
+    const byTab =
+      activeTab === 'vouchers'
+        ? items.filter((i) => i.isVoucher)
+        : activeTab === 'coupons'
+          ? items.filter((i) => !i.isVoucher)
+          : items;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return byTab;
+    return byTab.filter(
+      (i) =>
+        i.code.toLowerCase().includes(q) ||
+        (i.description ?? '').toLowerCase().includes(q) ||
+        (i.assignedCustomer?.fullName ?? '').toLowerCase().includes(q) ||
+        (i.assignedCustomer?.phone ?? '').toLowerCase().includes(q),
+    );
+  }, [items, activeTab, searchQuery]);
 
   const voucherCount = useMemo(() => items.filter((i) => i.isVoucher).length, [items]);
   const couponCount = useMemo(() => items.filter((i) => !i.isVoucher).length, [items]);
@@ -141,6 +158,7 @@ export default function CouponsPage() {
 
   const openCreateModal = (mode: 'coupon' | 'voucher') => {
     const voucherMode = mode === 'voucher';
+    setEditingCoupon(null);
     setIsVoucher(voucherMode);
     setCode(voucherMode ? generateVoucherCode() : '');
     setDescription('');
@@ -151,52 +169,125 @@ export default function CouponsPage() {
     setMinOrderRs(voucherMode ? '0' : '500');
     setMaxDiscountRs(voucherMode ? '' : '150');
     setUsageLimit(voucherMode ? '1' : '200');
+    setStartsAtDate('');
     setEndsAtDate('');
     setDrawerOpen(true);
   };
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const openEditModal = (c: CouponDto) => {
+    setEditingCoupon(c);
+    setIsVoucher(c.isVoucher);
+    setCode(c.code);
+    setDescription(c.description ?? '');
+    setAssignedCustomerId(c.assignedCustomerId ?? '');
+    setCustomerSearch('');
+    setType(c.type);
+    setValueInput(
+      c.type === 'PERCENTAGE'
+        ? String(c.value)
+        : (c.value / 100).toFixed(2).replace(/\.00$/, ''),
+    );
+    setMinOrderRs((c.minOrderMinor / 100).toFixed(2).replace(/\.00$/, ''));
+    setMaxDiscountRs(
+      c.maxDiscountMinor !== null
+        ? (c.maxDiscountMinor / 100).toFixed(2).replace(/\.00$/, '')
+        : '',
+    );
+    setUsageLimit(c.usageLimit !== null ? String(c.usageLimit) : '');
+    setStartsAtDate(c.startsAt ? c.startsAt.slice(0, 10) : '');
+    setEndsAtDate(c.endsAt ? c.endsAt.slice(0, 10) : '');
+    setDrawerOpen(true);
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving) return;
     const normCode = code.trim().toUpperCase();
-    if (normCode.length < 3) {
+    if (!editingCoupon && normCode.length < 3) {
       showToast('Code must be at least 3 characters.', 'error');
       return;
     }
 
+    let value: number;
+    let minOrderMinor: number;
+    let maxDiscountMinor: number | null = null;
+    try {
+      if (type === 'PERCENTAGE') {
+        const pct = Math.round(Number(valueInput));
+        if (!Number.isFinite(pct) || pct < 1 || pct > 100) {
+          showToast('Percentage discount must be between 1% and 100%.', 'error');
+          return;
+        }
+        value = pct;
+      } else {
+        value = rupeesToPaise(valueInput);
+        if (value < 1) {
+          showToast('Flat discount must be greater than ₹0.', 'error');
+          return;
+        }
+      }
+      minOrderMinor = Math.max(0, rupeesToPaise(minOrderRs.trim() || '0'));
+      if (type === 'PERCENTAGE' && maxDiscountRs.trim()) {
+        maxDiscountMinor = Math.max(0, rupeesToPaise(maxDiscountRs.trim()));
+      }
+    } catch {
+      showToast('Please enter valid discount and order rupee amounts.', 'error');
+      return;
+    }
+
+    const parsedLimit = usageLimit.trim()
+      ? Math.max(1, Number.parseInt(usageLimit, 10) || 1)
+      : null;
+    const startsAt = startsAtDate ? `${startsAtDate}T00:00:00+05:30` : null;
+    const endsAt = endsAtDate ? `${endsAtDate}T23:59:59+05:30` : null;
+
     setSaving(true);
     try {
-      const rawVal = Number(valueInput) || 0;
-      const value = type === 'PERCENTAGE' ? Math.round(rawVal) : Math.round(rawVal * 100);
-      const created = await couponsApi.create({
-        code: normCode,
-        description: description.trim() || undefined,
-        isVoucher,
-        assignedCustomerId: assignedCustomerId || null,
-        type,
-        value,
-        minOrderMinor: Math.max(0, Math.round((Number(minOrderRs) || 0) * 100)),
-        maxDiscountMinor:
-          type === 'PERCENTAGE' && maxDiscountRs.trim()
-            ? Math.max(0, Math.round((Number(maxDiscountRs) || 0) * 100))
-            : null,
-        usageLimit: usageLimit.trim() ? Math.max(1, Number.parseInt(usageLimit, 10) || 1) : null,
-        endsAt: endsAtDate ? `${endsAtDate}T23:59:59+05:30` : null,
-      });
-      showToast(
-        created.isVoucher
-          ? `Created voucher "${created.code}" — ready to share!`
-          : `Created coupon "${created.code}".`,
-      );
-      setDrawerOpen(false);
-      if (created.isVoucher) {
-        setRecentlyCreatedVoucher(created);
-        setActiveTab('vouchers');
+      if (editingCoupon) {
+        const updated = await couponsApi.update(editingCoupon.id, {
+          description: description.trim() || null,
+          isVoucher,
+          assignedCustomerId: isVoucher ? assignedCustomerId || null : null,
+          type,
+          value,
+          minOrderMinor,
+          maxDiscountMinor,
+          usageLimit: parsedLimit,
+          startsAt,
+          endsAt,
+        });
+        showToast(`Updated "${updated.code}".`);
+        setDrawerOpen(false);
+        setEditingCoupon(null);
+      } else {
+        const created = await couponsApi.create({
+          code: normCode,
+          description: description.trim() || undefined,
+          isVoucher,
+          assignedCustomerId: isVoucher ? assignedCustomerId || null : null,
+          type,
+          value,
+          minOrderMinor,
+          maxDiscountMinor,
+          usageLimit: parsedLimit,
+          startsAt,
+          endsAt,
+        });
+        showToast(
+          created.isVoucher
+            ? `Created voucher "${created.code}" — ready to share!`
+            : `Created coupon "${created.code}".`,
+        );
+        setDrawerOpen(false);
+        if (created.isVoucher) {
+          setRecentlyCreatedVoucher(created);
+          setActiveTab('vouchers');
+        }
       }
       await loadData();
     } catch (err) {
       showToast(
-        err instanceof ApiClientError ? err.userMessage : 'Could not create code.',
+        err instanceof ApiClientError ? err.userMessage : 'Could not save code.',
         'error',
       );
     } finally {
@@ -365,28 +456,41 @@ export default function CouponsPage() {
         </div>
       ) : null}
 
-      {/* Filter Tabs */}
-      <div className="flex flex-wrap gap-2">
-        {(
-          [
-            { key: 'all', label: `All (${items.length})` },
-            { key: 'vouchers', label: `Customer Vouchers (${voucherCount})` },
-            { key: 'coupons', label: `Promo Coupons (${couponCount})` },
-          ] as const
-        ).map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => setActiveTab(tab.key)}
-            className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition ${
-              activeTab === tab.key
-                ? 'border-hills-green bg-hills-green text-white'
-                : 'border-hills-border bg-white text-hills-secondary hover:bg-hills-subtle'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
+      {/* Filter Tabs & Search */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap gap-2">
+          {(
+            [
+              { key: 'all', label: `All (${items.length})` },
+              { key: 'vouchers', label: `Customer Vouchers (${voucherCount})` },
+              { key: 'coupons', label: `Promo Coupons (${couponCount})` },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setActiveTab(tab.key)}
+              className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition ${
+                activeTab === tab.key
+                  ? 'border-hills-green bg-hills-green text-white'
+                  : 'border-hills-border bg-white text-hills-secondary hover:bg-hills-subtle'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+        <div className="relative w-full sm:w-72">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-hills-muted" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search code, note, or customer..."
+            aria-label="Search coupons and vouchers"
+            className="w-full rounded-xl border border-hills-border bg-white py-2 pl-9 pr-3 text-xs text-hills-text"
+          />
+        </div>
       </div>
 
       {errorMsg ? <ErrorBanner message={errorMsg} onRetry={() => void loadData()} /> : null}
@@ -555,6 +659,14 @@ export default function CouponsPage() {
                           </button>
                           <button
                             type="button"
+                            onClick={() => openEditModal(c)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => void handleToggle(c)}
                             className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium hover:bg-hills-subtle"
                           >
@@ -592,15 +704,24 @@ export default function CouponsPage() {
 
       <SlideOverDrawer
         open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        title={isVoucher ? 'Create Customer Voucher' : 'Create Promo Coupon'}
+        onClose={() => {
+          setDrawerOpen(false);
+          setEditingCoupon(null);
+        }}
+        title={
+          editingCoupon
+            ? `Edit ${editingCoupon.code}`
+            : isVoucher
+              ? 'Create Customer Voucher'
+              : 'Create Promo Coupon'
+        }
         subtitle={
           isVoucher
             ? 'Assign a personal voucher to a customer and share it manually via WhatsApp or message'
             : 'Promo coupons work on both Customer Website and Mobile App checkout'
         }
       >
-        <form onSubmit={handleCreate} className="space-y-4">
+        <form onSubmit={handleSave} className="space-y-4">
           {/* Type Switcher */}
           <div className="grid grid-cols-2 gap-2 rounded-xl border border-hills-border bg-hills-canvas/60 p-1">
             <button
@@ -644,23 +765,26 @@ export default function CouponsPage() {
               <label htmlFor="c-code" className="block text-sm font-medium">
                 {isVoucher ? 'Voucher Code *' : 'Coupon Code *'}
               </label>
-              <button
-                type="button"
-                onClick={() => setCode(generateVoucherCode())}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-hills-green hover:underline"
-              >
-                <Sparkles className="h-3 w-3" />
-                Auto-Generate
-              </button>
+              {!editingCoupon ? (
+                <button
+                  type="button"
+                  onClick={() => setCode(generateVoucherCode())}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-hills-green hover:underline"
+                >
+                  <Sparkles className="h-3 w-3" />
+                  Auto-Generate
+                </button>
+              ) : null}
             </div>
             <input
               id="c-code"
               type="text"
               required
+              disabled={Boolean(editingCoupon)}
               value={code}
               onChange={(e) => setCode(e.target.value.toUpperCase().replace(/\s+/g, ''))}
               placeholder={isVoucher ? 'OH-VCH-8K4P2M' : 'FRESH10'}
-              className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm uppercase"
+              className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm uppercase disabled:bg-hills-canvas disabled:text-hills-muted"
             />
           </div>
 
@@ -791,23 +915,36 @@ export default function CouponsPage() {
             )}
           </div>
 
+          {type === 'PERCENTAGE' ? (
+            <div>
+              <label htmlFor="c-limit-pct" className="block text-xs font-medium">
+                Usage Limit (optional)
+              </label>
+              <input
+                id="c-limit-pct"
+                type="number"
+                min="1"
+                value={usageLimit}
+                onChange={(e) => setUsageLimit(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+              />
+            </div>
+          ) : null}
+
           <div className="grid grid-cols-2 gap-3">
-            {type === 'PERCENTAGE' ? (
-              <div>
-                <label htmlFor="c-limit-pct" className="block text-xs font-medium">
-                  Usage Limit
-                </label>
-                <input
-                  id="c-limit-pct"
-                  type="number"
-                  min="1"
-                  value={usageLimit}
-                  onChange={(e) => setUsageLimit(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
-                />
-              </div>
-            ) : null}
-            <div className={type === 'FLAT_MINOR' ? 'col-span-2' : ''}>
+            <div>
+              <label htmlFor="c-start" className="block text-xs font-medium">
+                Start Date (optional)
+              </label>
+              <input
+                id="c-start"
+                type="date"
+                value={startsAtDate}
+                onChange={(e) => setStartsAtDate(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
               <label htmlFor="c-expiry" className="block text-xs font-medium">
                 Expiry Date (optional)
               </label>
@@ -827,10 +964,12 @@ export default function CouponsPage() {
             className="w-full rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
           >
             {saving
-              ? 'Creating...'
-              : isVoucher
-                ? 'Create Customer Voucher'
-                : 'Create Promo Coupon'}
+              ? 'Saving...'
+              : editingCoupon
+                ? 'Save Changes'
+                : isVoucher
+                  ? 'Create Customer Voucher'
+                  : 'Create Promo Coupon'}
           </button>
         </form>
       </SlideOverDrawer>

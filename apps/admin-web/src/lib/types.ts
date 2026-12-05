@@ -44,6 +44,12 @@ export interface AuthUser {
     assignedDeliveryBoyId: string | null;
     balanceMinor: number;
   } | null;
+  staffRole?: {
+    id: string;
+    name: string;
+    isActive: boolean;
+    permissions: string[];
+  } | null;
 }
 
 export interface DeliveryBoyDto {
@@ -69,6 +75,10 @@ export interface DeliveryBoyDto {
   salaryMode?: 'PER_LITRE' | 'PERCENTAGE';
   ratePerLitreMinor?: number;
   commissionBps?: number;
+  payPlanType?: 'PER_DELIVERY' | 'SALARIED';
+  baseSalaryMinor?: number;
+  cashLimitMinor?: number;
+  accountStatus?: 'ACTIVE' | 'INACTIVE' | 'ON_LEAVE' | 'SUSPENDED';
   notes: string | null;
   isActive: boolean;
   lastLoginAt: string | null;
@@ -263,6 +273,11 @@ export interface MilkPouchDto {
   volumeMl: number;
   priceMinor: number;
   priceFormatted: string;
+  priceHistory?: Array<{
+    effectiveFromDate: string;
+    priceMinor: number;
+    priceFormatted: string;
+  }>;
   description: string | null;
   imageUrl: string | null;
   isActive: boolean;
@@ -397,8 +412,22 @@ export interface AddonOrderDto {
     balanceMinor: number;
     balanceFormatted: string;
   };
+  subtotalMinor?: number;
+  discountMinor?: number;
+  gstMinor?: number;
+  gstFormatted?: string;
+  deliveryFeeMinor?: number;
+  deliveryFeeFormatted?: string;
+  couponCode?: string | null;
   totalAmountMinor: number;
   totalAmountFormatted: string;
+  paymentMethod?: 'CASHFREE_ONLINE' | 'COD' | 'PARTIAL_COD';
+  paymentMethodLabel?: string;
+  paymentGatewayStatus?: 'PENDING' | 'PAID' | 'PARTIALLY_PAID' | 'FAILED' | 'REFUNDED';
+  paymentGatewayStatusLabel?: string;
+  onlinePayableMinor?: number;
+  codPayableMinor?: number;
+  gatewayOrderId?: string | null;
   deliveryAddress: string;
   deliveryNote: string | null;
   status: AddonOrderStatus;
@@ -575,6 +604,23 @@ export interface LedgerEntryDto {
   createdAt: string;
 }
 
+export interface RefundRecordDto {
+  id: string;
+  customerId: string;
+  customerName?: string;
+  customerPhone?: string;
+  orderId: string | null;
+  ticketId: string | null;
+  amountMinor: number;
+  amountFormatted: string;
+  destination: 'WALLET' | 'ORIGINAL_SOURCE';
+  reason: string;
+  approvedByUserId: string;
+  approvedByName?: string;
+  ledgerEntryId: string | null;
+  createdAt: string;
+}
+
 export interface AuditLogDto {
   id: string;
   actorUserId: string | null;
@@ -710,6 +756,8 @@ export interface SalarySummaryRowDto {
   phone: string;
   employeeCode: string | null;
   salaryMode: 'PER_LITRE' | 'PERCENTAGE';
+  payPlanType?: 'PER_DELIVERY' | 'SALARIED';
+  baseSalaryMinor?: number;
   ratePerLitreMinor: number;
   commissionBps: number;
   ownVolumeMl: number;
@@ -718,6 +766,11 @@ export interface SalarySummaryRowDto {
   totalLitres: number;
   deliveredPouches: number;
   deliveredValueMinor: number;
+  payableDays?: number;
+  workingDays?: number;
+  bonusMinor?: number;
+  advanceRecoveryMinor?: number;
+  shortageDeductionMinor?: number;
   grossSalaryMinor: number;
   statementId: string | null;
   statementStatus: 'DRAFT' | 'APPROVED' | 'PAID' | null;
@@ -735,6 +788,7 @@ export interface SalarySummaryResponseDto {
 
 export interface CodCashBalancesResponseDto {
   totalCashInHandMinor: number;
+  globalCodCashLimitMinor?: number;
   boyBalances: Array<{
     deliveryBoyId: string;
     fullName: string;
@@ -743,6 +797,8 @@ export interface CodCashBalancesResponseDto {
     totalCollectedMinor: number;
     totalHandedOverMinor: number;
     cashInHandMinor: number;
+    cashLimitMinor?: number;
+    isOverLimit?: boolean;
   }>;
   recentCollections: Array<{
     id: string;
@@ -761,6 +817,9 @@ export interface CodCashBalancesResponseDto {
     deliveryBoyId: string;
     deliveryBoyName: string;
     amountMinor: number;
+    declaredMinor?: number | null;
+    verifiedMinor?: number | null;
+    varianceMinor?: number | null;
     confirmedByName: string;
     confirmedAt: string;
     notes: string | null;

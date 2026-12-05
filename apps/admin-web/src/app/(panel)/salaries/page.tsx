@@ -1,15 +1,30 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { CalendarClock, CheckCircle2, Plus, Trash2, Wallet } from 'lucide-react';
-import { formatInrFromMinor as formatPaise, getTodayIst } from '@milkmania/shared';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  CalendarClock,
+  CheckCircle2,
+  Download,
+  Plus,
+  SlidersHorizontal,
+  Trash2,
+  Wallet,
+} from 'lucide-react';
+import {
+  formatInrFromMinor as formatPaise,
+  getTodayIst,
+  rupeesToPaise,
+} from '@milkmania/shared';
 import { deliveryBoysApi, salaryApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
+import { downloadCsv } from '@/lib/csv';
 import type {
   DeliveryBoyDto,
   LeaveSubstitutionDto,
   SalarySummaryResponseDto,
+  SalarySummaryRowDto,
 } from '@/lib/types';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
@@ -29,6 +44,21 @@ export default function SalariesPage() {
   const [startDate, setStartDate] = useState(() => getTodayIst());
   const [endDate, setEndDate] = useState(() => getTodayIst());
   const [reason, setReason] = useState('');
+  const [showExpiredSubs, setShowExpiredSubs] = useState(false);
+
+  // Confirmations
+  const [confirmLockOpen, setConfirmLockOpen] = useState(false);
+  const [markPaidRow, setMarkPaidRow] = useState<SalarySummaryRowDto | null>(null);
+  const [cancelSubTarget, setCancelSubTarget] = useState<LeaveSubstitutionDto | null>(null);
+
+  // Salary Adjustment modal
+  const [adjustRow, setAdjustRow] = useState<SalarySummaryRowDto | null>(null);
+  const [adjPayableDays, setAdjPayableDays] = useState('26');
+  const [adjWorkingDays, setAdjWorkingDays] = useState('26');
+  const [adjBonusRs, setAdjBonusRs] = useState('0');
+  const [adjAdvanceRs, setAdjAdvanceRs] = useState('0');
+  const [adjShortageRs, setAdjShortageRs] = useState('0');
+  const [adjNotes, setAdjNotes] = useState('');
 
   const loadAll = useCallback(
     async (signal?: AbortSignal) => {
@@ -61,6 +91,78 @@ export default function SalariesPage() {
     return () => c.abort();
   }, [loadAll]);
 
+  const todayIst = getTodayIst();
+  const activeSubs = useMemo(() => subs.filter((s) => s.endDate >= todayIst), [subs, todayIst]);
+  const expiredSubs = useMemo(() => subs.filter((s) => s.endDate < todayIst), [subs, todayIst]);
+  const visibleSubs = showExpiredSubs ? subs : activeSubs;
+
+  const paidCount = useMemo(
+    () => (summary?.items ?? []).filter((r) => r.statementStatus === 'PAID').length,
+    [summary],
+  );
+
+  const openAdjustModal = (row: SalarySummaryRowDto) => {
+    setAdjustRow(row);
+    setAdjPayableDays(String(row.payableDays ?? 26));
+    setAdjWorkingDays(String(row.workingDays ?? 26));
+    setAdjBonusRs(((row.bonusMinor ?? 0) / 100).toFixed(2).replace(/\.00$/, ''));
+    setAdjAdvanceRs(((row.advanceRecoveryMinor ?? 0) / 100).toFixed(2).replace(/\.00$/, ''));
+    setAdjShortageRs(((row.shortageDeductionMinor ?? 0) / 100).toFixed(2).replace(/\.00$/, ''));
+    setAdjNotes('');
+  };
+
+  const handleSaveAdjustments = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adjustRow?.statementId || busyAction) return;
+    const payableDays = Number.parseInt(adjPayableDays, 10);
+    const workingDays = Number.parseInt(adjWorkingDays, 10);
+    if (!Number.isInteger(payableDays) || payableDays < 0 || payableDays > 31) {
+      showToast('Payable days must be between 0 and 31.', 'error');
+      return;
+    }
+    if (!Number.isInteger(workingDays) || workingDays < 1 || workingDays > 31) {
+      showToast('Working days must be between 1 and 31.', 'error');
+      return;
+    }
+    let bonusMinor = 0;
+    let advanceRecoveryMinor = 0;
+    let shortageDeductionMinor = 0;
+    try {
+      bonusMinor = rupeesToPaise(adjBonusRs.trim() || '0');
+      advanceRecoveryMinor = rupeesToPaise(adjAdvanceRs.trim() || '0');
+      shortageDeductionMinor = rupeesToPaise(adjShortageRs.trim() || '0');
+    } catch {
+      showToast('Please enter valid rupee amounts for bonus and deductions.', 'error');
+      return;
+    }
+    if (bonusMinor < 0 || advanceRecoveryMinor < 0 || shortageDeductionMinor < 0) {
+      showToast('Amounts cannot be negative.', 'error');
+      return;
+    }
+
+    setBusyAction(true);
+    try {
+      await salaryApi.adjustStatement(adjustRow.statementId, {
+        payableDays,
+        workingDays,
+        bonusMinor,
+        advanceRecoveryMinor,
+        shortageDeductionMinor,
+        notes: adjNotes.trim() || undefined,
+      });
+      showToast(`Salary adjustments saved for ${adjustRow.fullName}.`);
+      setAdjustRow(null);
+      await loadAll();
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError ? err.userMessage : 'Could not update salary statement.',
+        'error',
+      );
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
   const handleAssignSubstitute = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busyAction) return;
@@ -90,12 +192,13 @@ export default function SalariesPage() {
     }
   };
 
-  const handleCancelSub = async (id: string) => {
-    if (busyAction) return;
+  const handleCancelSub = async () => {
+    if (!cancelSubTarget || busyAction) return;
     setBusyAction(true);
     try {
-      await salaryApi.cancelSubstitution(id);
+      await salaryApi.cancelSubstitution(cancelSubTarget.id);
       showToast('Leave cover cancelled.');
+      setCancelSubTarget(null);
       await loadAll();
     } catch (err) {
       showToast(
@@ -112,7 +215,8 @@ export default function SalariesPage() {
     setBusyAction(true);
     try {
       await salaryApi.generateStatements(month);
-      showToast(`Monthly salary statements generated for ${month}.`);
+      showToast(`Monthly salary statements locked for ${month}.`);
+      setConfirmLockOpen(false);
       await loadAll();
     } catch (err) {
       showToast(
@@ -124,12 +228,13 @@ export default function SalariesPage() {
     }
   };
 
-  const handleMarkPaid = async (statementId: string, name: string) => {
-    if (busyAction) return;
+  const handleMarkPaid = async (paymentRef: string) => {
+    if (!markPaidRow?.statementId || busyAction) return;
     setBusyAction(true);
     try {
-      await salaryApi.markPaid(statementId, 'Paid via Admin panel');
-      showToast(`Marked salary paid for ${name}.`);
+      await salaryApi.markPaid(markPaidRow.statementId, paymentRef.trim() || 'Paid via Admin panel');
+      showToast(`Marked salary paid for ${markPaidRow.fullName}.`);
+      setMarkPaidRow(null);
       await loadAll();
     } catch (err) {
       showToast(
@@ -141,6 +246,55 @@ export default function SalariesPage() {
     }
   };
 
+  const handleExportCsv = () => {
+    if (!summary || summary.items.length === 0) {
+      showToast('No salary rows to export for this month.', 'info');
+      return;
+    }
+    downloadCsv(
+      `salaries-${summary.periodMonth}.csv`,
+      [
+        'Partner Name',
+        'Phone',
+        'Pay Plan',
+        'Own Litres',
+        'Substitute Litres',
+        'Total Litres',
+        'Payable Days',
+        'Working Days',
+        'Bonus (₹)',
+        'Advance Recovery (₹)',
+        'Shortage Deduction (₹)',
+        'Net Payable (₹)',
+        'Status',
+      ],
+      summary.items.map((row) => [
+        row.fullName,
+        row.phone,
+        row.payPlanType === 'SALARIED'
+          ? `Fixed Monthly (${formatPaise(row.baseSalaryMinor ?? 0)})`
+          : row.salaryMode === 'PERCENTAGE'
+            ? `${(row.commissionBps / 100).toFixed(1)}% Commission`
+            : `${formatPaise(row.ratePerLitreMinor)} / L`,
+        (row.ownVolumeMl / 1000).toFixed(2),
+        (row.substituteVolumeMl / 1000).toFixed(2),
+        row.totalLitres.toFixed(2),
+        row.payableDays ?? 26,
+        row.workingDays ?? 26,
+        ((row.bonusMinor ?? 0) / 100).toFixed(2),
+        ((row.advanceRecoveryMinor ?? 0) / 100).toFixed(2),
+        ((row.shortageDeductionMinor ?? 0) / 100).toFixed(2),
+        (row.grossSalaryMinor / 100).toFixed(2),
+        row.statementStatus === 'PAID'
+          ? 'Paid'
+          : row.statementId
+            ? 'Statement Locked'
+            : 'Live Estimate',
+      ]),
+    );
+    showToast(`Exported ${summary.items.length} salary rows.`);
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -149,10 +303,10 @@ export default function SalariesPage() {
             Partner Salaries & Leave Route Cover
           </h1>
           <p className="mt-0.5 text-sm text-hills-secondary">
-            Per-litre or percentage salary calculation with automatic credit when a substitute covers a leave route
+            Monthly payroll for fixed-salary and per-litre partners, with adjustments and leave route substitutions
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <input
             type="month"
             aria-label="Salary month"
@@ -162,8 +316,17 @@ export default function SalariesPage() {
           />
           <button
             type="button"
+            onClick={handleExportCsv}
+            disabled={!summary || summary.items.length === 0}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-white px-3.5 py-2 text-sm font-semibold text-hills-text hover:bg-hills-subtle disabled:opacity-50"
+          >
+            <Download className="h-4 w-4" />
+            Export CSV
+          </button>
+          <button
+            type="button"
             disabled={busyAction}
-            onClick={() => void handleGenerate()}
+            onClick={() => setConfirmLockOpen(true)}
             className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
           >
             <Wallet className="h-4 w-4" />
@@ -174,12 +337,45 @@ export default function SalariesPage() {
 
       {errorMsg ? <ErrorBanner message={errorMsg} onRetry={() => void loadAll()} /> : null}
 
+      {/* Payroll KPI Strip */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="rounded-2xl border border-hills-border bg-hills-surface p-4">
+          <p className="text-xs font-medium uppercase tracking-wide text-hills-muted">Partners</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-hills-text">
+            {summary?.items.length ?? 0}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-hills-border bg-hills-surface p-4">
+          <p className="text-xs font-medium uppercase tracking-wide text-hills-muted">Total Litres</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-hills-text">
+            {summary?.totalLitres ?? 0} L
+          </p>
+        </div>
+        <div className="rounded-2xl border border-hills-border bg-hills-surface p-4">
+          <p className="text-xs font-medium uppercase tracking-wide text-hills-muted">Total Payable</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-hills-green">
+            {formatPaise(summary?.totalSalaryMinor ?? 0)}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-hills-border bg-hills-surface p-4">
+          <p className="text-xs font-medium uppercase tracking-wide text-hills-muted">Paid Out</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-hills-text">
+            {paidCount} / {summary?.items.length ?? 0}
+          </p>
+        </div>
+      </div>
+
       {/* Monthly Salary Table */}
       <div className="rounded-2xl border border-hills-border bg-hills-surface p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold text-hills-text">
-            Monthly Delivery Earnings ({summary?.periodMonth ?? month})
-          </h2>
+          <div>
+            <h2 className="text-base font-semibold text-hills-text">
+              Monthly Delivery Payroll ({summary?.periodMonth ?? month})
+            </h2>
+            <p className="text-xs text-hills-muted">
+              Click &quot;Lock Month Statements&quot; first to add bonuses, deductions, attendance days, or mark salaries paid.
+            </p>
+          </div>
           {summary ? (
             <p className="text-sm font-semibold text-hills-green">
               Total: {summary.totalLitres} L · {formatPaise(summary.totalSalaryMinor)}
@@ -187,11 +383,11 @@ export default function SalariesPage() {
           ) : null}
         </div>
         {loading ? (
-          <TableSkeleton rows={4} cols={6} />
+          <TableSkeleton rows={4} cols={7} />
         ) : !summary || summary.items.length === 0 ? (
           <EmptyState
             title="No salary records yet"
-            description="As delivery partners mark milk deliveries completed, their per-litre earnings calculate here automatically."
+            description="As delivery partners mark milk deliveries completed, their monthly earnings calculate here automatically."
           />
         ) : (
           <div className="overflow-x-auto">
@@ -199,53 +395,106 @@ export default function SalariesPage() {
               <thead>
                 <tr className="border-b border-hills-border text-xs uppercase tracking-wider text-hills-muted">
                   <th className="py-2.5 pr-4">Delivery Partner</th>
-                  <th className="py-2.5 px-3">Rate Rule</th>
+                  <th className="py-2.5 px-3">Pay Rule</th>
                   <th className="py-2.5 px-3 text-right">Own Litres</th>
-                  <th className="py-2.5 px-3 text-right">Substitute Litres</th>
-                  <th className="py-2.5 px-3 text-right">Gross Salary</th>
-                  <th className="py-2.5 pl-3 text-right">Status</th>
+                  <th className="py-2.5 px-3 text-right">Cover Litres</th>
+                  <th className="py-2.5 px-3">Adjustments</th>
+                  <th className="py-2.5 px-3 text-right">Net Payable</th>
+                  <th className="py-2.5 pl-3 text-right">Status & Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-hills-border">
-                {summary.items.map((row) => (
-                  <tr key={row.deliveryBoyId} className="hover:bg-hills-canvas/40">
-                    <td className="py-3 pr-4">
-                      <p className="font-semibold text-hills-text">{row.fullName}</p>
-                      <p className="text-xs text-hills-muted">{row.phone}</p>
-                    </td>
-                    <td className="py-3 px-3 text-xs text-hills-secondary">
-                      {row.salaryMode === 'PERCENTAGE'
-                        ? `${(row.commissionBps / 100).toFixed(1)}% of sales`
-                        : `${formatPaise(row.ratePerLitreMinor)} / litre`}
-                    </td>
-                    <td className="py-3 px-3 text-right tabular-nums">
-                      {(row.ownVolumeMl / 1000).toFixed(1)} L
-                    </td>
-                    <td className="py-3 px-3 text-right tabular-nums text-hills-green font-medium">
-                      {(row.substituteVolumeMl / 1000).toFixed(1)} L
-                    </td>
-                    <td className="py-3 px-3 text-right tabular-nums font-bold text-hills-text">
-                      {formatPaise(row.grossSalaryMinor)}
-                    </td>
-                    <td className="py-3 pl-3 text-right">
-                      {row.statementStatus === 'PAID' ? (
-                        <StatusBadge label="Paid" tone="green" />
-                      ) : row.statementId ? (
-                        <button
-                          type="button"
-                          disabled={busyAction}
-                          onClick={() => void handleMarkPaid(row.statementId!, row.fullName)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-3 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover"
-                        >
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          Mark Paid
-                        </button>
-                      ) : (
-                        <StatusBadge label="Live Meter" tone="neutral" />
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                {summary.items.map((row) => {
+                  const hasAdj =
+                    (row.bonusMinor ?? 0) > 0 ||
+                    (row.advanceRecoveryMinor ?? 0) > 0 ||
+                    (row.shortageDeductionMinor ?? 0) > 0 ||
+                    row.payPlanType === 'SALARIED';
+                  return (
+                    <tr key={row.deliveryBoyId} className="hover:bg-hills-canvas/40">
+                      <td className="py-3 pr-4">
+                        <p className="font-semibold text-hills-text">{row.fullName}</p>
+                        <p className="text-xs text-hills-muted">{row.phone}</p>
+                      </td>
+                      <td className="py-3 px-3 text-xs text-hills-secondary">
+                        {row.payPlanType === 'SALARIED' ? (
+                          <span className="font-medium text-hills-text">
+                            Salaried · {formatPaise(row.baseSalaryMinor ?? 0)}/mo
+                          </span>
+                        ) : row.salaryMode === 'PERCENTAGE' ? (
+                          `${(row.commissionBps / 100).toFixed(1)}% of sales`
+                        ) : (
+                          `${formatPaise(row.ratePerLitreMinor)} / litre`
+                        )}
+                      </td>
+                      <td className="py-3 px-3 text-right tabular-nums">
+                        {(row.ownVolumeMl / 1000).toFixed(1)} L
+                      </td>
+                      <td className="py-3 px-3 text-right tabular-nums font-medium text-hills-green">
+                        {(row.substituteVolumeMl / 1000).toFixed(1)} L
+                      </td>
+                      <td className="py-3 px-3 text-xs">
+                        {hasAdj ? (
+                          <div className="space-y-0.5 text-hills-secondary">
+                            {row.payPlanType === 'SALARIED' ? (
+                              <p>
+                                Days: {row.payableDays ?? 26}/{row.workingDays ?? 26}
+                              </p>
+                            ) : null}
+                            {(row.bonusMinor ?? 0) > 0 ? (
+                              <p className="text-hills-green">
+                                +{formatPaise(row.bonusMinor ?? 0)} bonus
+                              </p>
+                            ) : null}
+                            {(row.advanceRecoveryMinor ?? 0) > 0 ? (
+                              <p className="text-amber-700">
+                                -{formatPaise(row.advanceRecoveryMinor ?? 0)} advance
+                              </p>
+                            ) : null}
+                            {(row.shortageDeductionMinor ?? 0) > 0 ? (
+                              <p className="text-hills-danger">
+                                -{formatPaise(row.shortageDeductionMinor ?? 0)} shortage
+                              </p>
+                            ) : null}
+                          </div>
+                        ) : (
+                          <span className="text-hills-muted">—</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 text-right tabular-nums font-bold text-hills-text">
+                        {formatPaise(row.grossSalaryMinor)}
+                      </td>
+                      <td className="py-3 pl-3 text-right">
+                        {row.statementStatus === 'PAID' ? (
+                          <StatusBadge label="Paid" tone="green" />
+                        ) : row.statementId ? (
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              disabled={busyAction}
+                              onClick={() => openAdjustModal(row)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-semibold text-hills-text hover:bg-hills-subtle"
+                            >
+                              <SlidersHorizontal className="h-3.5 w-3.5" />
+                              Adjust
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyAction}
+                              onClick={() => setMarkPaidRow(row)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-3 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              Mark Paid
+                            </button>
+                          </div>
+                        ) : (
+                          <StatusBadge label="Live Estimate" tone="neutral" />
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -360,45 +609,240 @@ export default function SalariesPage() {
         </form>
 
         <div className="rounded-2xl border border-hills-border bg-hills-surface p-5 space-y-4">
-          <h2 className="text-base font-semibold text-hills-text">
-            Active Leave Substitutions ({subs.length})
-          </h2>
-          {subs.length === 0 ? (
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-hills-text">
+              Active Leave Substitutions ({activeSubs.length})
+            </h2>
+            {expiredSubs.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setShowExpiredSubs((v) => !v)}
+                className="text-xs font-semibold text-hills-green hover:underline"
+              >
+                {showExpiredSubs
+                  ? 'Hide past covers'
+                  : `Show ${expiredSubs.length} past cover${expiredSubs.length === 1 ? '' : 's'}`}
+              </button>
+            ) : null}
+          </div>
+          {visibleSubs.length === 0 ? (
             <EmptyState
               title="No active leave covers"
               description="All delivery partners are currently running their own regular routes."
             />
           ) : (
             <div className="space-y-3">
-              {subs.map((s) => (
-                <div
-                  key={s.id}
-                  className="flex items-start justify-between gap-3 rounded-xl border border-hills-border bg-hills-canvas/40 p-3.5"
-                >
-                  <div>
-                    <p className="text-sm font-semibold text-hills-text">
-                      {s.substituteDeliveryBoyName} covering for {s.absentDeliveryBoyName}
-                    </p>
-                    <p className="text-xs text-hills-secondary">
-                      {s.startDate} to {s.endDate}
-                      {s.reason ? ` · ${s.reason}` : ''}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={busyAction}
-                    onClick={() => void handleCancelSub(s.id)}
-                    aria-label="Cancel substitution"
-                    className="rounded-lg border border-red-200 bg-red-50 p-1.5 text-hills-danger hover:bg-red-100"
+              {visibleSubs.map((s) => {
+                const isExpired = s.endDate < todayIst;
+                return (
+                  <div
+                    key={s.id}
+                    className={`flex items-start justify-between gap-3 rounded-xl border p-3.5 ${
+                      isExpired
+                        ? 'border-hills-border/60 bg-hills-canvas/20 opacity-75'
+                        : 'border-hills-border bg-hills-canvas/40'
+                    }`}
                   >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              ))}
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-semibold text-hills-text">
+                          {s.substituteDeliveryBoyName} covering for {s.absentDeliveryBoyName}
+                        </p>
+                        {isExpired ? <StatusBadge label="Ended" tone="neutral" /> : null}
+                      </div>
+                      <p className="text-xs text-hills-secondary">
+                        {s.startDate} to {s.endDate}
+                        {s.zoneName ? ` · ${s.zoneName}` : ''}
+                        {s.reason ? ` · ${s.reason}` : ''}
+                      </p>
+                    </div>
+                    {!isExpired ? (
+                      <button
+                        type="button"
+                        disabled={busyAction}
+                        onClick={() => setCancelSubTarget(s)}
+                        aria-label="Cancel substitution"
+                        className="rounded-lg border border-red-200 bg-red-50 p-1.5 text-hills-danger hover:bg-red-100"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    ) : null}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
       </div>
+
+      {/* Salary Adjustment Modal */}
+      {adjustRow ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-hills-text/50 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <form
+            onSubmit={handleSaveAdjustments}
+            className="w-full max-w-md rounded-2xl border border-hills-border bg-white p-6 shadow-2xl space-y-4"
+          >
+            <div>
+              <h3 className="text-lg font-bold text-hills-text">
+                Adjust Salary — {adjustRow.fullName}
+              </h3>
+              <p className="text-xs text-hills-secondary">
+                {summary?.periodMonth ?? month} · Current payable:{' '}
+                {formatPaise(adjustRow.grossSalaryMinor)}
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="adj-payable-days" className="block text-xs font-medium">
+                  Payable Days (0–31)
+                </label>
+                <input
+                  id="adj-payable-days"
+                  type="number"
+                  min={0}
+                  max={31}
+                  required
+                  value={adjPayableDays}
+                  onChange={(e) => setAdjPayableDays(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="adj-working-days" className="block text-xs font-medium">
+                  Month Working Days
+                </label>
+                <input
+                  id="adj-working-days"
+                  type="number"
+                  min={1}
+                  max={31}
+                  required
+                  value={adjWorkingDays}
+                  onChange={(e) => setAdjWorkingDays(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+            <div>
+              <label htmlFor="adj-bonus" className="block text-xs font-medium">
+                Bonus / Incentive (₹)
+              </label>
+              <input
+                id="adj-bonus"
+                type="number"
+                min={0}
+                step="0.01"
+                value={adjBonusRs}
+                onChange={(e) => setAdjBonusRs(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="adj-advance" className="block text-xs font-medium">
+                  Advance Recovery (₹)
+                </label>
+                <input
+                  id="adj-advance"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={adjAdvanceRs}
+                  onChange={(e) => setAdjAdvanceRs(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="adj-shortage" className="block text-xs font-medium">
+                  Shortage Deduction (₹)
+                </label>
+                <input
+                  id="adj-shortage"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={adjShortageRs}
+                  onChange={(e) => setAdjShortageRs(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+            <div>
+              <label htmlFor="adj-notes" className="block text-xs font-medium">
+                Adjustment Note (optional)
+              </label>
+              <input
+                id="adj-notes"
+                type="text"
+                value={adjNotes}
+                onChange={(e) => setAdjNotes(e.target.value)}
+                placeholder="e.g. Festival bonus / cash shortage deduction"
+                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setAdjustRow(null)}
+                className="rounded-xl border border-hills-border px-4 py-2 text-sm font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busyAction}
+                className="rounded-xl bg-hills-green px-4 py-2 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
+              >
+                {busyAction ? 'Saving...' : 'Save Adjustments'}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
+      <ConfirmDialog
+        open={confirmLockOpen}
+        onClose={() => setConfirmLockOpen(false)}
+        onConfirm={() => void handleGenerate()}
+        title={`Lock Salary Statements for ${month}?`}
+        description="This generates or refreshes draft payroll statements for all unpaid partners so you can apply bonuses/deductions and mark salaries paid. Already paid statements remain untouched."
+        confirmLabel="Lock Statements"
+        tone="primary"
+        isSubmitting={busyAction}
+      />
+
+      <ConfirmDialog
+        open={Boolean(markPaidRow)}
+        onClose={() => setMarkPaidRow(null)}
+        onConfirm={(note) => void handleMarkPaid(note)}
+        title={`Mark Salary Paid — ${markPaidRow?.fullName ?? ''}`}
+        description={`Confirm payout of ${formatPaise(markPaidRow?.grossSalaryMinor ?? 0)} for ${month}. Add the payment reference (UPI/Bank UTR or Cash voucher) below.`}
+        confirmLabel="Confirm Paid"
+        tone="primary"
+        requireReason
+        reasonLabel="Payment reference / UTR or cash note"
+        reasonPlaceholder="e.g. UPI Ref 412398765432 / Paid in cash"
+        isSubmitting={busyAction}
+      />
+
+      <ConfirmDialog
+        open={Boolean(cancelSubTarget)}
+        onClose={() => setCancelSubTarget(null)}
+        onConfirm={() => void handleCancelSub()}
+        title="Cancel Leave Route Cover?"
+        description={
+          cancelSubTarget
+            ? `Remove ${cancelSubTarget.substituteDeliveryBoyName} from covering ${cancelSubTarget.absentDeliveryBoyName}'s route (${cancelSubTarget.startDate} to ${cancelSubTarget.endDate})?`
+            : ''
+        }
+        confirmLabel="Cancel Cover"
+        tone="danger"
+        isSubmitting={busyAction}
+      />
     </div>
   );
 }

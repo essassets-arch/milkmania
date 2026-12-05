@@ -79,6 +79,8 @@ export class AuditService {
         { entityType: { contains: q, mode: 'insensitive' } },
         { entityId: { contains: q, mode: 'insensitive' } },
         { reason: { contains: q, mode: 'insensitive' } },
+        { actorUser: { fullName: { contains: q, mode: 'insensitive' } } },
+        { actorUser: { phone: { contains: q, mode: 'insensitive' } } },
       ];
     }
     if (query.fromDate || query.toDate) {

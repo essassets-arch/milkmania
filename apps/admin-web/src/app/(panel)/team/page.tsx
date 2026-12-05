@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Eye, EyeOff, Plus, Shield, UserPlus } from 'lucide-react';
+import { Eye, EyeOff, Pencil, Plus, Shield, Trash2, UserPlus } from 'lucide-react';
 import { STAFF_PERMISSION_LABELS, STAFF_PERMISSIONS } from '@milkmania/shared';
 import { teamApi, type StaffRoleDto, type StaffUserDto } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
@@ -18,11 +19,13 @@ export default function TeamPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [roleDrawer, setRoleDrawer] = useState(false);
+  const [editingRole, setEditingRole] = useState<StaffRoleDto | null>(null);
   const [rName, setRName] = useState('');
   const [rDesc, setRDesc] = useState('');
   const [rPerms, setRPerms] = useState<string[]>(['MANAGE_ORDERS', 'MANAGE_TICKETS']);
 
   const [staffDrawer, setStaffDrawer] = useState(false);
+  const [editingStaff, setEditingStaff] = useState<StaffUserDto | null>(null);
   const [sName, setSName] = useState('');
   const [sPhone, setSPhone] = useState('');
   const [sEmail, setSEmail] = useState('');
@@ -31,6 +34,10 @@ export default function TeamPage() {
   const [sRoleId, setSRoleId] = useState('');
   const [saving, setSaving] = useState(false);
   const [togglingStaffId, setTogglingStaffId] = useState<string | null>(null);
+
+  const [deleteRoleTarget, setDeleteRoleTarget] = useState<StaffRoleDto | null>(null);
+  const [deleteStaffTarget, setDeleteStaffTarget] = useState<StaffUserDto | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const loadAll = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
@@ -66,51 +73,154 @@ export default function TeamPage() {
     );
   };
 
-  const handleCreateRole = async (e: React.FormEvent) => {
+  const openCreateRole = () => {
+    setEditingRole(null);
+    setRName('');
+    setRDesc('');
+    setRPerms(['MANAGE_ORDERS', 'MANAGE_TICKETS']);
+    setRoleDrawer(true);
+  };
+
+  const openEditRole = (role: StaffRoleDto) => {
+    setEditingRole(role);
+    setRName(role.name);
+    setRDesc(role.description ?? '');
+    setRPerms([...role.permissions]);
+    setRoleDrawer(true);
+  };
+
+  const openCreateStaff = () => {
+    setEditingStaff(null);
+    setSName('');
+    setSPhone('');
+    setSEmail('');
+    setSPass('');
+    setShowPass(false);
+    setSRoleId(roles[0]?.id ?? '');
+    setStaffDrawer(true);
+  };
+
+  const openEditStaff = (u: StaffUserDto) => {
+    setEditingStaff(u);
+    setSName(u.fullName);
+    setSPhone(u.phone);
+    setSEmail(u.email ?? '');
+    setSPass('');
+    setShowPass(false);
+    setSRoleId(u.staffRole?.id ?? roles[0]?.id ?? '');
+    setStaffDrawer(true);
+  };
+
+  const handleSaveRole = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving) return;
+    if (rPerms.length === 0) {
+      showToast('Select at least one permission for this role.', 'error');
+      return;
+    }
     setSaving(true);
     try {
-      await teamApi.createRole({
-        name: rName.trim(),
-        description: rDesc.trim() || undefined,
-        permissions: rPerms,
-      });
-      showToast(`Created role "${rName.trim()}".`);
+      if (editingRole) {
+        await teamApi.updateRole(editingRole.id, {
+          name: rName.trim(),
+          description: rDesc.trim() || null,
+          permissions: rPerms,
+        });
+        showToast(`Updated role "${rName.trim()}".`);
+      } else {
+        await teamApi.createRole({
+          name: rName.trim(),
+          description: rDesc.trim() || undefined,
+          permissions: rPerms,
+        });
+        showToast(`Created role "${rName.trim()}".`);
+      }
       setRoleDrawer(false);
-      setRName('');
-      setRDesc('');
+      setEditingRole(null);
       await loadAll();
     } catch (err) {
-      showToast(err instanceof ApiClientError ? err.userMessage : 'Could not create role.', 'error');
+      showToast(
+        err instanceof ApiClientError ? err.userMessage : 'Could not save role.',
+        'error',
+      );
     } finally {
       setSaving(false);
     }
   };
 
-  const handleCreateStaff = async (e: React.FormEvent) => {
+  const handleSaveStaff = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving) return;
     setSaving(true);
     try {
-      await teamApi.createStaff({
-        fullName: sName.trim(),
-        phone: sPhone.trim(),
-        email: sEmail.trim() || undefined,
-        password: sPass,
-        staffRoleId: sRoleId,
-      });
-      showToast(`Added team member "${sName.trim()}".`);
+      if (editingStaff) {
+        await teamApi.updateStaff(editingStaff.id, {
+          fullName: sName.trim(),
+          phone: sPhone.trim(),
+          email: sEmail.trim() || null,
+          staffRoleId: sRoleId,
+          ...(sPass.trim().length > 0 ? { password: sPass } : {}),
+        });
+        showToast(
+          `Updated "${sName.trim()}"${sPass.trim() ? ' (password reset)' : ''}.`,
+        );
+      } else {
+        await teamApi.createStaff({
+          fullName: sName.trim(),
+          phone: sPhone.trim(),
+          email: sEmail.trim() || undefined,
+          password: sPass,
+          staffRoleId: sRoleId,
+        });
+        showToast(`Added team member "${sName.trim()}". They can sign in on the Admin portal.`);
+      }
       setStaffDrawer(false);
-      setSName('');
-      setSPhone('');
-      setSEmail('');
+      setEditingStaff(null);
       setSPass('');
       await loadAll();
     } catch (err) {
-      showToast(err instanceof ApiClientError ? err.userMessage : 'Could not add staff user.', 'error');
+      showToast(
+        err instanceof ApiClientError ? err.userMessage : 'Could not save team member.',
+        'error',
+      );
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleDeleteRole = async () => {
+    if (!deleteRoleTarget || deleting) return;
+    setDeleting(true);
+    try {
+      await teamApi.deleteRole(deleteRoleTarget.id);
+      showToast(`Deleted role "${deleteRoleTarget.name}".`);
+      setDeleteRoleTarget(null);
+      await loadAll();
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError ? err.userMessage : 'Could not delete role.',
+        'error',
+      );
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleDeleteStaff = async () => {
+    if (!deleteStaffTarget || deleting) return;
+    setDeleting(true);
+    try {
+      await teamApi.deleteStaff(deleteStaffTarget.id);
+      showToast(`Removed team member "${deleteStaffTarget.fullName}".`);
+      setDeleteStaffTarget(null);
+      await loadAll();
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError ? err.userMessage : 'Could not remove team member.',
+        'error',
+      );
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -122,13 +232,13 @@ export default function TeamPage() {
             Team &amp; Sub-User Permissions
           </h1>
           <p className="mt-0.5 text-sm text-hills-secondary">
-            Create custom roles with exact screen permissions and assign sub-users to help run daily operations
+            Create custom roles with exact screen permissions — sub-users sign in at this portal and see only their allowed screens
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => setRoleDrawer(true)}
+            onClick={openCreateRole}
             className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-white px-4 py-2 text-sm font-semibold text-hills-text hover:bg-hills-subtle"
           >
             <Plus className="h-4 w-4" />
@@ -136,8 +246,9 @@ export default function TeamPage() {
           </button>
           <button
             type="button"
-            onClick={() => setStaffDrawer(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-sm font-semibold text-white hover:bg-hills-green-hover"
+            onClick={openCreateStaff}
+            disabled={roles.length === 0}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-50"
           >
             <UserPlus className="h-4 w-4" />
             Add Sub-User
@@ -160,14 +271,36 @@ export default function TeamPage() {
             <EmptyState
               title="No custom roles yet"
               description="Create roles like Operations Manager or Catalog Editor to delegate access safely."
+              actionLabel="New Role"
+              onAction={openCreateRole}
             />
           ) : (
             <div className="space-y-3">
               {roles.map((r) => (
                 <div key={r.id} className="rounded-xl border border-hills-border bg-hills-canvas/40 p-3.5 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <p className="font-semibold text-hills-text">{r.name}</p>
-                    <span className="text-xs text-hills-muted">{r._count?.users ?? 0} users</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-hills-text">{r.name}</p>
+                      <span className="text-xs text-hills-muted">{r._count?.users ?? 0} users</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openEditRole(r)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+                      >
+                        <Pencil className="h-3 w-3" />
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteRoleTarget(r)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-xs font-medium text-hills-danger hover:bg-red-100"
+                        aria-label={`Delete role ${r.name}`}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
                   </div>
                   {r.description ? <p className="text-xs text-hills-secondary">{r.description}</p> : null}
                   <div className="flex flex-wrap gap-1.5">
@@ -196,14 +329,14 @@ export default function TeamPage() {
               title="No sub-users added yet"
               description="Add team members and assign them a custom permission role."
               actionLabel="Add Sub-User"
-              onAction={() => setStaffDrawer(true)}
+              onAction={openCreateStaff}
             />
           ) : (
             <div className="space-y-3">
               {staff.map((u) => (
                 <div
                   key={u.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-hills-border bg-hills-canvas/40 p-3.5"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hills-border bg-hills-canvas/40 p-3.5"
                 >
                   <div>
                     <p className="font-semibold text-hills-text">{u.fullName}</p>
@@ -214,11 +347,19 @@ export default function TeamPage() {
                       Role: {u.staffRole?.name ?? 'Unassigned'}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <StatusBadge
                       label={u.isActive ? 'Active' : 'Paused'}
                       tone={u.isActive ? 'green' : 'neutral'}
                     />
+                    <button
+                      type="button"
+                      onClick={() => openEditStaff(u)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+                    >
+                      <Pencil className="h-3 w-3" />
+                      Edit
+                    </button>
                     <button
                       type="button"
                       disabled={togglingStaffId === u.id}
@@ -250,6 +391,14 @@ export default function TeamPage() {
                           ? 'Pause'
                           : 'Enable'}
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteStaffTarget(u)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-xs font-medium text-hills-danger hover:bg-red-100"
+                      aria-label={`Remove ${u.fullName}`}
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
                   </div>
                 </div>
               ))}
@@ -258,9 +407,16 @@ export default function TeamPage() {
         </div>
       </div>
 
-      {/* Create Role Drawer */}
-      <SlideOverDrawer open={roleDrawer} onClose={() => setRoleDrawer(false)} title="Create Permission Role">
-        <form onSubmit={handleCreateRole} className="space-y-4">
+      {/* Create / Edit Role Drawer */}
+      <SlideOverDrawer
+        open={roleDrawer}
+        onClose={() => {
+          setRoleDrawer(false);
+          setEditingRole(null);
+        }}
+        title={editingRole ? `Edit Role: ${editingRole.name}` : 'Create Permission Role'}
+      >
+        <form onSubmit={handleSaveRole} className="space-y-4">
           <div>
             <label htmlFor="r-name" className="block text-sm font-medium">Role Name *</label>
             <input
@@ -307,16 +463,23 @@ export default function TeamPage() {
           <button
             type="submit"
             disabled={saving}
-            className="w-full rounded-xl bg-hills-green py-2.5 text-sm font-semibold text-white"
+            className="w-full rounded-xl bg-hills-green py-2.5 text-sm font-semibold text-white disabled:opacity-60"
           >
-            {saving ? 'Saving...' : 'Create Role'}
+            {saving ? 'Saving...' : editingRole ? 'Save Role Changes' : 'Create Role'}
           </button>
         </form>
       </SlideOverDrawer>
 
-      {/* Create Staff Drawer */}
-      <SlideOverDrawer open={staffDrawer} onClose={() => setStaffDrawer(false)} title="Add Sub-User">
-        <form onSubmit={handleCreateStaff} autoComplete="off" className="space-y-4">
+      {/* Create / Edit Staff Drawer */}
+      <SlideOverDrawer
+        open={staffDrawer}
+        onClose={() => {
+          setStaffDrawer(false);
+          setEditingStaff(null);
+        }}
+        title={editingStaff ? `Edit Sub-User: ${editingStaff.fullName}` : 'Add Sub-User'}
+      >
+        <form onSubmit={handleSaveStaff} autoComplete="off" className="space-y-4">
           <div>
             <label htmlFor="s-name" className="block text-sm font-medium">Full Name *</label>
             <input
@@ -372,15 +535,20 @@ export default function TeamPage() {
             </select>
           </div>
           <div>
-            <label htmlFor="s-pass" className="block text-sm font-medium">Password * (min 8 chars)</label>
+            <label htmlFor="s-pass" className="block text-sm font-medium">
+              {editingStaff
+                ? 'Reset Password (optional, min 8 chars)'
+                : 'Password * (min 8 chars)'}
+            </label>
             <div className="relative mt-1">
               <input
                 id="s-pass"
                 name="staff-portal-password"
                 type={showPass ? 'text' : 'password'}
                 autoComplete="new-password"
-                minLength={8}
-                required
+                minLength={editingStaff ? undefined : 8}
+                required={!editingStaff}
+                placeholder={editingStaff ? 'Leave blank to keep current password' : ''}
                 value={sPass}
                 onChange={(e) => setSPass(e.target.value)}
                 className="w-full rounded-xl border border-hills-border py-2 pl-3 pr-10 text-sm"
@@ -398,12 +566,42 @@ export default function TeamPage() {
           <button
             type="submit"
             disabled={saving}
-            className="w-full rounded-xl bg-hills-green py-2.5 text-sm font-semibold text-white"
+            className="w-full rounded-xl bg-hills-green py-2.5 text-sm font-semibold text-white disabled:opacity-60"
           >
-            {saving ? 'Saving...' : 'Create Sub-User'}
+            {saving ? 'Saving...' : editingStaff ? 'Save Sub-User Changes' : 'Create Sub-User'}
           </button>
         </form>
       </SlideOverDrawer>
+
+      <ConfirmDialog
+        open={Boolean(deleteRoleTarget)}
+        title="Delete permission role?"
+        description={
+          deleteRoleTarget
+            ? `Delete "${deleteRoleTarget.name}"? Roles that still have assigned team members must be reassigned first.`
+            : ''
+        }
+        confirmLabel="Delete Role"
+        tone="danger"
+        isSubmitting={deleting}
+        onClose={() => setDeleteRoleTarget(null)}
+        onConfirm={() => void handleDeleteRole()}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteStaffTarget)}
+        title="Remove team member?"
+        description={
+          deleteStaffTarget
+            ? `Remove ${deleteStaffTarget.fullName} and immediately sign them out of the Admin portal?`
+            : ''
+        }
+        confirmLabel="Remove Member"
+        tone="danger"
+        isSubmitting={deleting}
+        onClose={() => setDeleteStaffTarget(null)}
+        onConfirm={() => void handleDeleteStaff()}
+      />
     </div>
   );
 }

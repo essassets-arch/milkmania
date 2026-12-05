@@ -2,9 +2,9 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Clock, LogOut, Save, ShieldCheck } from 'lucide-react';
+import { Clock, Eye, EyeOff, KeyRound, LogOut, Save, ShieldCheck } from 'lucide-react';
 import { rupeesToPaise } from '@milkmania/shared';
-import { settingsApi } from '@/lib/admin-api';
+import { authApi, settingsApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { ROLE_LABELS } from '@/lib/copy';
@@ -35,6 +35,14 @@ export default function SettingsPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [savingRules, setSavingRules] = useState(false);
   const [confirmMaintOpen, setConfirmMaintOpen] = useState(false);
+
+  // Change Password form
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [showCurrentPwd, setShowCurrentPwd] = useState(false);
+  const [showNewPwd, setShowNewPwd] = useState(false);
+  const [changingPwd, setChangingPwd] = useState(false);
 
   const loadRules = useCallback(async (signal?: AbortSignal) => {
     setLoadingRules(true);
@@ -147,6 +155,39 @@ export default function SettingsPage() {
     void executeSaveRules();
   };
 
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (changingPwd) return;
+    if (newPassword.length < 8) {
+      showToast('New password must be at least 8 characters long.', 'error');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      showToast('New password and confirmation do not match.', 'error');
+      return;
+    }
+    setChangingPwd(true);
+    try {
+      const res = await authApi.changePassword({
+        currentPassword,
+        newPassword,
+      });
+      showToast(res.message || 'Password updated successfully.');
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError
+          ? err.userMessage
+          : 'Could not update your password right now.',
+        'error',
+      );
+    } finally {
+      setChangingPwd(false);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div>
@@ -158,13 +199,16 @@ export default function SettingsPage() {
         </p>
       </div>
 
-      {loadError ? <ErrorBanner message={loadError} onRetry={() => void loadRules()} /> : null}
+      {loadError && user?.role === 'SUPER_ADMIN' ? (
+        <ErrorBanner message={loadError} onRetry={() => void loadRules()} />
+      ) : null}
 
-      {/* Daily Cutoff & Business Settings */}
-      <form
-        onSubmit={handleSaveRules}
-        className="rounded-2xl border border-hills-border bg-hills-surface p-6 shadow-sm space-y-5"
-      >
+      {/* Daily Cutoff & Business Settings (Super Admin only) */}
+      {user?.role === 'SUPER_ADMIN' ? (
+        <form
+          onSubmit={handleSaveRules}
+          className="rounded-2xl border border-hills-border bg-hills-surface p-6 shadow-sm space-y-5"
+        >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             <div className="rounded-xl bg-hills-green-soft p-2.5 text-hills-green">
@@ -390,6 +434,7 @@ export default function SettingsPage() {
           </>
         )}
       </form>
+      ) : null}
 
       {/* Profile Card */}
       <div className="rounded-2xl border border-hills-border bg-hills-surface p-6 shadow-sm space-y-5">
@@ -428,6 +473,94 @@ export default function SettingsPage() {
             Your session is protected with automatic expiry checks and secure sign-out.
           </span>
         </div>
+
+        {/* Change Password Form */}
+        <form
+          onSubmit={handleChangePassword}
+          className="rounded-xl border border-hills-border bg-hills-canvas/50 p-4 space-y-3"
+        >
+          <div className="flex items-center gap-2">
+            <KeyRound className="h-4 w-4 text-hills-green" />
+            <h3 className="text-sm font-semibold text-hills-text">Change Account Password</h3>
+          </div>
+          <p className="text-xs text-hills-secondary">
+            Updating your password automatically signs out any other open sessions on other devices.
+          </p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label htmlFor="pwd-current" className="block text-xs font-medium text-hills-secondary">
+                Current Password *
+              </label>
+              <div className="relative mt-1">
+                <input
+                  id="pwd-current"
+                  type={showCurrentPwd ? 'text' : 'password'}
+                  required
+                  autoComplete="current-password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="w-full rounded-xl border border-hills-border bg-white py-2 pl-3 pr-9 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCurrentPwd((v) => !v)}
+                  aria-label="Toggle current password visibility"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-hills-muted hover:text-hills-text"
+                >
+                  {showCurrentPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+            <div>
+              <label htmlFor="pwd-new" className="block text-xs font-medium text-hills-secondary">
+                New Password (8+ chars) *
+              </label>
+              <div className="relative mt-1">
+                <input
+                  id="pwd-new"
+                  type={showNewPwd ? 'text' : 'password'}
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full rounded-xl border border-hills-border bg-white py-2 pl-3 pr-9 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowNewPwd((v) => !v)}
+                  aria-label="Toggle new password visibility"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-hills-muted hover:text-hills-text"
+                >
+                  {showNewPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+            <div>
+              <label htmlFor="pwd-confirm" className="block text-xs font-medium text-hills-secondary">
+                Confirm New Password *
+              </label>
+              <input
+                id="pwd-confirm"
+                type={showNewPwd ? 'text' : 'password'}
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={confirmNewPassword}
+                onChange={(e) => setConfirmNewPassword(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+          <button
+            type="submit"
+            disabled={changingPwd}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
+          >
+            <KeyRound className="h-3.5 w-3.5" />
+            {changingPwd ? 'Updating Password...' : 'Update Password'}
+          </button>
+        </form>
 
         <button
           type="button"

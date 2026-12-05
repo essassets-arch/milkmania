@@ -6,6 +6,7 @@ import {
   ORDER_STATUS_LABELS,
   P2P_STATUS_LABELS,
   ROLE_LABELS,
+  formatInrFromMinor,
   getPlainErrorMessage,
   type CustomerSubmissionSource,
   type LedgerDirection,
@@ -37,6 +38,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   AUTH_LOGIN: 'Signed in',
   AUTH_REGISTER: 'Customer signed up',
   AUTH_LOGOUT: 'Signed out',
+  AUTH_PASSWORD_CHANGED: 'Password changed',
   AUTH_REFRESH_REUSE_DETECTED: 'Session safety lock',
   DELIVERY_BOY_CREATED: 'Delivery partner added',
   DELIVERY_BOY_UPDATED: 'Delivery partner updated',
@@ -71,21 +73,78 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   PROMO_BANNER_UPDATED: 'Promo banner updated',
   PROMO_BANNER_DELETED: 'Promo banner removed',
   ADDON_ORDER_PLACED: 'Extra product ordered',
+  ADDON_ORDER_CREATED_BY_ADMIN: 'Phone/WhatsApp order created',
   ADDON_ORDER_STATUS_UPDATED: 'Extra order status updated',
+  OPERATIONAL_RULES_UPDATED: 'Store settings updated',
+  POLICY_DOCUMENT_UPDATED: 'Store policy updated',
+  STAFF_ROLE_CREATED: 'Staff role created',
+  STAFF_ROLE_UPDATED: 'Staff role updated',
+  STAFF_ROLE_DELETED: 'Staff role removed',
+  STAFF_USER_CREATED: 'Team member added',
+  STAFF_USER_UPDATED: 'Team member updated',
+  STAFF_USER_DELETED: 'Team member removed',
+  COUPON_CREATED: 'Coupon or voucher created',
+  COUPON_UPDATED: 'Coupon or voucher updated',
+  COUPON_DELETED: 'Coupon or voucher removed',
+  COUPON_SHARED: 'Voucher marked shared',
+  VENDOR_CREATED: 'Milk vendor added',
+  VENDOR_UPDATED: 'Milk vendor updated',
+  VENDOR_DELETED: 'Milk vendor removed',
+  VENDOR_BATCH_DISPATCHED: 'Daily milk batch dispatched',
+  LEAKAGE_CLAIM_SUBMITTED: 'Leakage proof submitted',
+  LEAKAGE_CLAIM_REVIEWED: 'Leakage proof reviewed',
+  COD_COLLECTION_RECORDED: 'COD cash collected',
+  COD_HANDOVER_CONFIRMED: 'COD cash handover confirmed',
+  LEAVE_SUBSTITUTION_CREATED: 'Leave route cover assigned',
+  LEAVE_SUBSTITUTION_CANCELLED: 'Leave route cover cancelled',
+  SALARY_STATEMENTS_GENERATED: 'Monthly salary statements locked',
+  SALARY_STATEMENT_ADJUSTED: 'Salary statement adjusted',
+  SALARY_STATEMENT_PAID: 'Partner salary marked paid',
+  FINANCE_ADJUSTMENT_CREATED: 'Customer bill adjusted',
+  FINANCE_WALLET_ADJUSTED: 'Customer wallet adjusted',
+  FINANCE_REFUND_PROCESSED: 'Customer refund issued',
+  PREPAID_PACK_CREATED: 'Prepaid saver pack added',
+  PREPAID_PACK_UPDATED: 'Prepaid saver pack updated',
+  PREPAID_PACK_DELETED: 'Prepaid saver pack removed',
+  PREPAID_PACK_PURCHASED: 'Prepaid saver pack purchased',
+  SUPPORT_TICKET_CREATED: 'Support ticket opened',
+  SUPPORT_TICKET_UPDATED: 'Support ticket updated',
+  REVIEW_APPROVED: 'Customer review approved',
+  REVIEW_DELETED: 'Customer review removed',
+  DELIVERY_MARKED_DELIVERED: 'Doorstep delivery marked complete',
 };
 
 export const ENTITY_TYPE_LABELS: Record<string, string> = {
-  User: 'Account',
+  User: 'Account & Team',
+  StaffRole: 'Team role',
   DeliveryBoyProfile: 'Delivery partner',
   DeliveryZone: 'Delivery area',
   CustomerProfile: 'Customer',
   CustomerLeaveRange: 'Away dates',
   MilkPouch: 'Milk size',
   IncomingMilkSupply: 'Milk supply',
+  VendorProfile: 'Milk vendor',
+  VendorDailyBatch: 'Vendor milk batch',
+  LeakageClaim: 'Leakage proof',
+  CodCashCollection: 'COD cash collection',
+  CodCashHandover: 'COD cash handover',
+  DeliverySalaryStatement: 'Partner salary',
+  DeliveryBoyLeaveSubstitution: 'Leave route cover',
   P2pPaymentSubmission: 'Payment check',
+  LedgerEntry: 'Billing & ledger',
+  RefundRecord: 'Customer refund',
   AddonProduct: 'Extra product',
   PromoBanner: 'Promo banner',
   AddonOrder: 'Extra order',
+  Coupon: 'Coupon & voucher',
+  PrepaidPackOffer: 'Prepaid saver pack',
+  CustomerPrepaidPurchase: 'Prepaid pack purchase',
+  ServiceablePincode: 'Serviceable pincode',
+  SupportTicket: 'Support ticket',
+  CustomerReview: 'Customer review',
+  PolicyDocument: 'Store policy',
+  FaqItem: 'Store FAQ',
+  OperationalRule: 'Store settings',
 };
 
 const HTTP_STATUS_TERMS = new Set(['401', '403', '500']);
@@ -107,12 +166,32 @@ export function sanitizePlainText(input: string): string {
   return out.replace(/\s{2,}/g, ' ').trim();
 }
 
-export function formatAuditDetailValue(value: unknown): string {
+export function formatAuditFieldLabel(fieldKey: string): string {
+  const stripped = fieldKey
+    .replace(/Minor$/i, '')
+    .replace(/Bps$/i, ' (%)')
+    .replace(/Ml$/i, ' (Litres)');
+  const spaced = stripped.replace(/([a-z])([A-Z])/g, '$1 $2');
+  const titled = spaced.charAt(0).toUpperCase() + spaced.slice(1);
+  return sanitizePlainText(titled) || 'Detail';
+}
+
+export function formatAuditDetailValue(value: unknown, fieldKey?: string): string {
   if (value === null || value === undefined) {
     return '—';
   }
   if (typeof value === 'number') {
-    return Number.isFinite(value) ? String(value) : '—';
+    if (!Number.isFinite(value)) return '—';
+    if (fieldKey && /minor$/i.test(fieldKey)) {
+      return formatInrFromMinor(value);
+    }
+    if (fieldKey && /bps$/i.test(fieldKey)) {
+      return `${(value / 100).toFixed(2).replace(/\.00$/, '')}%`;
+    }
+    if (fieldKey && /(volume|litres)ml$/i.test(fieldKey)) {
+      return `${(value / 1000).toFixed(2).replace(/\.00$/, '')} L`;
+    }
+    return String(value);
   }
   if (typeof value === 'boolean') {
     return value ? 'Yes' : 'No';
@@ -123,9 +202,15 @@ export function formatAuditDetailValue(value: unknown): string {
     const mapped =
       (APPROVAL_STATUS_LABELS as Record<string, string>)[trimmed] ??
       (P2P_STATUS_LABELS as Record<string, string>)[trimmed] ??
-      (ORDER_STATUS_LABELS as Record<string, string>)[trimmed];
+      (ORDER_STATUS_LABELS as Record<string, string>)[trimmed] ??
+      (DELIVERY_STATUS_LABELS as Record<string, string>)[trimmed] ??
+      (LEDGER_TYPE_LABELS as Record<string, string>)[trimmed] ??
+      (ROLE_LABELS as Record<string, string>)[trimmed];
     if (mapped) return mapped;
     return sanitizePlainText(trimmed) || '—';
+  }
+  if (Array.isArray(value)) {
+    return sanitizePlainText(value.map((v) => formatAuditDetailValue(v)).join(', ')) || '—';
   }
   return sanitizePlainText(JSON.stringify(value)) || '—';
 }

@@ -36,6 +36,7 @@ import type {
   P2pPaymentDto,
   PaginatedResponse,
   PromoBannerDto,
+  RefundRecordDto,
   SalarySummaryResponseDto,
   SupplyReconciliationDto,
   SupplyRecordDto,
@@ -68,6 +69,12 @@ export const authApi = {
     } finally {
       setCsrfToken(null);
     }
+  },
+  changePassword(body: { currentPassword: string; newPassword: string }) {
+    return apiRequest<{ ok: boolean; message: string }>('/auth/change-password', {
+      method: 'POST',
+      body,
+    });
   },
 };
 
@@ -106,6 +113,10 @@ export const deliveryBoysApi = {
     salaryMode?: 'PER_LITRE' | 'PERCENTAGE';
     ratePerLitreMinor?: number;
     commissionBps?: number;
+    payPlanType?: 'PER_DELIVERY' | 'SALARIED';
+    baseSalaryMinor?: number;
+    cashLimitMinor?: number;
+    accountStatus?: 'ACTIVE' | 'INACTIVE' | 'ON_LEAVE' | 'SUSPENDED';
     notes?: string;
     isActive?: boolean;
   }) {
@@ -131,6 +142,10 @@ export const deliveryBoysApi = {
       salaryMode: 'PER_LITRE' | 'PERCENTAGE';
       ratePerLitreMinor: number;
       commissionBps: number;
+      payPlanType: 'PER_DELIVERY' | 'SALARIED';
+      baseSalaryMinor: number;
+      cashLimitMinor: number;
+      accountStatus: 'ACTIVE' | 'INACTIVE' | 'ON_LEAVE' | 'SUSPENDED';
       notes: string;
       isActive: boolean;
     }>,
@@ -281,6 +296,27 @@ export const customersApi = {
       { signal },
     );
   },
+  updateMilkPlan(
+    customerId: string,
+    items: Array<{ milkPouchId: string; quantity: number }>,
+  ) {
+    return apiRequest(`/calendar/customers/${customerId}/plan`, {
+      method: 'PUT',
+      body: { items },
+    });
+  },
+  autoAssignPartner(customerId: string) {
+    return apiRequest<{
+      customerId: string;
+      assignedDeliveryBoyId: string;
+      assignedDeliveryBoyName?: string;
+      score?: number;
+      message?: string;
+    }>(`/deliveries/auto-assign/${customerId}`, {
+      method: 'POST',
+      body: {},
+    });
+  },
   create(body: {
     fullName: string;
     phone: string;
@@ -377,6 +413,7 @@ export const milkPouchesApi = {
       name: string;
       volumeMl: number;
       priceMinor: number;
+      effectiveFromDate: string;
       description: string | null;
       imageUrl: string | null;
       isActive: boolean;
@@ -618,6 +655,20 @@ export const ordersApi = {
       { signal },
     );
   },
+  createOnBehalf(body: {
+    customerId: string;
+    items: Array<{ addonProductId: string; quantity: number }>;
+    deliveryAddress?: string;
+    deliveryNote?: string | null;
+    paymentMethod?: 'CASHFREE_ONLINE' | 'COD' | 'PARTIAL_COD';
+    couponCode?: string | null;
+  }) {
+    return apiRequest<AddonOrderDto>('/orders/admin', {
+      method: 'POST',
+      body,
+      idempotencyKey: generateIdempotencyKey('adm_ord'),
+    });
+  },
   updateStatus(
     id: string,
     body: { status: AddonOrderStatus; reason?: string | null },
@@ -626,6 +677,18 @@ export const ordersApi = {
       method: 'PATCH',
       body,
     });
+  },
+};
+
+export const invoicesApi = {
+  downloadOrderPdf(orderId: string, signal?: AbortSignal) {
+    return apiFetchBlob(`/invoices/order/${orderId}/pdf`, signal);
+  },
+  downloadMonthlyStatementPdf(month: string, customerId: string, signal?: AbortSignal) {
+    return apiFetchBlob(
+      `/invoices/monthly/${encodeURIComponent(month)}/pdf?customerId=${encodeURIComponent(customerId)}`,
+      signal,
+    );
   },
 };
 
@@ -768,6 +831,23 @@ export const financeApi = {
       method: 'POST',
       body,
       idempotencyKey: idempotencyKey ?? generateIdempotencyKey('adm_adj'),
+    });
+  },
+  listRefunds(signal?: AbortSignal) {
+    return apiRequest<{ items: RefundRecordDto[] }>('/finance/refunds', { signal });
+  },
+  createRefund(body: {
+    customerId: string;
+    orderId?: string;
+    ticketId?: string;
+    amountMinor: number;
+    destination: 'WALLET' | 'ORIGINAL_SOURCE';
+    reason: string;
+  }) {
+    return apiRequest<RefundRecordDto & { replayed?: boolean }>('/finance/refunds', {
+      method: 'POST',
+      body,
+      idempotencyKey: generateIdempotencyKey('adm_ref'),
     });
   },
 };
@@ -914,13 +994,35 @@ export const salaryApi = {
       idempotencyKey: generateIdempotencyKey('adm_sal'),
     });
   },
+  adjustStatement(
+    statementId: string,
+    body: {
+      payableDays?: number;
+      workingDays?: number;
+      bonusMinor?: number;
+      advanceRecoveryMinor?: number;
+      shortageDeductionMinor?: number;
+      notes?: string;
+    },
+  ) {
+    return apiRequest(`/salary/${statementId}/adjust`, {
+      method: 'PATCH',
+      body,
+    });
+  },
 };
 
 export const codCashApi = {
   getBalances(signal?: AbortSignal) {
     return apiRequest<CodCashBalancesResponseDto>('/cod-cash/balances', { signal });
   },
-  confirmHandover(body: { deliveryBoyId: string; amountMinor: number; notes?: string }) {
+  confirmHandover(body: {
+    deliveryBoyId: string;
+    amountMinor: number;
+    declaredMinor?: number;
+    verifiedMinor?: number;
+    notes?: string;
+  }) {
     return apiRequest('/cod-cash/handovers', {
       method: 'POST',
       body,
@@ -943,6 +1045,7 @@ export const couponsApi = {
     minOrderMinor?: number;
     maxDiscountMinor?: number | null;
     usageLimit?: number | null;
+    startsAt?: string | null;
     endsAt?: string | null;
     isActive?: boolean;
   }) {
@@ -951,11 +1054,17 @@ export const couponsApi = {
   update(
     id: string,
     body: Partial<{
-      isActive: boolean;
+      description: string | null;
+      isVoucher: boolean;
+      assignedCustomerId: string | null;
+      type: 'PERCENTAGE' | 'FLAT_MINOR';
       value: number;
       minOrderMinor: number;
-      assignedCustomerId: string | null;
+      maxDiscountMinor: number | null;
+      usageLimit: number | null;
+      startsAt: string | null;
       endsAt: string | null;
+      isActive: boolean;
     }>,
   ) {
     return apiRequest<CouponDto>(`/coupons/${id}`, { method: 'PATCH', body });
@@ -996,6 +1105,23 @@ export const teamApi = {
   createRole(body: { name: string; description?: string; permissions: string[] }) {
     return apiRequest<StaffRoleDto>('/team/roles', { method: 'POST', body });
   },
+  updateRole(
+    id: string,
+    body: {
+      name?: string;
+      description?: string | null;
+      permissions?: string[];
+      isActive?: boolean;
+    },
+  ) {
+    return apiRequest<StaffRoleDto>(`/team/roles/${id}`, { method: 'PATCH', body });
+  },
+  deleteRole(id: string) {
+    return apiRequest<{ id: string; deleted: boolean; message: string }>(
+      `/team/roles/${id}`,
+      { method: 'DELETE' },
+    );
+  },
   listStaff(signal?: AbortSignal) {
     return apiRequest<{ items: StaffUserDto[] }>('/team/staff', { signal });
   },
@@ -1008,8 +1134,27 @@ export const teamApi = {
   }) {
     return apiRequest<StaffUserDto>('/team/staff', { method: 'POST', body });
   },
+  updateStaff(
+    id: string,
+    body: {
+      fullName?: string;
+      phone?: string;
+      email?: string | null;
+      password?: string;
+      staffRoleId?: string;
+      isActive?: boolean;
+    },
+  ) {
+    return apiRequest<StaffUserDto>(`/team/staff/${id}`, { method: 'PATCH', body });
+  },
   toggleStaff(id: string, isActive: boolean) {
     return apiRequest(`/team/staff/${id}`, { method: 'PATCH', body: { isActive } });
+  },
+  deleteStaff(id: string) {
+    return apiRequest<{ id: string; deleted: boolean; message: string }>(
+      `/team/staff/${id}`,
+      { method: 'DELETE' },
+    );
   },
 };
 
@@ -1128,6 +1273,20 @@ export interface ServiceablePincodeDto {
   areaName: string | null;
   deliveryFeeMinor: number | null;
   isActive: boolean;
+  zone?: {
+    id: string;
+    name: string;
+    color: string;
+    isActive: boolean;
+  } | null;
+}
+
+export interface PincodeWaitlistDto {
+  id: string;
+  pincode: string;
+  phone: string;
+  fullName: string | null;
+  createdAt: string;
 }
 
 export interface FaqAdminDto {
@@ -1156,7 +1315,20 @@ export const v3AdminApi = {
   }) {
     return apiRequest('/prepaid-packs', { method: 'POST', body });
   },
-  updatePrepaidPack(id: string, body: Partial<{ isActive: boolean; offerPriceMinor: number }>) {
+  updatePrepaidPack(
+    id: string,
+    body: Partial<{
+      title: string;
+      subtitle: string | null;
+      badgeText: string | null;
+      litresIncluded: number;
+      unitPriceMinor: number;
+      offerPriceMinor: number;
+      validityDays: number;
+      sortOrder: number;
+      isActive: boolean;
+    }>,
+  ) {
     return apiRequest(`/prepaid-packs/${id}`, { method: 'PATCH', body });
   },
   deletePrepaidPack(id: string) {
@@ -1167,6 +1339,9 @@ export const v3AdminApi = {
       '/settings/pincodes',
       { signal },
     );
+  },
+  listWaitlist(signal?: AbortSignal) {
+    return apiRequest<{ items: PincodeWaitlistDto[] }>('/settings/waitlist', { signal });
   },
   upsertPincode(body: { pincode: string; city: string; areaName?: string; isActive?: boolean }) {
     return apiRequest('/settings/pincodes', { method: 'POST', body });

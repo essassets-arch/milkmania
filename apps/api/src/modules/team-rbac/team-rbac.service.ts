@@ -134,6 +134,51 @@ export class TeamRbacService {
     });
   }
 
+  async deleteRole(
+    id: string,
+    actor: AuthenticatedUser,
+    req: RequestWithContext,
+  ) {
+    const existing = await this.prisma.staffRole.findUnique({
+      where: { id },
+      include: { _count: { select: { users: { where: { deletedAt: null } } } } },
+    });
+    if (!existing) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: getPlainErrorMessage('NOT_FOUND'),
+        userMessage: getPlainErrorMessage('NOT_FOUND'),
+      });
+    }
+    if (existing._count.users > 0) {
+      throw new ConflictException({
+        code: 'RESOURCE_CONFLICT',
+        message: 'Reassign or remove team members using this role before deleting it.',
+        userMessage: `Cannot delete "${existing.name}" because ${existing._count.users} team member(s) are assigned to it. Reassign them first.`,
+      });
+    }
+
+    await this.prisma.runInTransaction(async (tx) => {
+      await tx.staffRole.delete({ where: { id } });
+      await this.audit.log(
+        {
+          actorUserId: actor.userId,
+          actorRole: actor.role,
+          action: 'STAFF_ROLE_DELETED',
+          entityType: 'StaffRole',
+          entityId: id,
+          before: { name: existing.name, permissions: existing.permissions },
+          ipAddress: getTrustedClientIp(req),
+          userAgent: req.header('user-agent') ?? null,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+    });
+
+    return { id, deleted: true, message: 'Role deleted.' };
+  }
+
   async listStaffUsers() {
     const users = await this.prisma.user.findMany({
       where: { role: UserRole.STAFF, deletedAt: null },
@@ -236,9 +281,16 @@ export class TeamRbacService {
     });
   }
 
-  async toggleStaffActive(
+  async updateStaffUser(
     id: string,
-    isActive: boolean,
+    dto: {
+      fullName?: string;
+      phone?: string;
+      email?: string | null;
+      password?: string;
+      staffRoleId?: string;
+      isActive?: boolean;
+    },
     actor: AuthenticatedUser,
     req: RequestWithContext,
   ) {
@@ -252,12 +304,83 @@ export class TeamRbacService {
         userMessage: getPlainErrorMessage('NOT_FOUND'),
       });
     }
+
+    const nextPhone = dto.phone !== undefined ? normalizePhone(dto.phone) : undefined;
+    const nextEmail =
+      dto.email !== undefined ? dto.email?.trim().toLowerCase() || null : undefined;
+
+    if (nextPhone || nextEmail) {
+      const clash = await this.prisma.user.findFirst({
+        where: {
+          deletedAt: null,
+          id: { not: id },
+          OR: [
+            ...(nextPhone ? [{ phone: nextPhone }] : []),
+            ...(nextEmail ? [{ email: nextEmail }] : []),
+          ],
+        },
+        select: { id: true },
+      });
+      if (clash) {
+        throw new ConflictException({
+          code: 'RESOURCE_CONFLICT',
+          message: 'That phone number or email is already registered.',
+          userMessage: 'That phone number or email is already registered.',
+        });
+      }
+    }
+
+    if (dto.staffRoleId !== undefined) {
+      const role = await this.prisma.staffRole.findFirst({
+        where: { id: dto.staffRoleId, isActive: true },
+        select: { id: true },
+      });
+      if (!role) {
+        throw new BadRequestException({
+          code: 'INVALID_REFERENCE',
+          message: 'Selected staff role was not found.',
+          userMessage: 'Selected staff role was not found.',
+        });
+      }
+    }
+
+    const passwordHash =
+      dto.password && dto.password.trim().length >= 8
+        ? await argon2.hash(dto.password, ARGON2_OPTIONS)
+        : undefined;
+
+    const now = new Date();
     return this.prisma.runInTransaction(async (tx) => {
       const updated = await tx.user.update({
         where: { id },
-        data: { isActive },
-        select: { id: true, fullName: true, isActive: true },
+        data: {
+          ...(dto.fullName ? { fullName: dto.fullName.trim() } : {}),
+          ...(nextPhone !== undefined ? { phone: nextPhone } : {}),
+          ...(nextEmail !== undefined ? { email: nextEmail } : {}),
+          ...(dto.staffRoleId !== undefined ? { staffRoleId: dto.staffRoleId } : {}),
+          ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+          ...(passwordHash ? { passwordHash } : {}),
+        },
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          phone: true,
+          isActive: true,
+          staffRole: { select: { id: true, name: true, permissions: true } },
+        },
       });
+
+      if (dto.isActive === false || passwordHash) {
+        await tx.userSession.updateMany({
+          where: { userId: id, revokedAt: null },
+          data: {
+            revokedAt: now,
+            revokeReason: dto.isActive === false ? 'STAFF_PAUSED' : 'PASSWORD_RESET',
+          },
+        });
+      }
+
       await this.audit.log(
         {
           actorUserId: actor.userId,
@@ -265,7 +388,12 @@ export class TeamRbacService {
           action: 'STAFF_USER_UPDATED',
           entityType: 'User',
           entityId: id,
-          after: { isActive },
+          after: {
+            fullName: updated.fullName,
+            staffRoleId: updated.staffRole?.id ?? null,
+            isActive: updated.isActive,
+            passwordReset: Boolean(passwordHash),
+          },
           ipAddress: getTrustedClientIp(req),
           userAgent: req.header('user-agent') ?? null,
           requestId: req.requestId,
@@ -274,5 +402,52 @@ export class TeamRbacService {
       );
       return updated;
     });
+  }
+
+  async deleteStaffUser(
+    id: string,
+    actor: AuthenticatedUser,
+    req: RequestWithContext,
+  ) {
+    const existing = await this.prisma.user.findFirst({
+      where: { id, role: UserRole.STAFF, deletedAt: null },
+      select: { id: true, fullName: true, phone: true },
+    });
+    if (!existing) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: getPlainErrorMessage('NOT_FOUND'),
+        userMessage: getPlainErrorMessage('NOT_FOUND'),
+      });
+    }
+
+    const now = new Date();
+    await this.prisma.runInTransaction(async (tx) => {
+      await tx.user.update({
+        where: { id },
+        data: { isActive: false, deletedAt: now },
+      });
+      await tx.userSession.updateMany({
+        where: { userId: id, revokedAt: null },
+        data: { revokedAt: now, revokeReason: 'STAFF_DELETED' },
+      });
+      await this.audit.log(
+        {
+          actorUserId: actor.userId,
+          actorRole: actor.role,
+          action: 'STAFF_USER_DELETED',
+          entityType: 'User',
+          entityId: id,
+          before: { fullName: existing.fullName, phone: existing.phone },
+          after: { deleted: true, isActive: false },
+          ipAddress: getTrustedClientIp(req),
+          userAgent: req.header('user-agent') ?? null,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+    });
+
+    return { id, deleted: true, message: 'Team member removed.' };
   }
 }

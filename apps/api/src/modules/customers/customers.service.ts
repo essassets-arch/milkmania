@@ -369,6 +369,7 @@ export class CustomersService {
       where.OR = [
         { addressLine: { contains: q, mode: 'insensitive' } },
         { landmark: { contains: q, mode: 'insensitive' } },
+        { pincode: { contains: q, mode: 'insensitive' } },
         { user: { fullName: { contains: q, mode: 'insensitive' } } },
         { user: { phone: { contains: q, mode: 'insensitive' } } },
         { user: { email: { contains: q, mode: 'insensitive' } } },
@@ -742,6 +743,17 @@ export class CustomersService {
         if (matched) {
           resolvedZoneId = matched.zoneId;
           zoneDefaultDbId = matched.assignedDeliveryBoyId;
+        }
+      }
+
+      if (resolvedZoneId === null && dto.zoneId === undefined && existing.pincode) {
+        const matchedByPin = await this.zonesService.findZoneForPincode(
+          existing.pincode,
+          tx,
+        );
+        if (matchedByPin) {
+          resolvedZoneId = matchedByPin.zoneId;
+          zoneDefaultDbId = matchedByPin.assignedDeliveryBoyId;
         }
       }
 

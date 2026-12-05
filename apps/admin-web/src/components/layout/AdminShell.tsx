@@ -40,6 +40,7 @@ interface NavItem {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   badgeKey?: 'pendingCustomers' | 'pendingPayments' | 'placedOrders';
+  permission?: string;
 }
 
 interface NavGroup {
@@ -52,40 +53,40 @@ const TOP_GROUPS: NavGroup[] = [
     title: 'Core',
     items: [
       { href: '/', label: 'Overview', icon: LayoutDashboard },
-      { href: '/vendor-ops', label: 'Vendor & 0-0 Sheet', icon: ClipboardCheck },
-      { href: '/supply', label: 'Incoming Supply', icon: Droplets },
-      { href: '/orders', label: 'Extra Orders', icon: ShoppingBag, badgeKey: 'placedOrders' },
-      { href: '/tickets', label: 'Support Tickets', icon: LifeBuoy },
-      { href: '/reviews', label: 'Customer Reviews', icon: Star },
-      { href: '/payments', label: 'Payment Checks', icon: CreditCard, badgeKey: 'pendingPayments' },
+      { href: '/vendor-ops', label: 'Vendor & 0-0 Sheet', icon: ClipboardCheck, permission: 'MANAGE_VENDOR_OPS' },
+      { href: '/supply', label: 'Incoming Supply', icon: Droplets, permission: 'MANAGE_VENDOR_OPS' },
+      { href: '/orders', label: 'Extra Orders', icon: ShoppingBag, badgeKey: 'placedOrders', permission: 'MANAGE_ORDERS' },
+      { href: '/tickets', label: 'Support Tickets', icon: LifeBuoy, permission: 'MANAGE_TICKETS' },
+      { href: '/reviews', label: 'Customer Reviews', icon: Star, permission: 'MANAGE_REVIEWS' },
+      { href: '/payments', label: 'Payment Checks', icon: CreditCard, badgeKey: 'pendingPayments', permission: 'VIEW_FINANCE' },
     ],
   },
   {
     title: 'Management',
     items: [
-      { href: '/customers', label: 'Customers', icon: Users, badgeKey: 'pendingCustomers' },
-      { href: '/delivery-boys', label: 'Delivery Partners', icon: Truck },
-      { href: '/salaries', label: 'Salaries & Leave', icon: Wallet },
-      { href: '/cod-cash', label: 'COD Cash', icon: Banknote },
-      { href: '/zones', label: 'Delivery Areas', icon: MapPin },
-      { href: '/milk-pouches', label: 'Milk Pouches', icon: Milk },
-      { href: '/prepaid-packs', label: 'Prepaid Packs & Pincodes', icon: Wallet },
-      { href: '/catalog', label: 'Products & Banners', icon: Package },
-      { href: '/coupons', label: 'Coupons & Offers', icon: Tag },
+      { href: '/customers', label: 'Customers', icon: Users, badgeKey: 'pendingCustomers', permission: 'MANAGE_CUSTOMERS' },
+      { href: '/delivery-boys', label: 'Delivery Partners', icon: Truck, permission: 'MANAGE_DELIVERY_BOYS' },
+      { href: '/salaries', label: 'Salaries & Leave', icon: Wallet, permission: 'MANAGE_SALARIES' },
+      { href: '/cod-cash', label: 'COD Cash', icon: Banknote, permission: 'MANAGE_COD_CASH' },
+      { href: '/zones', label: 'Delivery Areas', icon: MapPin, permission: 'MANAGE_ZONES' },
+      { href: '/milk-pouches', label: 'Milk Pouches', icon: Milk, permission: 'MANAGE_CATALOG' },
+      { href: '/prepaid-packs', label: 'Prepaid Packs & Pincodes', icon: Wallet, permission: 'MANAGE_CATALOG' },
+      { href: '/catalog', label: 'Products & Banners', icon: Package, permission: 'MANAGE_CATALOG' },
+      { href: '/coupons', label: 'Coupons & Offers', icon: Tag, permission: 'MANAGE_COUPONS' },
     ],
   },
   {
     title: 'Insights',
-    items: [{ href: '/finance', label: 'Billing & Finance', icon: IndianRupee }],
+    items: [{ href: '/finance', label: 'Billing & Finance', icon: IndianRupee, permission: 'VIEW_FINANCE' }],
   },
 ];
 
 const SYSTEM_GROUP: NavGroup = {
   title: 'System',
   items: [
-    { href: '/team', label: 'Team & Roles', icon: Shield },
-    { href: '/policies', label: 'Terms & Rules CMS', icon: FileText },
-    { href: '/activity', label: 'Activity Log', icon: Activity },
+    { href: '/team', label: 'Team & Roles', icon: Shield, permission: 'MANAGE_TEAM_ROLES' },
+    { href: '/policies', label: 'Terms & Rules CMS', icon: FileText, permission: 'MANAGE_POLICY_CMS' },
+    { href: '/activity', label: 'Activity Log', icon: Activity, permission: 'VIEW_FINANCE' },
     { href: '/settings', label: 'Account & Settings', icon: Settings },
   ],
 };
@@ -226,6 +227,30 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     return () => controller.abort();
   }, [pathname, user]);
 
+  const canAccessNavItem = React.useCallback(
+    (item: NavItem): boolean => {
+      if (!user) return false;
+      if (user.role === 'SUPER_ADMIN') return true;
+      if (!item.permission) return true;
+      return Boolean(user.staffRole?.permissions?.includes(item.permission));
+    },
+    [user],
+  );
+
+  const visibleGroups = useMemo(() => {
+    return [...TOP_GROUPS, SYSTEM_GROUP]
+      .map((g) => ({
+        ...g,
+        items: g.items.filter(canAccessNavItem),
+      }))
+      .filter((g) => g.items.length > 0);
+  }, [canAccessNavItem]);
+
+  const visibleNavItems = useMemo(
+    () => visibleGroups.flatMap((g) => g.items),
+    [visibleGroups],
+  );
+
   const currentPageLabel = useMemo(() => {
     const match = ALL_NAV_ITEMS.find((item) => isRouteActive(pathname, item.href));
     return match?.label ?? 'Overview';
@@ -233,11 +258,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   const filteredQuickItems = useMemo(() => {
     const q = quickQuery.trim().toLowerCase();
-    if (!q) return ALL_NAV_ITEMS;
-    return ALL_NAV_ITEMS.filter((item) =>
+    if (!q) return visibleNavItems;
+    return visibleNavItems.filter((item) =>
       item.label.toLowerCase().includes(q),
     );
-  }, [quickQuery]);
+  }, [quickQuery, visibleNavItems]);
 
   const renderNavGroup = (group: NavGroup, isCompact: boolean) => (
     <div key={group.title} className="space-y-1">
@@ -327,7 +352,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         ) : null}
 
         <nav aria-label="Primary navigation" className="space-y-5">
-          {[...TOP_GROUPS, SYSTEM_GROUP].map((g) => renderNavGroup(g, isCompact))}
+          {visibleGroups.map((g) => renderNavGroup(g, isCompact))}
         </nav>
       </div>
 
@@ -338,7 +363,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <p className="truncate text-xs font-semibold text-hills-text">
                 {user?.fullName ?? 'Super Admin'}
               </p>
-              <p className="truncate text-[11px] text-hills-muted">Super Admin</p>
+              <p className="truncate text-[11px] text-hills-muted">
+                {user?.role === 'STAFF'
+                  ? (user.staffRole?.name ?? 'Team Staff')
+                  : 'Super Admin'}
+              </p>
             </div>
           ) : null}
           <button

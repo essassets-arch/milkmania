@@ -7,6 +7,7 @@ import {
   type AuthenticatedUser,
 } from '../../common/decorators/current-user.decorator';
 import { IsIstDateString } from '../../common/decorators/is-ist-date.decorator';
+import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
 import { CodCashService } from './cod-cash.service';
@@ -69,7 +70,8 @@ export class CodCashController {
   constructor(private readonly codCashService: CodCashService) {}
 
   @Get('balances')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
+  @RequirePermissions('MANAGE_COD_CASH')
   getBalances() {
     return this.codCashService.getBalances();
   }
@@ -91,7 +93,8 @@ export class CodCashController {
   }
 
   @Post('handovers')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
+  @RequirePermissions('MANAGE_COD_CASH')
   confirmHandover(
     @Body() dto: ConfirmHandoverDto,
     @CurrentUser() user: AuthenticatedUser,

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -21,6 +22,7 @@ import {
   CurrentUser,
   type AuthenticatedUser,
 } from '../../common/decorators/current-user.decorator';
+import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
 import { ParseEntityIdPipe } from '../../common/pipes/parse-entity-id.pipe';
@@ -88,13 +90,41 @@ class CreateStaffDto {
   staffRoleId!: string;
 }
 
-class ToggleStaffDto {
+class UpdateStaffDto {
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  fullName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(8)
+  @MaxLength(20)
+  phone?: string;
+
+  @IsOptional()
+  @IsEmail()
+  email?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(8)
+  @MaxLength(100)
+  password?: string;
+
+  @IsOptional()
+  @IsString()
+  staffRoleId?: string;
+
+  @IsOptional()
   @IsBoolean()
-  isActive!: boolean;
+  isActive?: boolean;
 }
 
 @Controller('team')
-@Roles(UserRole.SUPER_ADMIN)
+@Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+@RequirePermissions('MANAGE_TEAM_ROLES')
 export class TeamRbacController {
   constructor(private readonly teamService: TeamRbacService) {}
 
@@ -122,6 +152,15 @@ export class TeamRbacController {
     return this.teamService.updateRole(id, dto, user, req);
   }
 
+  @Delete('roles/:id')
+  deleteRole(
+    @Param('id', ParseEntityIdPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.teamService.deleteRole(id, user, req);
+  }
+
   @Get('staff')
   listStaff() {
     return this.teamService.listStaffUsers();
@@ -137,12 +176,21 @@ export class TeamRbacController {
   }
 
   @Patch('staff/:id')
-  toggleStaff(
+  updateStaff(
     @Param('id', ParseEntityIdPipe) id: string,
-    @Body() dto: ToggleStaffDto,
+    @Body() dto: UpdateStaffDto,
     @CurrentUser() user: AuthenticatedUser,
     @Req() req: RequestWithContext,
   ) {
-    return this.teamService.toggleStaffActive(id, dto.isActive, user, req);
+    return this.teamService.updateStaffUser(id, dto, user, req);
+  }
+
+  @Delete('staff/:id')
+  deleteStaff(
+    @Param('id', ParseEntityIdPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.teamService.deleteStaffUser(id, user, req);
   }
 }

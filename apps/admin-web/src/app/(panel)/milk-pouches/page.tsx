@@ -53,6 +53,7 @@ export default function MilkPouchesPage() {
   const [name, setName] = useState('');
   const [volumeMl, setVolumeMl] = useState('1000');
   const [priceRupees, setPriceRupees] = useState('75');
+  const [effectiveFromDate, setEffectiveFromDate] = useState('');
   const [description, setDescription] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [uploadingImg, setUploadingImg] = useState(false);
@@ -110,6 +111,7 @@ export default function MilkPouchesPage() {
     setName('');
     setVolumeMl('1000');
     setPriceRupees('75');
+    setEffectiveFromDate('');
     setDescription('');
     setImageUrl('');
     setImgBroken(false);
@@ -123,6 +125,7 @@ export default function MilkPouchesPage() {
     setName(pouch.name);
     setVolumeMl(String(pouch.volumeMl));
     setPriceRupees(paiseToRupeeInput(pouch.priceMinor));
+    setEffectiveFromDate('');
     setDescription(pouch.description ?? '');
     setImageUrl(pouch.imageUrl ?? '');
     setImgBroken(false);
@@ -195,12 +198,17 @@ export default function MilkPouchesPage() {
           name: name.trim(),
           volumeMl: vol,
           priceMinor,
+          effectiveFromDate: effectiveFromDate.trim() || undefined,
           description: description.trim() || null,
           imageUrl: imageUrl.trim() || null,
           sortOrder: orderInt,
           isActive,
         });
-        showToast(`Updated "${updated.name}".`);
+        showToast(
+          effectiveFromDate.trim()
+            ? `Updated "${updated.name}" (price scheduled from ${effectiveFromDate.trim()}).`
+            : `Updated "${updated.name}".`,
+        );
       } else {
         const created = await milkPouchesApi.create({
           name: name.trim(),
@@ -546,6 +554,47 @@ export default function MilkPouchesPage() {
               />
             </div>
           </div>
+
+          {editing ? (
+            <div className="space-y-3 rounded-xl border border-hills-border bg-hills-canvas/50 p-3.5">
+              <div>
+                <label htmlFor="pouch-eff-date" className="block text-xs font-semibold text-hills-text">
+                  Price Effective From Date (optional)
+                </label>
+                <input
+                  id="pouch-eff-date"
+                  type="date"
+                  value={effectiveFromDate}
+                  onChange={(e) => setEffectiveFromDate(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+                />
+                <p className="mt-1 text-[11px] text-hills-muted">
+                  Leave blank to apply a price change immediately today. Choose a future date to schedule an upcoming price revision without changing past bills.
+                </p>
+              </div>
+
+              {editing.priceHistory && editing.priceHistory.length > 0 ? (
+                <div className="border-t border-hills-border pt-2.5">
+                  <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-hills-muted">
+                    Price Revision History
+                  </p>
+                  <div className="space-y-1">
+                    {[...editing.priceHistory].reverse().map((h) => (
+                      <div
+                        key={`${h.effectiveFromDate}-${h.priceMinor}`}
+                        className="flex items-center justify-between rounded-lg bg-white px-2.5 py-1.5 text-xs"
+                      >
+                        <span className="text-hills-secondary">From {h.effectiveFromDate}</span>
+                        <span className="font-bold tabular-nums text-hills-text">
+                          {h.priceFormatted}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
 
           <div>
             <label htmlFor="pouch-sort" className="block text-sm font-medium">

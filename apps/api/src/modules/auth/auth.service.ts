@@ -83,6 +83,12 @@ export class AuthService {
       ratePerLitreMinor: number;
       isActive: boolean;
     } | null;
+    staffRole?: {
+      id: string;
+      name: string;
+      isActive: boolean;
+      permissions: string[];
+    } | null;
   }) {
     return {
       id: user.id,
@@ -96,6 +102,7 @@ export class AuthService {
       deliveryBoyProfile: user.deliveryBoyProfile ?? null,
       customerProfile: user.customerProfile ?? null,
       vendorProfile: user.vendorProfile ?? null,
+      staffRole: user.staffRole ?? null,
     };
   }
 
@@ -231,6 +238,14 @@ export class AuthService {
             deletedAt: true,
           },
         },
+        staffRole: {
+          select: {
+            id: true,
+            name: true,
+            isActive: true,
+            permissions: true,
+          },
+        },
       },
     });
 
@@ -354,7 +369,9 @@ export class AuthService {
       (user.role === UserRole.VENDOR &&
         (!user.vendorProfile ||
           !user.vendorProfile.isActive ||
-          user.vendorProfile.deletedAt !== null))
+          user.vendorProfile.deletedAt !== null)) ||
+      (user.role === UserRole.STAFF &&
+        (!user.staffRole || !user.staffRole.isActive))
     ) {
       await this.audit.log({
         actorUserId: user.id,
@@ -839,6 +856,14 @@ export class AuthService {
                 deletedAt: true,
               },
             },
+            staffRole: {
+              select: {
+                id: true,
+                name: true,
+                isActive: true,
+                permissions: true,
+              },
+            },
           },
         },
       },
@@ -878,7 +903,9 @@ export class AuthService {
       (session.user.role === UserRole.VENDOR &&
         (!session.user.vendorProfile ||
           !session.user.vendorProfile.isActive ||
-          session.user.vendorProfile.deletedAt !== null))
+          session.user.vendorProfile.deletedAt !== null)) ||
+      (session.user.role === UserRole.STAFF &&
+        (!session.user.staffRole || !session.user.staffRole.isActive))
     ) {
       if (usedCookie) {
         this.clearAuthCookies(res);
@@ -1015,6 +1042,78 @@ export class AuthService {
     return { ok: true };
   }
 
+  async changePassword(
+    userId: string,
+    sessionId: string,
+    dto: { currentPassword: string; newPassword: string },
+    req: RequestWithContext,
+  ) {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, deletedAt: null, isActive: true },
+      select: { id: true, role: true, passwordHash: true },
+    });
+    if (!user) {
+      throw new UnauthorizedException({
+        code: 'AUTH_REQUIRED',
+        message: getPlainErrorMessage('AUTH_REQUIRED'),
+        userMessage: getPlainErrorMessage('AUTH_REQUIRED'),
+      });
+    }
+
+    const valid = await argon2.verify(user.passwordHash, dto.currentPassword);
+    if (!valid) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Current password is incorrect.',
+        userMessage: 'Your current password is incorrect. Please check and try again.',
+      });
+    }
+
+    if (dto.newPassword.trim().length < 8) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'New password must be at least 8 characters.',
+        userMessage: 'New password must be at least 8 characters long.',
+      });
+    }
+
+    if (dto.currentPassword === dto.newPassword) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'New password must be different from your current password.',
+        userMessage: 'Please choose a new password different from your current password.',
+      });
+    }
+
+    const newHash = await argon2.hash(dto.newPassword, ARGON2_OPTIONS);
+    const now = new Date();
+    await this.prisma.runInTransaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: { passwordHash: newHash },
+      });
+      await tx.userSession.updateMany({
+        where: { userId, id: { not: sessionId }, revokedAt: null },
+        data: { revokedAt: now, revokeReason: 'PASSWORD_CHANGED' },
+      });
+      await this.audit.log(
+        {
+          actorUserId: userId,
+          actorRole: user.role,
+          action: 'AUTH_PASSWORD_CHANGED',
+          entityType: 'User',
+          entityId: userId,
+          ipAddress: getTrustedClientIp(req),
+          userAgent: req.header('user-agent') ?? null,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+    });
+
+    return { ok: true, message: 'Password updated successfully.' };
+  }
+
   async getMe(userId: string) {
     const user = await this.prisma.user.findFirst({
       where: { id: userId, deletedAt: null },
@@ -1050,6 +1149,14 @@ export class AuthService {
             ratePerLitreMinor: true,
             isActive: true,
             deletedAt: true,
+          },
+        },
+        staffRole: {
+          select: {
+            id: true,
+            name: true,
+            isActive: true,
+            permissions: true,
           },
         },
       },

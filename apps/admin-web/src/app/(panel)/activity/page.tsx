@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { Download, RefreshCw } from 'lucide-react';
 import { auditApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import {
@@ -8,17 +9,20 @@ import {
   ROLE_LABELS,
   formatAuditAction,
   formatAuditDetailValue,
+  formatAuditFieldLabel,
   formatEntityType,
-  sanitizePlainText,
 } from '@/lib/copy';
+import { downloadCsv } from '@/lib/csv';
 import { formatIstDateTime } from '@/lib/format';
 import type { AuditLogDto } from '@/lib/types';
 import { DataTable, type TableColumn } from '@/components/ui/DataTable';
 import { SearchFilterBar } from '@/components/ui/SearchFilterBar';
 import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
+import { useToast } from '@/components/ui/ToastProvider';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
 
 export default function ActivityLogPage() {
+  const { showToast } = useToast();
   const [rows, setRows] = useState<AuditLogDto[]>([]);
   const [meta, setMeta] = useState({ page: 1, limit: 25, total: 0, totalPages: 0 });
   const [search, setSearch] = useState('');
@@ -26,6 +30,7 @@ export default function ActivityLogPage() {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(25);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [selected, setSelected] = useState<AuditLogDto | null>(null);
@@ -38,7 +43,7 @@ export default function ActivityLogPage() {
         const res = await auditApi.list(
           {
             page,
-            limit: 25,
+            limit,
             search: search || undefined,
             entityType: entityType || undefined,
             fromDate: fromDate || undefined,
@@ -61,7 +66,7 @@ export default function ActivityLogPage() {
         setLoading(false);
       }
     },
-    [page, search, entityType, fromDate, toDate],
+    [page, limit, search, entityType, fromDate, toDate],
   );
 
   useEffect(() => {
@@ -69,6 +74,27 @@ export default function ActivityLogPage() {
     void loadLogs(c.signal);
     return () => c.abort();
   }, [loadLogs]);
+
+  const handleExportCsv = () => {
+    if (rows.length === 0) {
+      showToast('No activity records to export.', 'info');
+      return;
+    }
+    downloadCsv(
+      `activity-log-page-${page}.csv`,
+      ['When (IST)', 'Activity', 'Area', 'Done By', 'Role', 'Phone', 'Note'],
+      rows.map((r) => [
+        formatIstDateTime(r.createdAt),
+        formatAuditAction(r.action),
+        formatEntityType(r.entityType),
+        r.actorUser?.fullName ?? 'System',
+        r.actorRole ? ROLE_LABELS[r.actorRole] ?? 'Team' : 'System',
+        r.actorUser?.phone ?? '',
+        r.reason ?? '',
+      ]),
+    );
+    showToast(`Exported ${rows.length} activity entries.`);
+  };
 
   const columns: TableColumn<AuditLogDto>[] = [
     {
@@ -102,11 +128,10 @@ export default function ActivityLogPage() {
           <p className="text-sm text-hills-text">
             {r.actorUser?.fullName ?? 'System'}
           </p>
-          {r.actorRole ? (
-            <p className="text-xs text-hills-muted">
-              {ROLE_LABELS[r.actorRole] ?? 'Team'}
-            </p>
-          ) : null}
+          <p className="text-xs text-hills-muted">
+            {r.actorRole ? ROLE_LABELS[r.actorRole] ?? 'Team' : 'Automated'}
+            {r.actorUser?.phone ? ` · ${r.actorUser.phone}` : ''}
+          </p>
         </div>
       ),
     },
@@ -121,15 +146,38 @@ export default function ActivityLogPage() {
     },
   ];
 
+  const hasFilters = Boolean(search || entityType || fromDate || toDate);
+
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-hills-text">
-          Activity Log
-        </h1>
-        <p className="mt-0.5 text-sm text-hills-secondary">
-          Read-only record of approvals, payment decisions, and catalog updates
-        </p>
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-hills-text">
+            Activity Log
+          </h1>
+          <p className="mt-0.5 text-sm text-hills-secondary">
+            Complete history of approvals, billing adjustments, salaries, settings, and catalog updates
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={rows.length === 0}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-white px-3.5 py-2 text-sm font-semibold text-hills-text hover:bg-hills-subtle disabled:opacity-50"
+          >
+            <Download className="h-4 w-4" />
+            Export CSV
+          </button>
+          <button
+            type="button"
+            onClick={() => void loadLogs()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-white px-3.5 py-2 text-sm font-medium text-hills-text hover:bg-hills-subtle"
+          >
+            <RefreshCw className="h-4 w-4" />
+            Refresh
+          </button>
+        </div>
       </div>
 
       <SearchFilterBar
@@ -138,14 +186,18 @@ export default function ActivityLogPage() {
           setSearch(val);
           setPage(1);
         }}
-        searchPlaceholder="Search by activity or reason..."
-        onClearAll={() => {
-          setSearch('');
-          setEntityType('');
-          setFromDate('');
-          setToDate('');
-          setPage(1);
-        }}
+        searchPlaceholder="Search by activity, note, or team member name/phone..."
+        onClearAll={
+          hasFilters
+            ? () => {
+                setSearch('');
+                setEntityType('');
+                setFromDate('');
+                setToDate('');
+                setPage(1);
+              }
+            : undefined
+        }
       >
         <select
           aria-label="Filter by area"
@@ -156,7 +208,7 @@ export default function ActivityLogPage() {
           }}
           className="rounded-lg border border-hills-border bg-white px-3 py-2 text-sm"
         >
-          <option value="">All records</option>
+          <option value="">All areas</option>
           {Object.entries(ENTITY_TYPE_LABELS).map(([k, label]) => (
             <option key={k} value={k}>
               {label}
@@ -194,8 +246,8 @@ export default function ActivityLogPage() {
         <TableSkeleton rows={6} cols={4} />
       ) : rows.length === 0 ? (
         <EmptyState
-          title="No activity recorded yet"
-          description="Actions across customers, delivery areas, milk sizes, and payments appear here automatically."
+          title="No matching activity found"
+          description="Actions across customers, delivery areas, milk sizes, salaries, and payments appear here automatically."
         />
       ) : (
         <DataTable
@@ -205,6 +257,10 @@ export default function ActivityLogPage() {
           onRowClick={setSelected}
           meta={meta}
           onPageChange={setPage}
+          onLimitChange={(nextLimit) => {
+            setLimit(nextLimit);
+            setPage(1);
+          }}
         />
       )}
 
@@ -224,15 +280,32 @@ export default function ActivityLogPage() {
               <p>
                 <span className="text-hills-muted">Done by: </span>
                 <strong>{selected.actorUser?.fullName ?? 'System'}</strong>
+                {selected.actorUser?.phone ? (
+                  <span className="text-xs text-hills-secondary">
+                    {' '}
+                    ({selected.actorUser.phone})
+                  </span>
+                ) : null}
               </p>
+              {selected.actorRole ? (
+                <p>
+                  <span className="text-hills-muted">Role: </span>
+                  <strong>{ROLE_LABELS[selected.actorRole] ?? 'Team'}</strong>
+                </p>
+              ) : null}
               {selected.reason ? (
                 <p>
-                  <span className="text-hills-muted">Reason: </span>
+                  <span className="text-hills-muted">Note / Reason: </span>
                   <strong>{selected.reason}</strong>
                 </p>
               ) : null}
+              {selected.ipAddress ? (
+                <p className="text-xs text-hills-muted">
+                  Network address: <span className="font-medium text-hills-secondary">{selected.ipAddress}</span>
+                </p>
+              ) : null}
             </div>
-            {selected.beforeJson ? (
+            {selected.beforeJson && Object.keys(selected.beforeJson).length > 0 ? (
               <div className="rounded-xl border border-hills-border bg-white p-4">
                 <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-hills-muted">
                   Previous Details
@@ -240,18 +313,16 @@ export default function ActivityLogPage() {
                 <dl className="space-y-1.5 text-xs">
                   {Object.entries(selected.beforeJson).map(([k, v]) => (
                     <div key={k} className="flex justify-between gap-3">
-                      <dt className="text-hills-muted">
-                        {sanitizePlainText(k.replace(/([a-z])([A-Z])/g, '$1 $2'))}
-                      </dt>
-                      <dd className="font-medium text-hills-text">
-                        {formatAuditDetailValue(v)}
+                      <dt className="text-hills-muted">{formatAuditFieldLabel(k)}</dt>
+                      <dd className="text-right font-medium text-hills-text">
+                        {formatAuditDetailValue(v, k)}
                       </dd>
                     </div>
                   ))}
                 </dl>
               </div>
             ) : null}
-            {selected.afterJson ? (
+            {selected.afterJson && Object.keys(selected.afterJson).length > 0 ? (
               <div className="rounded-xl border border-hills-border bg-white p-4">
                 <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-hills-muted">
                   Updated Details
@@ -259,11 +330,9 @@ export default function ActivityLogPage() {
                 <dl className="space-y-1.5 text-xs">
                   {Object.entries(selected.afterJson).map(([k, v]) => (
                     <div key={k} className="flex justify-between gap-3">
-                      <dt className="text-hills-muted">
-                        {sanitizePlainText(k.replace(/([a-z])([A-Z])/g, '$1 $2'))}
-                      </dt>
-                      <dd className="font-medium text-hills-text">
-                        {formatAuditDetailValue(v)}
+                      <dt className="text-hills-muted">{formatAuditFieldLabel(k)}</dt>
+                      <dd className="text-right font-medium text-hills-text">
+                        {formatAuditDetailValue(v, k)}
                       </dd>
                     </div>
                   ))}
