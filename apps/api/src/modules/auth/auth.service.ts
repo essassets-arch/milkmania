@@ -106,6 +106,7 @@ export class AuthService {
         sub: userId,
         role,
         sid: sessionId,
+        type: 'access',
         jti: randomUUID(),
       },
       {
@@ -1090,7 +1091,7 @@ export class AuthService {
         secret: env.JWT_ACCESS_SECRET,
         algorithms: ['HS256'],
       });
-      if (!payload?.sub || !payload?.sid || payload.type !== 'access') {
+      if (!payload?.sub || !payload?.sid || (payload.type && payload.type !== 'access')) {
         return { user: null };
       }
 

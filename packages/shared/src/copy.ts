@@ -95,6 +95,9 @@ export const LEDGER_TYPE_LABELS: Record<LedgerEntryType, string> = {
   PAYMENT_REVERSAL_DEBIT: 'Payment updated',
   MANUAL_ADJUSTMENT_CREDIT: 'Account credit',
   MANUAL_ADJUSTMENT_DEBIT: 'Account adjustment',
+  PREPAID_PACK_PURCHASE: 'Prepaid saver pack',
+  PREPAID_PACK_BONUS: 'Saver pack bonus',
+  REFUND_CREDIT: 'Order refund',
 };
 export const LEDGER_ENTRY_LABELS = LEDGER_TYPE_LABELS;
 

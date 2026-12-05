@@ -21,6 +21,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -53,6 +54,9 @@ class CreateVendorDto {
   @IsString()
   @MinLength(8)
   @MaxLength(20)
+  @Matches(/^(?=(?:.*\d){10,15})\+?[0-9\s()-]{10,20}$/, {
+    message: 'Please enter a valid 10-digit phone number.',
+  })
   phone!: string;
 
   @IsOptional()
@@ -114,6 +118,9 @@ class UpdateVendorDto {
   @IsString()
   @MinLength(8)
   @MaxLength(20)
+  @Matches(/^(?=(?:.*\d){10,15})\+?[0-9\s()-]{10,20}$/, {
+    message: 'Please enter a valid 10-digit phone number.',
+  })
   phone?: string;
 
   @IsOptional()

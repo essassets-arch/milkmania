@@ -165,10 +165,9 @@ export class CodCashService {
     const dbDate = istDateToDbDate(dateYmd);
 
     const created = await this.prisma.runInTransaction(async (tx) => {
-      const customer = await tx.customerProfile.findFirst({
-        where: { id: dto.customerId, deletedAt: null },
-        select: { id: true, balanceMinor: true },
-      });
+      const [customer] = await tx.$queryRaw<
+        Array<{ id: string; balance_minor: number }>
+      >`SELECT id, balance_minor FROM customer_profiles WHERE id = ${dto.customerId} AND deleted_at IS NULL FOR UPDATE`;
       if (!customer) {
         throw new NotFoundException({
           code: 'NOT_FOUND',
@@ -190,7 +189,8 @@ export class CodCashService {
       });
 
       // Credit customer's balance & double-entry ledger for COD cash received
-      const nextBalance = customer.balanceMinor - dto.amountMinor;
+      // Convention: balanceMinor < 0 = due, > 0 = advance credit, so credits ADD (+)
+      const nextBalance = customer.balance_minor + dto.amountMinor;
       await tx.customerProfile.update({
         where: { id: customer.id },
         data: { balanceMinor: nextBalance },

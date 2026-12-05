@@ -30,6 +30,7 @@ export default function TeamPage() {
   const [showPass, setShowPass] = useState(false);
   const [sRoleId, setSRoleId] = useState('');
   const [saving, setSaving] = useState(false);
+  const [togglingStaffId, setTogglingStaffId] = useState<string | null>(null);
 
   const loadAll = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
@@ -41,14 +42,17 @@ export default function TeamPage() {
       ]);
       setRoles(rRes.items);
       setStaff(sRes.items);
-      if (rRes.items[0] && !sRoleId) setSRoleId(rRes.items[0].id);
+      if (rRes.items[0]) {
+        const firstId = rRes.items[0].id;
+        setSRoleId((prev) => prev || firstId);
+      }
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
       setErrorMsg(err instanceof ApiClientError ? err.userMessage : 'Could not load team roles.');
     } finally {
       setLoading(false);
     }
-  }, [sRoleId]);
+  }, []);
 
   useEffect(() => {
     const c = new AbortController();
@@ -217,13 +221,34 @@ export default function TeamPage() {
                     />
                     <button
                       type="button"
+                      disabled={togglingStaffId === u.id}
                       onClick={async () => {
-                        await teamApi.toggleStaff(u.id, !u.isActive);
-                        await loadAll();
+                        if (togglingStaffId) return;
+                        setTogglingStaffId(u.id);
+                        try {
+                          await teamApi.toggleStaff(u.id, !u.isActive);
+                          showToast(
+                            `${u.fullName} is now ${u.isActive ? 'paused' : 'active'}.`,
+                          );
+                          await loadAll();
+                        } catch (err) {
+                          showToast(
+                            err instanceof ApiClientError
+                              ? err.userMessage
+                              : 'Could not update team member status.',
+                            'error',
+                          );
+                        } finally {
+                          setTogglingStaffId(null);
+                        }
                       }}
-                      className="rounded-lg border border-hills-border bg-white px-2.5 py-1 text-xs font-medium"
+                      className="rounded-lg border border-hills-border bg-white px-2.5 py-1 text-xs font-medium disabled:opacity-50"
                     >
-                      {u.isActive ? 'Pause' : 'Enable'}
+                      {togglingStaffId === u.id
+                        ? 'Updating...'
+                        : u.isActive
+                          ? 'Pause'
+                          : 'Enable'}
                     </button>
                   </div>
                 </div>
@@ -291,12 +316,14 @@ export default function TeamPage() {
 
       {/* Create Staff Drawer */}
       <SlideOverDrawer open={staffDrawer} onClose={() => setStaffDrawer(false)} title="Add Sub-User">
-        <form onSubmit={handleCreateStaff} className="space-y-4">
+        <form onSubmit={handleCreateStaff} autoComplete="off" className="space-y-4">
           <div>
             <label htmlFor="s-name" className="block text-sm font-medium">Full Name *</label>
             <input
               id="s-name"
+              name="staff-full-name"
               type="text"
+              autoComplete="off"
               required
               value={sName}
               onChange={(e) => setSName(e.target.value)}
@@ -308,7 +335,9 @@ export default function TeamPage() {
               <label htmlFor="s-phone" className="block text-sm font-medium">Phone *</label>
               <input
                 id="s-phone"
+                name="staff-mobile-number"
                 type="tel"
+                autoComplete="off"
                 required
                 value={sPhone}
                 onChange={(e) => setSPhone(e.target.value)}
@@ -319,7 +348,9 @@ export default function TeamPage() {
               <label htmlFor="s-email" className="block text-sm font-medium">Email</label>
               <input
                 id="s-email"
+                name="staff-contact-email"
                 type="email"
+                autoComplete="off"
                 value={sEmail}
                 onChange={(e) => setSEmail(e.target.value)}
                 className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
@@ -345,7 +376,10 @@ export default function TeamPage() {
             <div className="relative mt-1">
               <input
                 id="s-pass"
+                name="staff-portal-password"
                 type={showPass ? 'text' : 'password'}
+                autoComplete="new-password"
+                minLength={8}
                 required
                 value={sPass}
                 onChange={(e) => setSPass(e.target.value)}

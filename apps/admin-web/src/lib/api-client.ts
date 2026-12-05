@@ -1,4 +1,4 @@
-import { getPlainErrorMessage } from './copy';
+import { BANNED_UI_TERMS, getPlainErrorMessage } from './copy';
 import { env } from './env';
 import type { AuthUser } from './types';
 
@@ -248,10 +248,15 @@ async function parseApiError(res: Response): Promise<ApiClientError> {
           ? 'FORBIDDEN'
           : 'INTERNAL_ERROR');
 
-  const userMessage =
-    typeof payload?.attemptsRemaining === 'number' && payload?.userMessage
-      ? payload.userMessage
-      : getPlainErrorMessage(code, payload?.userMessage);
+  const rawServerMsg = payload?.userMessage?.trim();
+  const isSafeServerMsg =
+    Boolean(rawServerMsg) &&
+    !BANNED_UI_TERMS.some((term) =>
+      rawServerMsg!.toLowerCase().includes(term.toLowerCase()),
+    );
+  const userMessage = isSafeServerMsg
+    ? rawServerMsg!
+    : getPlainErrorMessage(code, payload?.userMessage);
 
   const retryHeader = res.headers.get('retry-after');
   const retryFromHeader = retryHeader ? Number.parseInt(retryHeader, 10) : undefined;

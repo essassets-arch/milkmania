@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -167,6 +168,14 @@ export class V3CommerceService {
     const litres = body.litresIncluded ?? existing.litresIncluded;
     const unitMinor = body.unitPriceMinor ?? existing.unitPriceMinor;
     const offerMinor = body.offerPriceMinor ?? existing.offerPriceMinor;
+    const regularMinor = litres * unitMinor;
+    if (offerMinor > regularMinor) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Offer price cannot exceed regular pack price.',
+        userMessage: 'Offer price cannot exceed the regular pack price.',
+      });
+    }
     const metrics = computePrepaidPackMetrics({
       litresIncluded: litres,
       unitPriceMinor: unitMinor,
@@ -234,6 +243,18 @@ export class V3CommerceService {
     idempotencyKey: string | undefined,
     req: RequestWithContext,
   ) {
+    const isProduction = process.env.NODE_ENV === 'production';
+    const allowDemoInstantCredit =
+      process.env.ALLOW_DEMO_PREPAID_INSTANT_CREDIT === 'true';
+    if (isProduction && !allowDemoInstantCredit) {
+      throw new ForbiddenException({
+        code: 'PAYMENT_VERIFICATION_REQUIRED',
+        message: 'Verified online payment is required for prepaid packs.',
+        userMessage:
+          'Online payment verification is required before activating a Prepaid Saver Pack. Please pay via UPI / bank transfer and upload your receipt in My Orders & Wallet, or contact Organic HILLS™ support.',
+      });
+    }
+
     if (!actor.customerProfileId) {
       throw new BadRequestException({
         code: 'CUSTOMER_PROFILE_REQUIRED',
@@ -271,11 +292,20 @@ export class V3CommerceService {
     const customerId = actor.customerProfileId;
 
     return this.prisma.runInTransaction(async (tx) => {
-      const locked = await tx.$queryRaw<Array<{ id: string; balance_minor: number }>>(
-        Prisma.sql`SELECT id, balance_minor FROM customer_profiles WHERE id = ${customerId} FOR UPDATE`,
+      const locked = await tx.$queryRaw<
+        Array<{ id: string; balance_minor: number; approval_status: string }>
+      >(
+        Prisma.sql`SELECT id, balance_minor, approval_status FROM customer_profiles WHERE id = ${customerId} AND deleted_at IS NULL FOR UPDATE`,
       );
       if (!locked[0]) {
         throw new NotFoundException('Customer profile not found.');
+      }
+      if (locked[0].approval_status !== 'APPROVED') {
+        throw new ForbiddenException({
+          code: 'CUSTOMER_NOT_APPROVED',
+          message: 'Customer account must be approved first.',
+          userMessage: 'Your account is waiting for approval before purchasing a saver pack.',
+        });
       }
 
       const currentBalance = locked[0].balance_minor;
@@ -594,7 +624,7 @@ export class V3CommerceService {
 
     return this.prisma.runInTransaction(async (tx) => {
       const locked = await tx.$queryRaw<Array<{ id: string; balance_minor: number }>>(
-        Prisma.sql`SELECT id, balance_minor FROM customer_profiles WHERE id = ${body.customerId} FOR UPDATE`,
+        Prisma.sql`SELECT id, balance_minor FROM customer_profiles WHERE id = ${body.customerId} AND deleted_at IS NULL FOR UPDATE`,
       );
       if (!locked[0]) {
         throw new NotFoundException('Customer profile not found.');
@@ -690,7 +720,7 @@ export class V3CommerceService {
 
     return this.prisma.runInTransaction(async (tx) => {
       const locked = await tx.$queryRaw<Array<{ id: string; balance_minor: number }>>(
-        Prisma.sql`SELECT id, balance_minor FROM customer_profiles WHERE id = ${body.customerId} FOR UPDATE`,
+        Prisma.sql`SELECT id, balance_minor FROM customer_profiles WHERE id = ${body.customerId} AND deleted_at IS NULL FOR UPDATE`,
       );
       if (!locked[0]) {
         throw new NotFoundException('Customer not found.');

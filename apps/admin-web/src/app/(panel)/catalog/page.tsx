@@ -202,6 +202,7 @@ function CatalogInner() {
     setPMinQty('1');
     setPMinOrderRs('0');
     setPImageUrl('');
+    setProdImgBroken(false);
     setPDesc('');
     setPSort(String(products.length + 1));
     setPActive(true);
@@ -229,6 +230,7 @@ function CatalogInner() {
     setPMinQty(String(prod.minOrderQty ?? 1));
     setPMinOrderRs(paiseToRupeeInput(prod.minOrderAmountMinor ?? 0));
     setPImageUrl(prod.imageUrl ?? '');
+    setProdImgBroken(false);
     setPDesc(prod.description ?? '');
     setPSort(String(prod.sortOrder));
     setPActive(prod.isActive);
@@ -305,7 +307,8 @@ function CatalogInner() {
     setBTitle('');
     setBSubtitle('');
     setBImageUrl('');
-    setBTargetProdId(products[0]?.id ?? '');
+    setBannerImgBroken(false);
+    setBTargetProdId('');
     setBOrder('0');
     setBActive(true);
     setBannerDrawerOpen(true);
@@ -316,6 +319,7 @@ function CatalogInner() {
     setBTitle(b.title);
     setBSubtitle(b.subtitle ?? '');
     setBImageUrl(b.imageUrl ?? '');
+    setBannerImgBroken(false);
     setBTargetProdId(b.targetProductId ?? '');
     setBOrder(String(b.displayOrder));
     setBActive(b.isActive);

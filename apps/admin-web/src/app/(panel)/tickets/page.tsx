@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { LifeBuoy, RefreshCw, Send } from 'lucide-react';
+import { TICKET_STATUS_LABELS } from '@milkmania/shared';
 import { ticketsApi, type SupportTicketDto } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import { formatIstDateTime } from '@/lib/format';
@@ -16,6 +17,7 @@ export default function TicketsPage() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const loadTickets = useCallback(
     async (signal?: AbortSignal) => {
@@ -42,7 +44,8 @@ export default function TicketsPage() {
 
   const handleReply = async (id: string) => {
     const msg = (replyDrafts[id] ?? '').trim();
-    if (!msg) return;
+    if (!msg || busyId) return;
+    setBusyId(id);
     try {
       await ticketsApi.reply(id, msg);
       setReplyDrafts((prev) => ({ ...prev, [id]: '' }));
@@ -50,16 +53,23 @@ export default function TicketsPage() {
       await loadTickets();
     } catch (err) {
       showToast(err instanceof ApiClientError ? err.userMessage : 'Could not send reply.', 'error');
+    } finally {
+      setBusyId(null);
     }
   };
 
   const handleStatus = async (id: string, status: string) => {
+    if (busyId) return;
+    setBusyId(id);
     try {
       await ticketsApi.updateStatus(id, status);
-      showToast(`Ticket status updated to ${status}.`);
+      const label = TICKET_STATUS_LABELS[status] ?? 'Updated';
+      showToast(`Ticket status updated to ${label}.`);
       await loadTickets();
     } catch (err) {
       showToast(err instanceof ApiClientError ? err.userMessage : 'Could not update status.', 'error');
+    } finally {
+      setBusyId(null);
     }
   };
 

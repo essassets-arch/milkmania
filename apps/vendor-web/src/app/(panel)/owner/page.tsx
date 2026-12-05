@@ -10,6 +10,7 @@ import {
   Share2,
   TrendingUp,
 } from 'lucide-react';
+import { ORDER_STATUS_LABELS, PAYMENT_METHOD_LABELS } from '@milkmania/shared';
 import { vendorOpsApi } from '@/lib/vendor-api';
 import { OwnerHistorySection } from '@/components/OwnerHistorySection';
 
@@ -169,8 +170,12 @@ export default function OwnerCommandCenterPage() {
                         <p className="font-semibold">{ord.customerName}</p>
                         <p className="text-[11px] text-hills-muted">{ord.customerPhone}</p>
                       </td>
-                      <td className="py-2.5 pr-4 text-xs">{ord.paymentMethod}</td>
-                      <td className="py-2.5 pr-4 font-semibold">{ord.status}</td>
+                      <td className="py-2.5 pr-4 text-xs">
+                        {PAYMENT_METHOD_LABELS[ord.paymentMethod] ?? 'Online Payment'}
+                      </td>
+                      <td className="py-2.5 pr-4 font-semibold">
+                        {ORDER_STATUS_LABELS[ord.status as keyof typeof ORDER_STATUS_LABELS] ?? 'Placed'}
+                      </td>
                       <td className="py-2.5 font-extrabold text-hills-brown tabular-nums">
                         {ord.totalAmountFormatted}
                       </td>

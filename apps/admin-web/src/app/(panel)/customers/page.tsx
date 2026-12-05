@@ -1119,14 +1119,16 @@ function CustomersInner() {
         title="Add Customer"
         subtitle="Customers added by Super Admin become active immediately"
       >
-        <form onSubmit={handleCreate} className="space-y-4">
+        <form onSubmit={handleCreate} autoComplete="off" className="space-y-4">
           <div>
             <label htmlFor="new-c-name" className="block text-sm font-medium">
               Full Name <span className="text-hills-danger">*</span>
             </label>
             <input
               id="new-c-name"
+              name="customer-full-name"
               type="text"
+              autoComplete="off"
               required
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
@@ -1140,7 +1142,9 @@ function CustomersInner() {
               </label>
               <input
                 id="new-c-phone"
+                name="customer-mobile-number"
                 type="tel"
+                autoComplete="off"
                 required
                 value={newPhone}
                 onChange={(e) => setNewPhone(e.target.value)}
@@ -1154,7 +1158,9 @@ function CustomersInner() {
               </label>
               <input
                 id="new-c-email"
+                name="customer-contact-email"
                 type="email"
+                autoComplete="off"
                 value={newEmail}
                 onChange={(e) => setNewEmail(e.target.value)}
                 className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
@@ -1168,7 +1174,9 @@ function CustomersInner() {
             <div className="relative mt-1">
               <input
                 id="new-c-pass"
+                name="customer-initial-password"
                 type={showNewPassword ? 'text' : 'password'}
+                autoComplete="new-password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="Leave blank to generate automatically"

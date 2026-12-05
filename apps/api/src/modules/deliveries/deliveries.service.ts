@@ -656,6 +656,10 @@ export class DeliveriesService {
 
       let codCollectionId: string | null = null;
       if (dto.codCollectedMinor && dto.codCollectedMinor > 0) {
+        const [lockedCust] = await tx.$queryRaw<
+          Array<{ id: string; balance_minor: number }>
+        >`SELECT id, balance_minor FROM customer_profiles WHERE id = ${customer.id} AND deleted_at IS NULL FOR UPDATE`;
+
         const col = await tx.codCashCollection.create({
           data: {
             deliveryBoyId: boy.id,
@@ -668,7 +672,9 @@ export class DeliveriesService {
         });
         codCollectionId = col.id;
 
-        const nextBalance = customer.balanceMinor - dto.codCollectedMinor;
+        // Convention: balanceMinor < 0 = due, > 0 = advance credit, so credits ADD (+)
+        const baseBalance = lockedCust ? lockedCust.balance_minor : customer.balanceMinor;
+        const nextBalance = baseBalance + dto.codCollectedMinor;
         await tx.customerProfile.update({
           where: { id: customer.id },
           data: { balanceMinor: nextBalance },

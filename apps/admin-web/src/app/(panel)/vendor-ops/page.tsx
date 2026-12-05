@@ -18,7 +18,7 @@ import {
 import { formatInrFromMinor as formatPaise, getTodayIst } from '@milkmania/shared';
 import { vendorOpsApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
-import { formatIstDateTime } from '@/lib/format';
+import { formatIstDateTime, rupeesToPaise } from '@/lib/format';
 import type { VendorProfileDto, VendorReconciliationDto } from '@/lib/types';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
@@ -166,6 +166,12 @@ export default function VendorOpsPage() {
     e.preventDefault();
     if (savingVendor) return;
 
+    const cleanPhoneDigits = phone.replace(/\D/g, '');
+    if (cleanPhoneDigits.length < 10 || cleanPhoneDigits.length > 15) {
+      showToast('Please enter a valid 10-digit phone number.', 'error');
+      return;
+    }
+
     const trimmedPass = password.trim();
     if (!editingVendor && trimmedPass.length < 8) {
       showToast('Please set a password with at least 8 characters.', 'error');
@@ -201,7 +207,17 @@ export default function VendorOpsPage() {
       }
     }
 
-    const rateMinor = Math.max(0, Math.round((Number(rateRs) || 0) * 100));
+    let rateMinor: number;
+    try {
+      rateMinor = rateRs.trim() ? rupeesToPaise(rateRs.trim()) : 0;
+    } catch {
+      showToast('Please enter a valid wholesale rate per litre in rupees.', 'error');
+      return;
+    }
+    if (rateMinor < 0) {
+      showToast('Wholesale rate cannot be negative.', 'error');
+      return;
+    }
     const trimmedAddress = locationAddress.trim();
 
     setSavingVendor(true);
@@ -362,7 +378,7 @@ export default function VendorOpsPage() {
             </p>
           </div>
           <div className="rounded-2xl border border-hills-border bg-hills-surface p-4">
-            <p className="text-xs font-medium text-hills-muted">Dispatched to Boys</p>
+            <p className="text-xs font-medium text-hills-muted">Dispatched to Partners</p>
             <p className="mt-1 text-2xl font-bold tabular-nums text-hills-text">
               {recon.totals.allocatedPouches}
             </p>
@@ -659,14 +675,16 @@ export default function VendorOpsPage() {
         title={editingVendor ? 'Edit Milk Vendor' : 'Add Milk Vendor'}
         subtitle="Vendors sign in on the Vendor Panel (/vendor) to import daily pouches and track 0-0 sheets"
       >
-        <form onSubmit={handleSaveVendor} className="space-y-4">
+        <form onSubmit={handleSaveVendor} autoComplete="off" className="space-y-4">
           <div>
             <label htmlFor="v-company" className="block text-sm font-medium">
               Dairy / Vendor Company Name *
             </label>
             <input
               id="v-company"
+              name="vendor-company-name"
               type="text"
+              autoComplete="off"
               required
               value={companyName}
               onChange={(e) => setCompanyName(e.target.value)}
@@ -680,7 +698,9 @@ export default function VendorOpsPage() {
             </label>
             <input
               id="v-name"
+              name="vendor-contact-name"
               type="text"
+              autoComplete="off"
               required
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
@@ -695,7 +715,9 @@ export default function VendorOpsPage() {
               </label>
               <input
                 id="v-phone"
+                name="vendor-mobile-number"
                 type="tel"
+                autoComplete="off"
                 required
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
@@ -709,7 +731,9 @@ export default function VendorOpsPage() {
               </label>
               <input
                 id="v-email"
+                name="vendor-contact-email"
                 type="email"
+                autoComplete="off"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
@@ -829,7 +853,9 @@ export default function VendorOpsPage() {
             <div className="relative mt-1">
               <input
                 id="v-pass"
+                name="vendor-portal-password"
                 type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
                 required={!editingVendor}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

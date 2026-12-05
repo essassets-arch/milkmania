@@ -84,9 +84,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const handleAuthCheckFailure = useCallback(
-    (err: unknown) => {
+    (err: unknown, isBackgroundCheck = false) => {
       if (isUnauthenticatedError(err)) {
         evaluateUser(null);
+        return;
+      }
+      // On background window-focus checks, keep the authenticated workspace mounted
+      // so transient network/rate-limit blips never wipe unsaved forms or drawers.
+      if (isBackgroundCheck) {
         return;
       }
       setAuthError(
@@ -99,14 +104,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [evaluateUser],
   );
 
-  const refreshUser = useCallback(async () => {
-    try {
-      const res = await authApi.me();
-      evaluateUser(res.user);
-    } catch (err) {
-      handleAuthCheckFailure(err);
-    }
-  }, [evaluateUser, handleAuthCheckFailure]);
+  const refreshUser = useCallback(
+    async (isBackgroundCheck = false) => {
+      try {
+        const res = await authApi.me();
+        evaluateUser(res.user);
+      } catch (err) {
+        handleAuthCheckFailure(err, isBackgroundCheck);
+      }
+    },
+    [evaluateUser, handleAuthCheckFailure],
+  );
 
   useEffect(() => {
     let active = true;
@@ -120,7 +128,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
 
     const isLoginRoute =
-      typeof window !== 'undefined' && window.location.pathname === '/login';
+      typeof window !== 'undefined' && window.location.pathname.endsWith('/login');
     if (isLoginRoute && !getAdminSessionHint()) {
       setStatus('unauthenticated');
       return () => {
@@ -189,7 +197,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const now = Date.now();
       if (now - lastCheck < 10_000) return;
       lastCheck = now;
-      void refreshUser();
+      void refreshUser(true);
     };
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);

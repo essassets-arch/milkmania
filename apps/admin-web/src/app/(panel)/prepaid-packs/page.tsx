@@ -57,7 +57,10 @@ export default function PrepaidPacksAndPincodesPage() {
       setWaitlistCount(pinRes.waitlistCount);
       setFaqs(faqRes.items);
     } catch (err) {
-      pushToast('error', err instanceof Error ? err.message : 'Could not load v3 settings.');
+      pushToast(
+        'error',
+        err instanceof Error ? err.message : 'Could not load prepaid packs and pincode settings.',
+      );
     } finally {
       setLoading(false);
     }

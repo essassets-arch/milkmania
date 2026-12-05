@@ -21,7 +21,19 @@ import { RateLimit } from '../../common/decorators/rate-limit.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { SkipCsrf } from '../../common/decorators/skip-csrf.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
+import { ParseEntityIdPipe } from '../../common/pipes/parse-entity-id.pipe';
 import { getTrustedClientIp } from '../../common/utils/ip.util';
+import {
+  AdjustCustomerWalletDto,
+  AdjustSalaryDto,
+  CreateFaqDto,
+  CreatePrepaidPackDto,
+  CreateRefundDto,
+  JoinWaitlistDto,
+  NotifyStockDto,
+  UpdatePrepaidPackDto,
+  UpsertPincodeDto,
+} from './dto/v3-commerce.dto';
 import { V3CommerceService } from './v3-commerce.service';
 
 @Controller()
@@ -47,18 +59,7 @@ export class V3CommerceController {
   @Roles(UserRole.SUPER_ADMIN)
   @Post('prepaid-packs')
   createPack(
-    @Body()
-    body: {
-      title: string;
-      subtitle?: string;
-      badgeText?: string;
-      litresIncluded: number;
-      unitPriceMinor: number;
-      offerPriceMinor: number;
-      validityDays?: number;
-      sortOrder?: number;
-      isActive?: boolean;
-    },
+    @Body() body: CreatePrepaidPackDto,
     @CurrentUser() user: AuthenticatedUser,
     @Req() req: RequestWithContext,
   ) {
@@ -68,19 +69,8 @@ export class V3CommerceController {
   @Roles(UserRole.SUPER_ADMIN)
   @Patch('prepaid-packs/:id')
   updatePack(
-    @Param('id') id: string,
-    @Body()
-    body: Partial<{
-      title: string;
-      subtitle: string | null;
-      badgeText: string | null;
-      litresIncluded: number;
-      unitPriceMinor: number;
-      offerPriceMinor: number;
-      validityDays: number;
-      sortOrder: number;
-      isActive: boolean;
-    }>,
+    @Param('id', ParseEntityIdPipe) id: string,
+    @Body() body: UpdatePrepaidPackDto,
     @CurrentUser() user: AuthenticatedUser,
     @Req() req: RequestWithContext,
   ) {
@@ -90,7 +80,7 @@ export class V3CommerceController {
   @Roles(UserRole.SUPER_ADMIN)
   @Delete('prepaid-packs/:id')
   deletePack(
-    @Param('id') id: string,
+    @Param('id', ParseEntityIdPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
     @Req() req: RequestWithContext,
   ) {
@@ -100,7 +90,7 @@ export class V3CommerceController {
   @Roles(UserRole.CONSUMER)
   @Post('prepaid-packs/:id/purchase')
   purchasePack(
-    @Param('id') id: string,
+    @Param('id', ParseEntityIdPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
     @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Req() req: RequestWithContext,
@@ -120,7 +110,7 @@ export class V3CommerceController {
   @RateLimit('register')
   @Post('public/waitlist')
   async joinWaitlist(
-    @Body() body: { pincode: string; phone: string; fullName?: string; captchaToken?: string },
+    @Body() body: JoinWaitlistDto,
     @Req() req: RequestWithContext,
   ) {
     await this.captchaService.verifyOrThrow(body.captchaToken, getTrustedClientIp(req));
@@ -135,22 +125,13 @@ export class V3CommerceController {
 
   @Roles(UserRole.SUPER_ADMIN)
   @Post('settings/pincodes')
-  upsertPincode(
-    @Body()
-    body: {
-      pincode: string;
-      city: string;
-      areaName?: string;
-      deliveryFeeMinor?: number | null;
-      isActive?: boolean;
-    },
-  ) {
+  upsertPincode(@Body() body: UpsertPincodeDto) {
     return this.service.upsertPincode(body);
   }
 
   @Roles(UserRole.SUPER_ADMIN)
   @Delete('settings/pincodes/:id')
-  deletePincode(@Param('id') id: string) {
+  deletePincode(@Param('id', ParseEntityIdPipe) id: string) {
     return this.service.deletePincode(id);
   }
 
@@ -164,7 +145,7 @@ export class V3CommerceController {
   @Roles(UserRole.CONSUMER)
   @Post('public/wishlist/:productId')
   toggleWishlist(
-    @Param('productId') productId: string,
+    @Param('productId', ParseEntityIdPipe) productId: string,
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.service.toggleWishlist(productId, user);
@@ -173,7 +154,7 @@ export class V3CommerceController {
   @Public()
   @SkipCsrf()
   @Post('public/notify-stock')
-  notifyStock(@Body() body: { addonProductId: string; phone: string }) {
+  notifyStock(@Body() body: NotifyStockDto) {
     return this.service.requestBackInStock(body.addonProductId, body.phone);
   }
 
@@ -191,22 +172,13 @@ export class V3CommerceController {
 
   @Roles(UserRole.SUPER_ADMIN)
   @Post('policies/faqs')
-  createFaq(
-    @Body()
-    body: {
-      category?: string;
-      question: string;
-      answer: string;
-      sortOrder?: number;
-      isActive?: boolean;
-    },
-  ) {
+  createFaq(@Body() body: CreateFaqDto) {
     return this.service.createFaq(body);
   }
 
   @Roles(UserRole.SUPER_ADMIN)
   @Delete('policies/faqs/:id')
-  deleteFaq(@Param('id') id: string) {
+  deleteFaq(@Param('id', ParseEntityIdPipe) id: string) {
     return this.service.deleteFaq(id);
   }
 
@@ -214,13 +186,7 @@ export class V3CommerceController {
   @Roles(UserRole.FINANCE, UserRole.SUPER_ADMIN)
   @Post('finance/wallet/adjust')
   adjustWallet(
-    @Body()
-    body: {
-      customerId: string;
-      direction: 'CREDIT' | 'DEBIT';
-      amountMinor: number;
-      reason: string;
-    },
+    @Body() body: AdjustCustomerWalletDto,
     @CurrentUser() user: AuthenticatedUser,
     @Req() req: RequestWithContext,
   ) {
@@ -236,15 +202,7 @@ export class V3CommerceController {
   @Roles(UserRole.FINANCE, UserRole.SUPER_ADMIN)
   @Post('finance/refunds')
   createRefund(
-    @Body()
-    body: {
-      customerId: string;
-      orderId?: string;
-      ticketId?: string;
-      amountMinor: number;
-      destination: 'WALLET' | 'ORIGINAL_SOURCE';
-      reason: string;
-    },
+    @Body() body: CreateRefundDto,
     @CurrentUser() user: AuthenticatedUser,
     @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Req() req: RequestWithContext,
@@ -261,16 +219,8 @@ export class V3CommerceController {
   @Roles(UserRole.FINANCE, UserRole.SUPER_ADMIN)
   @Patch('salary/:id/adjust')
   adjustSalary(
-    @Param('id') id: string,
-    @Body()
-    body: {
-      payableDays?: number;
-      workingDays?: number;
-      bonusMinor?: number;
-      advanceRecoveryMinor?: number;
-      shortageDeductionMinor?: number;
-      notes?: string;
-    },
+    @Param('id', ParseEntityIdPipe) id: string,
+    @Body() body: AdjustSalaryDto,
     @CurrentUser() user: AuthenticatedUser,
     @Req() req: RequestWithContext,
   ) {
