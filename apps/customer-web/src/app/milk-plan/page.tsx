@@ -711,9 +711,18 @@ export default function MilkPlanPage() {
                       key={pouch.id}
                       className="flex items-center justify-between gap-2 rounded-xl border border-hills-border p-3.5"
                     >
-                      <div className="min-w-0">
-                        <p className="truncate font-semibold text-hills-text">{pouch.name}</p>
-                        <p className="text-xs text-hills-muted">{pouch.priceFormatted} / pouch</p>
+                      <div className="flex min-w-0 items-center gap-3">
+                        {pouch.imageUrl ? (
+                          <img
+                            src={pouch.imageUrl}
+                            alt={pouch.name}
+                            className="h-12 w-12 shrink-0 rounded-xl border border-hills-border object-cover bg-hills-canvas"
+                          />
+                        ) : null}
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-hills-text">{pouch.name}</p>
+                          <p className="text-xs text-hills-muted">{pouch.priceFormatted} / pouch</p>
+                        </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-3">
                         <button

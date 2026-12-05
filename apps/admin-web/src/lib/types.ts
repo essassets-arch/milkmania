@@ -264,6 +264,7 @@ export interface MilkPouchDto {
   priceMinor: number;
   priceFormatted: string;
   description: string | null;
+  imageUrl: string | null;
   isActive: boolean;
   sortOrder: number;
   createdAt: string;

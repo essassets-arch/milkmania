@@ -334,6 +334,7 @@ model MilkPouch {
   volumeMl    Int       @map("volume_ml")
   priceMinor  Int       @map("price_minor")
   description String?
+  imageUrl    String?   @map("image_url")
   isActive    Boolean   @default(true) @map("is_active")
   sortOrder   Int       @default(0) @map("sort_order")
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)

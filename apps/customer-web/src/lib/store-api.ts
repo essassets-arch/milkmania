@@ -229,6 +229,7 @@ export interface PublicCatalogResponse {
     priceMinor: number;
     priceFormatted: string;
     description: string | null;
+    imageUrl: string | null;
   }>;
   prepaidPacks?: PrepaidPackOfferPublic[];
   products: PublicCatalogProduct[];

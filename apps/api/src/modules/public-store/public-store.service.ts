@@ -108,6 +108,7 @@ export class PublicStoreService {
         priceMinor: p.priceMinor,
         priceFormatted: formatInrFromMinor(p.priceMinor),
         description: p.description,
+        imageUrl: p.imageUrl,
       })),
       prepaidPacks: prepaidPacks.map((o) => {
         const m = computePrepaidPackMetrics({

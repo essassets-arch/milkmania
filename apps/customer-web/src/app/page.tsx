@@ -641,27 +641,38 @@ export default function CustomerStorefrontPage() {
               {catalog.milkPouches.map((pouch) => (
                 <div
                   key={pouch.id}
-                  className="flex flex-col justify-between rounded-2xl border border-hills-border bg-white p-5 shadow-sm"
+                  className="flex flex-col justify-between overflow-hidden rounded-2xl border border-hills-border bg-white shadow-sm"
                 >
-                  <div>
-                    <span className="inline-block rounded-full bg-hills-green-soft px-2.5 py-0.5 text-xs font-semibold text-hills-green">
-                      {(pouch.volumeMl / 1000).toFixed(1).replace(/\.0$/, '')} Litre
-                    </span>
-                    <h3 className="mt-2 text-lg font-bold text-hills-text">{pouch.name}</h3>
-                    {pouch.description ? (
-                      <p className="mt-1 text-xs text-hills-secondary">{pouch.description}</p>
-                    ) : null}
-                  </div>
-                  <div className="mt-4 flex items-center justify-between border-t border-hills-border pt-3">
-                    <span className="text-lg font-extrabold text-hills-brown">
-                      {pouch.priceFormatted}
-                    </span>
-                    <Link
-                      href="/milk-plan"
-                      className="rounded-xl bg-hills-green px-3.5 py-2 text-xs font-semibold text-white hover:bg-hills-green-hover"
-                    >
-                      Schedule Daily
-                    </Link>
+                  {pouch.imageUrl ? (
+                    <div className="aspect-[4/3] w-full overflow-hidden border-b border-hills-border bg-hills-canvas">
+                      <img
+                        src={pouch.imageUrl}
+                        alt={pouch.name}
+                        className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.03]"
+                      />
+                    </div>
+                  ) : null}
+                  <div className="flex flex-1 flex-col justify-between p-5">
+                    <div>
+                      <span className="inline-block rounded-full bg-hills-green-soft px-2.5 py-0.5 text-xs font-semibold text-hills-green">
+                        {(pouch.volumeMl / 1000).toFixed(1).replace(/\.0$/, '')} Litre
+                      </span>
+                      <h3 className="mt-2 text-lg font-bold text-hills-text">{pouch.name}</h3>
+                      {pouch.description ? (
+                        <p className="mt-1 text-xs text-hills-secondary">{pouch.description}</p>
+                      ) : null}
+                    </div>
+                    <div className="mt-4 flex items-center justify-between border-t border-hills-border pt-3">
+                      <span className="text-lg font-extrabold text-hills-brown">
+                        {pouch.priceFormatted}
+                      </span>
+                      <Link
+                        href="/milk-plan"
+                        className="rounded-xl bg-hills-green px-3.5 py-2 text-xs font-semibold text-white hover:bg-hills-green-hover"
+                      >
+                        Schedule Daily
+                      </Link>
+                    </div>
                   </div>
                 </div>
               ))}

@@ -365,6 +365,7 @@ export const milkPouchesApi = {
     volumeMl: number;
     priceMinor: number;
     description?: string | null;
+    imageUrl?: string | null;
     isActive?: boolean;
     sortOrder?: number;
   }) {
@@ -377,6 +378,7 @@ export const milkPouchesApi = {
       volumeMl: number;
       priceMinor: number;
       description: string | null;
+      imageUrl: string | null;
       isActive: boolean;
       sortOrder: number;
     }>,

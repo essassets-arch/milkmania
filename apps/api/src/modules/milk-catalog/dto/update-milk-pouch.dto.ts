@@ -43,6 +43,12 @@ export class UpdateMilkPouchDto {
   @MaxLength(300)
   description?: string | null;
 
+  @ValidateIf((_obj, value) => value !== undefined && value !== null)
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(500)
+  imageUrl?: string | null;
+
   @ValidateIf((_obj, value) => value !== undefined)
   @IsBoolean()
   isActive?: boolean;

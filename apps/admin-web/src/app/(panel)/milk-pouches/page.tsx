@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pencil, Plus, Power, Trash2 } from 'lucide-react';
-import { milkPouchesApi } from '@/lib/admin-api';
+import { Pencil, Plus, Power, Trash2, Upload, X } from 'lucide-react';
+import { catalogMediaApi, milkPouchesApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
+import { env } from '@/lib/env';
 import {
   formatLitresFromMl,
   paiseToRupeeInput,
@@ -17,6 +18,22 @@ import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
+
+const ALLOWED_POUCH_IMG_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_POUCH_IMG_BYTES = 5 * 1024 * 1024;
+
+function resolvePouchImageSrc(raw: string | null | undefined): string {
+  const trimmed = raw?.trim() ?? '';
+  if (!trimmed) return '';
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    return trimmed;
+  }
+  if (trimmed.startsWith('/api/v1/')) {
+    const apiBase = env.apiUrl.replace(/\/api\/v1\/?$/, '');
+    return apiBase ? `${apiBase}${trimmed}` : trimmed;
+  }
+  return trimmed;
+}
 
 export default function MilkPouchesPage() {
   const { showToast } = useToast();
@@ -37,6 +54,9 @@ export default function MilkPouchesPage() {
   const [volumeMl, setVolumeMl] = useState('1000');
   const [priceRupees, setPriceRupees] = useState('75');
   const [description, setDescription] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
+  const [uploadingImg, setUploadingImg] = useState(false);
+  const [imgBroken, setImgBroken] = useState(false);
   const [sortNum, setSortNum] = useState('1');
   const [isActive, setIsActive] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -91,6 +111,8 @@ export default function MilkPouchesPage() {
     setVolumeMl('1000');
     setPriceRupees('75');
     setDescription('');
+    setImageUrl('');
+    setImgBroken(false);
     setSortNum(String(rows.length + 1));
     setIsActive(true);
     setDrawerOpen(true);
@@ -102,9 +124,39 @@ export default function MilkPouchesPage() {
     setVolumeMl(String(pouch.volumeMl));
     setPriceRupees(paiseToRupeeInput(pouch.priceMinor));
     setDescription(pouch.description ?? '');
+    setImageUrl(pouch.imageUrl ?? '');
+    setImgBroken(false);
     setSortNum(String(pouch.sortOrder));
     setIsActive(pouch.isActive);
     setDrawerOpen(true);
+  };
+
+  const handleUploadImage = async (file: File | null) => {
+    if (!file) return;
+    if (!ALLOWED_POUCH_IMG_MIMES.has(file.type)) {
+      showToast('Please upload a JPG, PNG, or WebP image.', 'error');
+      return;
+    }
+    if (file.size > MAX_POUCH_IMG_BYTES) {
+      showToast('Image must be 5 MB or smaller.', 'error');
+      return;
+    }
+    setUploadingImg(true);
+    try {
+      const uploaded = await catalogMediaApi.uploadImage(file);
+      setImageUrl(uploaded.imageUrl);
+      setImgBroken(false);
+      showToast('Milk pouch image uploaded.');
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError
+          ? err.userMessage
+          : 'Could not upload milk pouch image right now.',
+        'error',
+      );
+    } finally {
+      setUploadingImg(false);
+    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -144,6 +196,7 @@ export default function MilkPouchesPage() {
           volumeMl: vol,
           priceMinor,
           description: description.trim() || null,
+          imageUrl: imageUrl.trim() || null,
           sortOrder: orderInt,
           isActive,
         });
@@ -154,6 +207,7 @@ export default function MilkPouchesPage() {
           volumeMl: vol,
           priceMinor,
           description: description.trim() || null,
+          imageUrl: imageUrl.trim() || null,
           sortOrder: orderInt,
           isActive,
         });
@@ -227,11 +281,20 @@ export default function MilkPouchesPage() {
       header: 'Milk Size',
       sortKey: 'name',
       render: (row) => (
-        <div>
-          <p className="font-semibold text-hills-text">{row.name}</p>
-          {row.description ? (
-            <p className="text-xs text-hills-muted">{row.description}</p>
+        <div className="flex items-center gap-3">
+          {row.imageUrl ? (
+            <img
+              src={resolvePouchImageSrc(row.imageUrl)}
+              alt={row.name}
+              className="h-10 w-10 shrink-0 rounded-lg border border-hills-border object-cover bg-hills-canvas"
+            />
           ) : null}
+          <div>
+            <p className="font-semibold text-hills-text">{row.name}</p>
+            {row.description ? (
+              <p className="text-xs text-hills-muted">{row.description}</p>
+            ) : null}
+          </div>
         </div>
       ),
     },
@@ -510,6 +573,85 @@ export default function MilkPouchesPage() {
               onChange={(e) => setDescription(e.target.value)}
               className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
             />
+          </div>
+
+          {/* Milk Pouch Image Upload + URL + Criteria */}
+          <div className="rounded-xl border border-hills-border bg-hills-canvas/50 p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="pouch-img" className="text-sm font-medium text-hills-text">
+                Milk Pouch Image (Upload or URL)
+              </label>
+              {imageUrl.trim() ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setImageUrl('');
+                    setImgBroken(false);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2 py-0.5 text-xs font-medium text-red-700 hover:bg-red-50"
+                >
+                  <X className="h-3 w-3" />
+                  Clear
+                </button>
+              ) : null}
+            </div>
+
+            {imageUrl.trim() ? (
+              <div className="overflow-hidden rounded-xl border border-hills-border bg-white">
+                {imgBroken ? (
+                  <div className="flex h-36 items-center justify-center bg-amber-50 px-4 text-center text-xs text-amber-800">
+                    Could not load preview from this link. Please check the URL or upload an image file directly.
+                  </div>
+                ) : (
+                  <img
+                    src={resolvePouchImageSrc(imageUrl)}
+                    alt={name || 'Milk pouch preview'}
+                    onError={() => setImgBroken(true)}
+                    className="aspect-[4/3] max-h-44 w-full object-cover"
+                  />
+                )}
+              </div>
+            ) : null}
+
+            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-hills-green/50 bg-white px-3 py-2.5 text-xs font-semibold text-hills-green hover:bg-hills-green-soft/40">
+              <Upload className="h-4 w-4" />
+              {uploadingImg ? 'Uploading image...' : 'Upload Pouch Image from Device'}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                disabled={uploadingImg}
+                className="hidden"
+                onChange={(e) => {
+                  void handleUploadImage(e.target.files?.[0] ?? null);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+
+            <input
+              id="pouch-img"
+              type="text"
+              value={imageUrl}
+              onChange={(e) => {
+                setImageUrl(e.target.value);
+                setImgBroken(false);
+              }}
+              placeholder="Or paste image URL: https://... or /brand/organic-hills-banner.png"
+              className="w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+            />
+
+            <div className="rounded-lg border border-hills-border/70 bg-white/80 px-3 py-2 text-[11px] leading-relaxed text-hills-secondary">
+              <p className="font-semibold text-hills-text">Image Requirements:</p>
+              <p>
+                • <strong>Ratio &amp; Size:</strong> 4:3 or 1:1 square (recommended 800×600 px or 800×800 px)
+              </p>
+              <p>
+                • <strong>Format &amp; Limit:</strong> JPG, PNG, or WebP · Max file size 5 MB
+              </p>
+              <p>
+                • <strong>Sync:</strong> Automatically displays on the Customer Website Home &amp; Daily Milk Calendar
+              </p>
+            </div>
           </div>
 
           <label className="inline-flex items-center gap-2 text-sm">

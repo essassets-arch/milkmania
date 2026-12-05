@@ -47,6 +47,7 @@ export class MilkCatalogService {
     volumeMl: number;
     priceMinor: number;
     description: string | null;
+    imageUrl?: string | null;
     isActive: boolean;
     sortOrder: number;
     deletedAt?: Date | null;
@@ -84,6 +85,7 @@ export class MilkCatalogService {
       priceMinor: activePriceMinor,
       priceFormatted: formatInrFromMinor(activePriceMinor),
       description: pouch.description,
+      imageUrl: pouch.imageUrl ?? null,
       isActive: pouch.isActive,
       sortOrder: pouch.sortOrder,
       createdAt: pouch.createdAt,
@@ -221,6 +223,7 @@ export class MilkCatalogService {
           volumeMl: dto.volumeMl,
           priceMinor: dto.priceMinor,
           description: dto.description?.trim() || null,
+          imageUrl: dto.imageUrl?.trim() || null,
           isActive: dto.isActive ?? true,
           sortOrder: dto.sortOrder ?? 0,
         },
@@ -379,6 +382,9 @@ export class MilkCatalogService {
             : {}),
           ...(dto.description !== undefined
             ? { description: dto.description?.trim() || null }
+            : {}),
+          ...(dto.imageUrl !== undefined
+            ? { imageUrl: dto.imageUrl?.trim() || null }
             : {}),
           ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
           ...(dto.sortOrder !== undefined ? { sortOrder: dto.sortOrder } : {}),
