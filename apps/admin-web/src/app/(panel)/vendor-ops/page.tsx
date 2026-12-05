@@ -12,7 +12,6 @@ import {
   Plus,
   RefreshCw,
   Scale,
-  Trash2,
   XCircle,
 } from 'lucide-react';
 import { formatInrFromMinor as formatPaise, getTodayIst } from '@milkmania/shared';
@@ -20,7 +19,6 @@ import { vendorOpsApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import { formatIstDateTime, rupeesToPaise } from '@/lib/format';
 import type { VendorProfileDto, VendorReconciliationDto } from '@/lib/types';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
@@ -64,9 +62,7 @@ export default function VendorOpsPage() {
   const [isActive, setIsActive] = useState(true);
   const [pinningGps, setPinningGps] = useState(false);
   const [savingVendor, setSavingVendor] = useState(false);
-
-  const [deleteTarget, setDeleteTarget] = useState<VendorProfileDto | null>(null);
-  const [deletingVendor, setDeletingVendor] = useState(false);
+  const [togglingVendorId, setTogglingVendorId] = useState<string | null>(null);
 
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [photoTitle, setPhotoTitle] = useState('');
@@ -267,21 +263,26 @@ export default function VendorOpsPage() {
     }
   };
 
-  const handleDeleteVendor = async () => {
-    if (!deleteTarget || deletingVendor) return;
-    setDeletingVendor(true);
+  const handleSetVendorStatus = async (vendor: VendorProfileDto, nextActive: boolean) => {
+    if (vendor.isActive === nextActive || togglingVendorId) return;
+    setTogglingVendorId(vendor.id);
     try {
-      await vendorOpsApi.deleteVendor(deleteTarget.id);
-      showToast(`Removed vendor "${deleteTarget.companyName}".`);
-      setDeleteTarget(null);
+      await vendorOpsApi.updateVendor(vendor.id, { isActive: nextActive });
+      showToast(
+        nextActive
+          ? `"${vendor.companyName}" is now Active.`
+          : `"${vendor.companyName}" is now Inactive and cannot sign in to Vendor Panel.`,
+      );
       await loadData();
     } catch (err) {
       showToast(
-        err instanceof ApiClientError ? err.userMessage : 'Could not remove vendor.',
+        err instanceof ApiClientError
+          ? err.userMessage
+          : 'Could not update vendor status.',
         'error',
       );
     } finally {
-      setDeletingVendor(false);
+      setTogglingVendorId(null);
     }
   };
 
@@ -602,11 +603,39 @@ export default function VendorOpsPage() {
                       </div>
                     ) : null}
                   </div>
-                  <div className="flex shrink-0 items-center gap-2 self-end sm:self-start">
-                    <StatusBadge
-                      label={v.isActive ? 'Active' : 'Inactive'}
-                      tone={v.isActive ? 'green' : 'neutral'}
-                    />
+                  <div className="flex shrink-0 flex-wrap items-center gap-2 self-end sm:self-start">
+                    <div
+                      role="group"
+                      aria-label={`Status for ${v.companyName}`}
+                      className="inline-flex rounded-lg border border-hills-border bg-white p-0.5"
+                    >
+                      <button
+                        type="button"
+                        disabled={togglingVendorId === v.id}
+                        aria-pressed={v.isActive}
+                        onClick={() => void handleSetVendorStatus(v, true)}
+                        className={`rounded-md px-2.5 py-1 text-xs font-semibold transition disabled:opacity-60 ${
+                          v.isActive
+                            ? 'bg-hills-green text-white shadow-sm'
+                            : 'text-hills-secondary hover:bg-hills-green-soft hover:text-hills-green'
+                        }`}
+                      >
+                        Active
+                      </button>
+                      <button
+                        type="button"
+                        disabled={togglingVendorId === v.id}
+                        aria-pressed={!v.isActive}
+                        onClick={() => void handleSetVendorStatus(v, false)}
+                        className={`rounded-md px-2.5 py-1 text-xs font-semibold transition disabled:opacity-60 ${
+                          !v.isActive
+                            ? 'bg-stone-600 text-white shadow-sm'
+                            : 'text-hills-secondary hover:bg-amber-50 hover:text-amber-900'
+                        }`}
+                      >
+                        Inactive
+                      </button>
+                    </div>
                     <button
                       type="button"
                       onClick={() => openEditVendor(v)}
@@ -616,16 +645,6 @@ export default function VendorOpsPage() {
                     >
                       <Pencil className="h-3.5 w-3.5" />
                       Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteTarget(v)}
-                      aria-label={`Delete ${v.companyName}`}
-                      title="Remove vendor"
-                      className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Delete
                     </button>
                   </div>
                 </div>
@@ -898,22 +917,6 @@ export default function VendorOpsPage() {
           </button>
         </form>
       </SlideOverDrawer>
-
-      {/* Delete Vendor Confirmation Dialog */}
-      <ConfirmDialog
-        open={Boolean(deleteTarget)}
-        onClose={() => setDeleteTarget(null)}
-        onConfirm={handleDeleteVendor}
-        title="Remove Milk Vendor?"
-        description={
-          deleteTarget
-            ? `Remove "${deleteTarget.companyName}" from active milk vendors? They will immediately lose Vendor Panel login access, while past supply batches and 0-0 sheets stay preserved for audit records.`
-            : ''
-        }
-        confirmLabel="Remove Vendor"
-        tone="danger"
-        isSubmitting={deletingVendor}
-      />
     </div>
   );
 }
