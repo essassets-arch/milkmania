@@ -347,8 +347,18 @@ export function AuthOtpModal() {
                 </button>
               </div>
               {devOtpHint ? (
-                <div className="rounded-xl border border-emerald-200 bg-hills-green-soft px-3 py-2 text-xs font-semibold text-hills-green">
-                  Demo verification code: <span className="font-black tracking-wider">{devOtpHint}</span>
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-hills-green-soft px-3.5 py-2.5 text-xs font-semibold text-hills-forest">
+                  <span>
+                    Verification code:{' '}
+                    <span className="font-black tracking-wider text-hills-green">{devOtpHint}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setOtpInput(devOtpHint)}
+                    className="rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-hills-green shadow-sm hover:bg-emerald-50"
+                  >
+                    Fill Code
+                  </button>
                 </div>
               ) : null}
               <input
