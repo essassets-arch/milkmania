@@ -35,7 +35,7 @@ export function FreshnessAnnouncementBar() {
 
   return (
     <div className="bg-hills-forest text-emerald-50">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-5 gap-y-1 px-3 py-2 text-[11px] font-medium sm:justify-between sm:px-4 sm:text-xs">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-5 gap-y-1 px-3 py-2 text-[11px] font-medium sm:justify-between sm:px-5 sm:text-xs">
         <div className="flex items-center gap-2">
           <span className="inline-flex h-2 w-2 rounded-full bg-emerald-400" />
           <span>Farm-fresh morning doorstep drop · 5:30 AM – 7:30 AM</span>
@@ -105,12 +105,18 @@ export function StoreHeader() {
       : `${checkedPincode.pincode} (Waitlist)`
     : 'Check Area';
 
+  const accountDisplayName = user
+    ? user.fullName.trim() === '' || user.fullName === 'Organic HILLS Customer'
+      ? 'Account'
+      : user.fullName.trim().split(/\s+/)[0]
+    : '';
+
   return (
     <header className="sticky top-0 z-30 border-b border-hills-border/80 bg-hills-canvas/90 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-3 sm:h-[72px] sm:gap-3 sm:px-4">
         {/* Brand + Pincode Location Pill */}
-        <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
-          <Link href="/" className="flex min-w-0 shrink-0 items-center gap-2 group sm:gap-2.5">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+          <Link href="/" className="flex shrink-0 items-center gap-2 group sm:gap-2.5">
             <img
               src={resolvePublicAsset('/brand/organic-hills-emblem-square-512.png')}
               alt="Organic HILLS"
@@ -130,25 +136,28 @@ export function StoreHeader() {
             type="button"
             onClick={openPincodeModal}
             title="Set or check your delivery pincode"
-            className={`hidden items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition sm:inline-flex ${
+            className={`hidden shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-semibold transition sm:inline-flex ${
               checkedPincode?.serviceable
                 ? 'border-emerald-200 bg-hills-green-soft/80 text-hills-forest hover:bg-hills-green-soft'
                 : 'border-hills-border bg-white text-hills-secondary hover:border-hills-green/50 hover:text-hills-text'
             }`}
           >
             <MapPin className="h-3.5 w-3.5 shrink-0 text-hills-green" />
-            <span className="max-w-[120px] truncate">{locationLabel}</span>
+            <span className="max-w-[96px] truncate">{locationLabel}</span>
             <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
           </button>
         </div>
 
-        {/* Center Desktop Navigation */}
-        <nav aria-label="Storefront navigation" className="hidden items-center gap-1 lg:flex">
+        {/* Center Desktop Navigation (xl+ single-line, zero wrap) */}
+        <nav
+          aria-label="Storefront navigation"
+          className="hidden shrink-0 items-center gap-0.5 xl:flex"
+        >
           {navItems.map((item) => (
             <Link
               key={item.href}
               href={item.href}
-              className={`rounded-full px-3.5 py-2 text-sm font-semibold transition ${
+              className={`whitespace-nowrap rounded-full px-2.5 py-1.5 text-[13px] font-semibold transition ${
                 item.active
                   ? 'bg-hills-green-soft text-hills-forest'
                   : 'text-hills-secondary hover:bg-hills-subtle/70 hover:text-hills-text'
@@ -160,7 +169,7 @@ export function StoreHeader() {
         </nav>
 
         {/* Right Utility Actions */}
-        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
           {/* Compact mobile pincode trigger */}
           <button
             type="button"
@@ -176,7 +185,7 @@ export function StoreHeader() {
             type="button"
             onClick={() => setLocale(locale === 'en' ? 'gu' : locale === 'gu' ? 'hi' : 'en')}
             title="Switch language (English / ગુજરાતી / हिन्दी)"
-            className="inline-flex items-center gap-1 rounded-xl border border-hills-border bg-white px-2 py-1.5 text-[11px] font-bold text-hills-brown transition hover:bg-hills-subtle sm:px-2.5 sm:py-2 sm:text-xs"
+            className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-hills-border bg-white px-2 py-1.5 text-[11px] font-bold text-hills-brown transition hover:bg-hills-subtle sm:px-2.5 sm:text-xs"
           >
             <Globe className="hidden h-3.5 w-3.5 text-hills-green sm:inline" />
             <span>{locale === 'en' ? 'EN' : locale === 'gu' ? 'ગુજ' : 'हिं'}</span>
@@ -187,10 +196,10 @@ export function StoreHeader() {
             <Link
               href="/orders"
               title="Wallet Balance & Payments"
-              className="hidden items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900 transition hover:bg-emerald-100 xl:inline-flex"
+              className="hidden shrink-0 items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-900 transition hover:bg-emerald-100 md:inline-flex"
             >
               <Wallet className="h-3.5 w-3.5 text-hills-green" />
-              <span className="tabular-nums">
+              <span className="whitespace-nowrap tabular-nums">
                 {formatInrFromMinor(user.customerProfile.balanceMinor)}
               </span>
             </Link>
@@ -201,10 +210,10 @@ export function StoreHeader() {
             type="button"
             onClick={openCart}
             aria-label="Open farm basket"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-white px-2 py-1.5 text-xs font-bold text-hills-text shadow-soft transition hover:border-hills-green/50 hover:bg-hills-green-soft/40 sm:px-3.5 sm:py-2 sm:text-sm"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-hills-border bg-white px-2 py-1.5 text-xs font-bold text-hills-text shadow-soft transition hover:border-hills-green/50 hover:bg-hills-green-soft/40 sm:px-3 sm:text-xs"
           >
             <ShoppingBag className="h-4 w-4 shrink-0 text-hills-green" />
-            <span className="hidden min-[440px]:inline">{t.cart}</span>
+            <span className="hidden whitespace-nowrap min-[440px]:inline">{t.cart}</span>
             {totalCartCount > 0 ? (
               <span className="rounded-full bg-hills-green px-1.5 py-0.5 text-[11px] font-extrabold leading-none text-white tabular-nums">
                 {totalCartCount}
@@ -214,14 +223,14 @@ export function StoreHeader() {
 
           {/* Auth Controls */}
           {user ? (
-            <div className="flex items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1">
               <Link
                 href="/orders"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green-soft px-2 py-1.5 text-xs font-bold text-hills-forest transition hover:bg-emerald-100 sm:px-3 sm:py-2 sm:text-sm"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green-soft px-2.5 py-1.5 text-xs font-bold text-hills-forest transition hover:bg-emerald-100"
               >
-                <User className="h-4 w-4 shrink-0 text-hills-green" />
-                <span className="max-w-[60px] truncate sm:max-w-[100px]">
-                  {user.fullName.split(' ')[0]}
+                <User className="h-3.5 w-3.5 shrink-0 text-hills-green" />
+                <span className="max-w-[68px] truncate whitespace-nowrap">
+                  {accountDisplayName}
                 </span>
               </Link>
               <button
@@ -230,7 +239,7 @@ export function StoreHeader() {
                 onClick={() => void handleSignOut()}
                 title="Sign out"
                 aria-label="Sign out"
-                className="inline-flex items-center justify-center rounded-xl border border-hills-border bg-white p-1.5 text-hills-secondary transition hover:border-red-200 hover:bg-red-50 hover:text-hills-danger disabled:opacity-50 sm:p-2"
+                className="inline-flex items-center justify-center rounded-xl border border-hills-border bg-white p-1.5 text-hills-secondary transition hover:border-red-200 hover:bg-red-50 hover:text-hills-danger disabled:opacity-50"
               >
                 <LogOut className="h-4 w-4" />
               </button>
@@ -239,7 +248,7 @@ export function StoreHeader() {
             <button
               type="button"
               onClick={() => openAuthModal({ step: 'PHONE' })}
-              className="whitespace-nowrap rounded-xl bg-hills-green px-2.5 py-1.5 text-xs font-bold text-white shadow-soft transition hover:bg-hills-green-hover sm:px-4 sm:py-2 sm:text-sm"
+              className="whitespace-nowrap rounded-xl bg-hills-green px-2.5 py-1.5 text-xs font-bold text-white shadow-soft transition hover:bg-hills-green-hover sm:px-3.5"
             >
               {t.signIn}
             </button>
@@ -247,14 +256,14 @@ export function StoreHeader() {
         </div>
       </div>
 
-      {/* Tablet Nav Row (visible md..lg when center nav is hidden) */}
-      <div className="hidden border-t border-hills-border/60 bg-white/70 px-4 py-1.5 md:flex lg:hidden">
+      {/* Tablet / Compact Laptop Nav Row (visible md..xl when center nav is hidden) */}
+      <div className="hidden border-t border-hills-border/60 bg-white/75 px-4 py-1.5 md:flex xl:hidden">
         <div className="mx-auto flex max-w-6xl items-center justify-center gap-2">
           {navItems.map((item) => (
             <Link
               key={item.href}
               href={item.href}
-              className={`rounded-full px-3.5 py-1 text-xs font-semibold transition ${
+              className={`whitespace-nowrap rounded-full px-3.5 py-1 text-xs font-semibold transition ${
                 item.active
                   ? 'bg-hills-green-soft text-hills-forest'
                   : 'text-hills-secondary hover:bg-hills-subtle/70'
