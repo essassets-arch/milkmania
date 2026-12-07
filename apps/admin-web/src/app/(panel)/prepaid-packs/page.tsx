@@ -18,12 +18,14 @@ import {
 } from '@milkmania/shared';
 import {
   v3AdminApi,
+  zonesApi,
   type AdminPrepaidPackDto,
   type PincodeWaitlistDto,
   type ServiceablePincodeDto,
 } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import { formatIstDateTime } from '@/lib/format';
+import type { DeliveryZoneDto } from '@/lib/types';
 import { FaqManagerPanel } from '@/components/cms/FaqManagerPanel';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
@@ -43,6 +45,7 @@ export default function PrepaidPacksAndPincodesPage() {
   const [tab, setTab] = useState<'PACKS' | 'PINCODES' | 'FAQS'>('PACKS');
   const [packs, setPacks] = useState<AdminPrepaidPackDto[]>([]);
   const [pincodes, setPincodes] = useState<ServiceablePincodeDto[]>([]);
+  const [zones, setZones] = useState<DeliveryZoneDto[]>([]);
   const [waitlistCount, setWaitlistCount] = useState(0);
   const [faqCount, setFaqCount] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -85,17 +88,20 @@ export default function PrepaidPacksAndPincodesPage() {
   const [pinInput, setPinInput] = useState('');
   const [cityInput, setCityInput] = useState('Ahmedabad');
   const [areaInput, setAreaInput] = useState('');
+  const [pinZoneId, setPinZoneId] = useState('');
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [pRes, pinRes, faqRes] = await Promise.all([
+      const [pRes, pinRes, faqRes, zoneRes] = await Promise.all([
         v3AdminApi.listPrepaidPacks(),
         v3AdminApi.listPincodes(),
         v3AdminApi.listFaqs(),
+        zonesApi.list({ limit: 100 }).catch(() => ({ items: [] as DeliveryZoneDto[] })),
       ]);
       setPacks(pRes.items);
       setPincodes(pinRes.items);
+      setZones(zoneRes.items.filter((z) => z.isActive));
       setWaitlistCount(pinRes.waitlistCount);
       setFaqCount(faqRes.items.length);
     } catch (err) {
@@ -291,15 +297,53 @@ export default function PrepaidPacksAndPincodesPage() {
         pincode: pinInput,
         city: cityInput,
         areaName: areaInput.trim() || undefined,
+        zoneId: pinZoneId || null,
       });
       setPinInput('');
       setAreaInput('');
-      pushToast('success', 'Serviceable pincode saved.');
+      setPinZoneId('');
+      pushToast(
+        'success',
+        pinZoneId
+          ? 'Serviceable pincode saved and linked to delivery area.'
+          : 'Serviceable pincode saved.',
+      );
       await loadAll();
     } catch (err) {
       pushToast(
         'error',
         err instanceof ApiClientError ? err.userMessage : 'Could not save pincode.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleLinkPincodeZone = async (
+    pc: ServiceablePincodeDto,
+    nextZoneId: string,
+  ) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await v3AdminApi.upsertPincode({
+        pincode: pc.pincode,
+        city: pc.city,
+        areaName: pc.areaName ?? undefined,
+        isActive: pc.isActive,
+        zoneId: nextZoneId || null,
+      });
+      pushToast(
+        'success',
+        nextZoneId
+          ? `Linked pincode ${pc.pincode} to delivery area and updated unassigned customers.`
+          : `Unlinked delivery area from pincode ${pc.pincode}.`,
+      );
+      await loadAll();
+    } catch (err) {
+      pushToast(
+        'error',
+        err instanceof ApiClientError ? err.userMessage : 'Could not update delivery area link.',
       );
     } finally {
       setBusy(false);
@@ -628,6 +672,26 @@ export default function PrepaidPacksAndPincodesPage() {
                 className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
               />
             </div>
+            <div>
+              <label htmlFor="pin-zone" className="block text-xs font-semibold text-hills-secondary">
+                Linked Delivery Area (Auto-Assigns Route)
+              </label>
+              <select
+                id="pin-zone"
+                name="zoneId"
+                value={pinZoneId}
+                onChange={(e) => setPinZoneId(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+              >
+                <option value="">No delivery area linked yet</option>
+                {zones.map((z) => (
+                  <option key={z.id} value={z.id}>
+                    {z.name}
+                    {z.assignedDeliveryBoy ? ` (${z.assignedDeliveryBoy.fullName})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
             <button
               type="submit"
               disabled={busy}
@@ -658,7 +722,7 @@ export default function PrepaidPacksAndPincodesPage() {
                 key={pc.id}
                 className="flex items-center justify-between gap-2 rounded-2xl border border-hills-border bg-white p-3.5"
               >
-                <div className="space-y-0.5">
+                <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-extrabold text-hills-text tabular-nums">{pc.pincode}</p>
                     {pc.zone ? (
@@ -671,12 +735,33 @@ export default function PrepaidPacksAndPincodesPage() {
                         />
                         {pc.zone.name}
                       </span>
-                    ) : null}
+                    ) : (
+                      <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                        Not linked to an area
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-hills-secondary">
                     {pc.areaName ? `${pc.areaName}, ` : ''}
                     {pc.city}
                   </p>
+                  {zones.length > 0 ? (
+                    <select
+                      aria-label={`Delivery area for pincode ${pc.pincode}`}
+                      disabled={busy}
+                      value={pc.zone?.id ?? ''}
+                      onChange={(e) => void handleLinkPincodeZone(pc, e.target.value)}
+                      className="w-full rounded-lg border border-hills-border bg-hills-canvas/60 px-2 py-1 text-[11px] font-medium text-hills-text focus:border-hills-green focus:bg-white focus:outline-none disabled:opacity-50"
+                    >
+                      <option value="">Link to a delivery area...</option>
+                      {zones.map((z) => (
+                        <option key={z.id} value={z.id}>
+                          {z.name}
+                          {z.assignedDeliveryBoy ? ` · ${z.assignedDeliveryBoy.fullName}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
                 </div>
                 <button
                   type="button"

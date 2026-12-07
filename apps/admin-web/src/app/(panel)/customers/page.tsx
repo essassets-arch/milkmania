@@ -268,10 +268,14 @@ function CustomersInner() {
       const res = await customersApi.autoAssignPartner(selected.id);
       const refreshed = await customersApi.getById(selected.id);
       setSelected(refreshed);
+      setEditZoneId(refreshed.zoneId ?? '');
       setEditBoyId(refreshed.assignedDeliveryBoyId ?? '');
+      const partnerLabel =
+        res.assignedDeliveryBoyName ?? refreshed.assignedDeliveryBoy?.fullName;
+      const areaLabel = res.zoneName ?? refreshed.zone?.name;
       showToast(
-        res.assignedDeliveryBoyName
-          ? `Assigned best-fit partner: ${res.assignedDeliveryBoyName}.`
+        partnerLabel
+          ? `Assigned partner ${partnerLabel}${areaLabel ? ` (${areaLabel})` : ''}.`
           : 'Auto-assigned delivery partner.',
       );
       await loadCustomers();
@@ -594,6 +598,7 @@ function CustomersInner() {
           </p>
           <p className="text-xs text-hills-muted">
             {row.assignedDeliveryBoy?.fullName ?? 'No partner assigned'}
+            {row.pincode ? ` · ${row.pincode}` : ''}
           </p>
         </div>
       ),
@@ -1083,8 +1088,14 @@ function CustomersInner() {
               <div className="grid grid-cols-1 gap-3 rounded-2xl border border-hills-border bg-white p-4 text-sm sm:grid-cols-2">
                 <div>
                   <p className="text-xs text-hills-muted">Delivery Address</p>
-                  <p className="mt-0.5 font-medium text-hills-text">
-                    {selected.addressLine}
+                  <p
+                    className={`mt-0.5 font-medium ${
+                      selected.addressLine?.trim()
+                        ? 'text-hills-text'
+                        : 'italic text-hills-muted'
+                    }`}
+                  >
+                    {selected.addressLine?.trim() || 'Address not added yet'}
                   </p>
                   {selected.landmark ? (
                     <p className="text-xs text-hills-secondary">

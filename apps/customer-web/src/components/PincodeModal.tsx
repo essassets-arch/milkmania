@@ -1,20 +1,31 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, MapPin, Sparkles, Truck, X } from 'lucide-react';
+import { CheckCircle2, LocateFixed, MapPin, Sparkles, Truck, X } from 'lucide-react';
 import { STORE_TRANSLATIONS } from '@milkmania/shared';
 import { storeApi } from '@/lib/store-api';
 import type { SavedPincodeInfo } from '@/lib/store-storage';
 import { useStore } from '@/components/StoreContext';
 
 export function PincodeModal() {
-  const { pincodeModalOpen, closePincodeModal, checkedPincode, setCheckedPincode, locale } =
-    useStore();
+  const {
+    pincodeModalOpen,
+    closePincodeModal,
+    checkedPincode,
+    setCheckedPincode,
+    locale,
+    user,
+    setUser,
+    openAuthModal,
+  } = useStore();
   const t = STORE_TRANSLATIONS[locale];
 
   const [pincode, setPincode] = useState('');
   const [result, setResult] = useState<SavedPincodeInfo | null>(null);
   const [busy, setBusy] = useState(false);
+  const [detectingGps, setDetectingGps] = useState(false);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [detectedAddressHint, setDetectedAddressHint] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [waitPhone, setWaitPhone] = useState('');
   const [waitSaved, setWaitSaved] = useState(false);
@@ -24,12 +35,54 @@ export function PincodeModal() {
     if (checkedPincode) {
       setPincode(checkedPincode.pincode);
       setResult(checkedPincode);
+    } else if (user?.customerProfile?.pincode) {
+      setPincode(user.customerProfile.pincode);
     }
     setErrorMsg(null);
     setWaitSaved(false);
-  }, [pincodeModalOpen, checkedPincode]);
+    setSavedNotice(null);
+    setDetectedAddressHint(null);
+  }, [pincodeModalOpen, checkedPincode, user?.customerProfile?.pincode]);
 
   if (!pincodeModalOpen) return null;
+
+  const syncLocationToAccount = async (payload: {
+    pincode?: string;
+    latitude?: number;
+    longitude?: number;
+    addressLine?: string;
+  }) => {
+    if (!user || user.role !== 'CONSUMER') return;
+    try {
+      const updated = await storeApi.updateMyLocation(payload);
+      if (updated.customerProfile) {
+        setUser((prev) =>
+          prev
+            ? {
+                ...prev,
+                customerProfile: {
+                  ...(prev.customerProfile ?? updated.customerProfile!),
+                  ...updated.customerProfile!,
+                },
+              }
+            : prev,
+        );
+      }
+      if (updated.matchedZoneName) {
+        setSavedNotice(
+          `Saved to your account · Delivery Area: ${updated.matchedZoneName}${
+            updated.assignedDeliveryBoyName
+              ? ` · Partner: ${updated.assignedDeliveryBoyName}`
+              : ''
+          }`,
+        );
+      } else if (payload.pincode) {
+        setSavedNotice(`Saved pincode ${payload.pincode} to your account.`);
+      }
+    } catch {
+      // Non-blocking account sync
+    }
+  };
 
   const handleCheck = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,6 +91,7 @@ export function PincodeModal() {
     setBusy(true);
     setErrorMsg(null);
     setWaitSaved(false);
+    setSavedNotice(null);
     try {
       const res = await storeApi.checkPincode(cleaned);
       const info: SavedPincodeInfo = {
@@ -49,11 +103,104 @@ export function PincodeModal() {
       };
       setResult(info);
       setCheckedPincode(info);
+      if (res.serviceable && user?.role === 'CONSUMER') {
+        await syncLocationToAccount({ pincode: res.pincode });
+      }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not check delivery area right now.');
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleDetectCurrentLocation = () => {
+    if (detectingGps || busy) return;
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setErrorMsg(
+        'Location detection is not supported in this browser. Please enter your 6-digit pincode instead.',
+      );
+      return;
+    }
+    setDetectingGps(true);
+    setErrorMsg(null);
+    setSavedNotice(null);
+    setWaitSaved(false);
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(6));
+        const lng = Number(pos.coords.longitude.toFixed(6));
+        void (async () => {
+          try {
+            const detected = await storeApi.detectLocation(lat, lng);
+            if (detected.formattedAddress) {
+              setDetectedAddressHint(detected.formattedAddress);
+            }
+            if (detected.pincode) {
+              setPincode(detected.pincode);
+              const info: SavedPincodeInfo = {
+                pincode: detected.pincode,
+                serviceable: detected.serviceable,
+                city: detected.city,
+                areaName: detected.areaName,
+                zoneName: detected.zoneName,
+              };
+              setResult(info);
+              setCheckedPincode(info);
+            } else if (detected.serviceable) {
+              setResult({
+                pincode: user?.customerProfile?.pincode ?? '000000',
+                serviceable: true,
+                city: detected.city,
+                areaName: detected.areaName,
+                zoneName: detected.zoneName,
+              });
+            } else {
+              setErrorMsg(
+                'We pinned your GPS location, but could not identify a 6-digit pincode automatically. Please type your 6-digit pincode above.',
+              );
+            }
+
+            if (user?.role === 'CONSUMER') {
+              await syncLocationToAccount({
+                pincode: detected.pincode ?? undefined,
+                latitude: lat,
+                longitude: lng,
+                addressLine:
+                  !user.customerProfile?.addressLine && detected.formattedAddress
+                    ? detected.formattedAddress
+                    : undefined,
+              });
+            }
+          } catch (err) {
+            setErrorMsg(
+              err instanceof Error
+                ? err.message
+                : 'Could not detect your delivery area from GPS. Please enter your 6-digit pincode.',
+            );
+          } finally {
+            setDetectingGps(false);
+          }
+        })();
+      },
+      (geoErr) => {
+        setDetectingGps(false);
+        if (geoErr.code === geoErr.PERMISSION_DENIED) {
+          setErrorMsg(
+            'Location permission was blocked. Please allow location access in your browser or enter your 6-digit pincode.',
+          );
+        } else if (geoErr.code === geoErr.TIMEOUT) {
+          setErrorMsg(
+            'Location lookup timed out. Please try again or enter your 6-digit pincode.',
+          );
+        } else {
+          setErrorMsg(
+            'Could not read your device location right now. Please enter your 6-digit pincode.',
+          );
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
+    );
   };
 
   const handleWaitlist = async (e: React.FormEvent) => {
@@ -72,6 +219,11 @@ export function PincodeModal() {
       setBusy(false);
     }
   };
+
+  const needsDoorstepProfile = Boolean(
+    user &&
+      (user.fullName === 'Organic HILLS Customer' || !user.customerProfile?.addressLine?.trim()),
+  );
 
   return (
     <div
@@ -108,6 +260,16 @@ export function PincodeModal() {
         </div>
 
         <div className="p-6 space-y-4">
+          <button
+            type="button"
+            disabled={detectingGps || busy}
+            onClick={handleDetectCurrentLocation}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-hills-green/40 bg-hills-green-soft/70 px-4 py-2.5 text-xs font-bold text-hills-forest transition hover:bg-hills-green-soft disabled:opacity-60"
+          >
+            <LocateFixed className={`h-4 w-4 text-hills-green ${detectingGps ? 'animate-spin' : ''}`} />
+            {detectingGps ? 'Detecting your current location...' : 'Detect My Current Location (GPS)'}
+          </button>
+
           <form onSubmit={handleCheck} className="flex items-center gap-2">
             <input
               type="text"
@@ -116,12 +278,12 @@ export function PincodeModal() {
               autoFocus
               value={pincode}
               onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              placeholder="Enter 6-digit pincode (e.g. 380015)"
+              placeholder="Enter 6-digit pincode (e.g. 380006)"
               className="flex-1 rounded-2xl border border-hills-border bg-hills-canvas/50 px-4 py-2.5 text-sm font-bold tracking-wider text-hills-text tabular-nums focus:border-hills-green focus:bg-white focus:outline-none"
             />
             <button
               type="submit"
-              disabled={busy || pincode.length !== 6}
+              disabled={busy || detectingGps || pincode.length !== 6}
               className="rounded-2xl bg-hills-green px-5 py-2.5 text-sm font-bold text-white shadow-soft transition hover:bg-hills-green-hover disabled:opacity-50"
             >
               {busy ? '...' : 'Check'}
@@ -136,13 +298,13 @@ export function PincodeModal() {
 
           {result ? (
             result.serviceable ? (
-              <div className="rounded-2xl border border-emerald-200 bg-hills-green-soft/80 p-4 space-y-2">
+              <div className="rounded-2xl border border-emerald-200 bg-hills-green-soft/80 p-4 space-y-2.5">
                 <div className="flex items-start gap-2.5">
                   <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-hills-green" />
                   <div>
                     <p className="text-sm font-bold text-hills-forest">{t.serviceableMsg}</p>
                     <p className="mt-0.5 text-xs font-semibold text-hills-green">
-                      Pincode {result.pincode}
+                      {result.pincode !== '000000' ? `Pincode ${result.pincode}` : 'GPS area matched'}
                       {result.zoneName
                         ? ` · ${result.zoneName}${result.city ? `, ${result.city}` : ''}`
                         : result.areaName
@@ -151,19 +313,43 @@ export function PincodeModal() {
                             ? ` · ${result.city}`
                             : ''}
                     </p>
+                    {detectedAddressHint ? (
+                      <p className="mt-1 text-[11px] text-hills-secondary">
+                        Detected: {detectedAddressHint}
+                      </p>
+                    ) : null}
+                    {savedNotice ? (
+                      <p className="mt-1 text-[11px] font-bold text-hills-forest">
+                        ✓ {savedNotice}
+                      </p>
+                    ) : null}
                   </div>
                 </div>
                 <div className="flex items-center gap-2 rounded-xl bg-white/80 px-3 py-2 text-[11px] font-medium text-hills-secondary">
                   <Truck className="h-3.5 w-3.5 text-hills-green" />
                   <span>Chilled morning doorstep drop · 5:30 AM – 7:30 AM</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={closePincodeModal}
-                  className="w-full rounded-xl bg-hills-green py-2 text-xs font-bold text-white hover:bg-hills-green-hover"
-                >
-                  Start Shopping for {result.pincode}
-                </button>
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={closePincodeModal}
+                    className="w-full rounded-xl bg-hills-green py-2 text-xs font-bold text-white hover:bg-hills-green-hover"
+                  >
+                    Start Shopping{result.pincode !== '000000' ? ` for ${result.pincode}` : ''}
+                  </button>
+                  {needsDoorstepProfile ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closePincodeModal();
+                        openAuthModal({ step: 'PROFILE' });
+                      }}
+                      className="w-full rounded-xl border border-hills-green/40 bg-white py-2 text-xs font-bold text-hills-forest hover:bg-emerald-50"
+                    >
+                      Complete Name &amp; Full Doorstep Address
+                    </button>
+                  ) : null}
+                </div>
               </div>
             ) : (
               <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 space-y-3 text-xs text-amber-950">
@@ -173,6 +359,11 @@ export function PincodeModal() {
                     <p className="font-bold">
                       {result.pincode}: {t.notServiceableMsg}
                     </p>
+                    {detectedAddressHint ? (
+                      <p className="mt-0.5 text-[11px] text-amber-900">
+                        Detected: {detectedAddressHint}
+                      </p>
+                    ) : null}
                     <p className="mt-0.5 text-amber-900">
                       Leave your WhatsApp number — we prioritize new morning routes where families
                       request us most.
@@ -207,8 +398,8 @@ export function PincodeModal() {
             )
           ) : (
             <div className="rounded-2xl border border-hills-border bg-hills-canvas/60 p-3.5 text-xs text-hills-secondary">
-              Enter your 6-digit area pincode to confirm early-morning chilled milk &amp; organic
-              produce delivery at your doorstep.
+              Use GPS location detection or enter your 6-digit area pincode to confirm early-morning
+              chilled milk &amp; organic produce delivery at your doorstep.
             </div>
           )}
         </div>

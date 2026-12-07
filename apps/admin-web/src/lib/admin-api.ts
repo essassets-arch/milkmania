@@ -315,8 +315,10 @@ export const customersApi = {
   autoAssignPartner(customerId: string) {
     return apiRequest<{
       customerId: string;
-      assignedDeliveryBoyId: string;
-      assignedDeliveryBoyName?: string;
+      zoneId?: string | null;
+      zoneName?: string | null;
+      assignedDeliveryBoyId: string | null;
+      assignedDeliveryBoyName?: string | null;
       score?: number;
       message?: string;
     }>(`/deliveries/auto-assign/${customerId}`, {
@@ -1369,7 +1371,13 @@ export const v3AdminApi = {
   listWaitlist(signal?: AbortSignal) {
     return apiRequest<{ items: PincodeWaitlistDto[] }>('/settings/waitlist', { signal });
   },
-  upsertPincode(body: { pincode: string; city: string; areaName?: string; isActive?: boolean }) {
+  upsertPincode(body: {
+    pincode: string;
+    city: string;
+    areaName?: string;
+    isActive?: boolean;
+    zoneId?: string | null;
+  }) {
     return apiRequest('/settings/pincodes', { method: 'POST', body });
   },
   deletePincode(id: string) {

@@ -226,6 +226,60 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     saveStoredCart(cart);
   }, [cart, cartHydrated]);
 
+  // Sync verified pincode between signed-in customer profile and local storefront state
+  const syncedPincodeKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!user || user.role !== 'CONSUMER' || !user.customerProfile) return;
+    const profilePin = user.customerProfile.pincode?.trim() || null;
+
+    if (!profilePin && checkedPincode?.serviceable && /^\d{6}$/.test(checkedPincode.pincode)) {
+      const syncKey = `${user.id}:${checkedPincode.pincode}`;
+      if (syncedPincodeKeyRef.current === syncKey) return;
+      syncedPincodeKeyRef.current = syncKey;
+      storeApi
+        .updateMyLocation({ pincode: checkedPincode.pincode })
+        .then((res) => {
+          if (res.customerProfile) {
+            setUser((prev) =>
+              prev && prev.id === user.id
+                ? {
+                    ...prev,
+                    customerProfile: {
+                      ...(prev.customerProfile ?? res.customerProfile!),
+                      ...res.customerProfile!,
+                    },
+                  }
+                : prev,
+            );
+          }
+        })
+        .catch(() => {
+          syncedPincodeKeyRef.current = null;
+        });
+      return;
+    }
+
+    if (profilePin && !checkedPincode) {
+      const hydrateKey = `hydrate:${user.id}:${profilePin}`;
+      if (syncedPincodeKeyRef.current === hydrateKey) return;
+      syncedPincodeKeyRef.current = hydrateKey;
+      storeApi
+        .checkPincode(profilePin)
+        .then((res) => {
+          setCheckedPincode({
+            pincode: res.pincode,
+            serviceable: res.serviceable,
+            city: res.city,
+            areaName: res.areaName,
+            zoneName: res.zoneName ?? null,
+          });
+        })
+        .catch(() => {
+          syncedPincodeKeyRef.current = null;
+        });
+    }
+  }, [user, checkedPincode, setCheckedPincode]);
+
   // Hydrate wishlist whenever signed in as a consumer
   useEffect(() => {
     if (!user) {

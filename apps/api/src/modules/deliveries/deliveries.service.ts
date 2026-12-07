@@ -27,6 +27,7 @@ import { ReceiptStorageService } from '../../common/uploads/receipt-storage.serv
 import { getTrustedClientIp } from '../../common/utils/ip.util';
 import { AuditService } from '../audit/audit.service';
 import { EffectiveMilkResolver } from '../calendar/effective-milk.resolver';
+import { ZonesService } from '../zones/zones.service';
 
 export interface PouchTotalSummary {
   milkPouchId: string;
@@ -43,6 +44,7 @@ export class DeliveriesService {
     private readonly resolver: EffectiveMilkResolver,
     @Optional() private readonly audit?: AuditService,
     @Optional() private readonly storage?: ReceiptStorageService,
+    @Optional() private readonly zonesService?: ZonesService,
   ) {}
 
   private async requireDeliveryBoy(user: AuthenticatedUser) {
@@ -994,6 +996,7 @@ export class DeliveriesService {
         id: true,
         zoneId: true,
         assignedDeliveryBoyId: true,
+        pincode: true,
         latitude: true,
         longitude: true,
       },
@@ -1006,13 +1009,51 @@ export class DeliveriesService {
       });
     }
 
+    // Attempt to resolve missing delivery area from GPS coordinates first, then pincode
+    let resolvedZoneId = customer.zoneId;
+    let resolvedZoneName: string | null = null;
+    let preferredZoneBoyId: string | null = null;
+
+    if (!resolvedZoneId && this.zonesService) {
+      if (
+        typeof customer.latitude === 'number' &&
+        typeof customer.longitude === 'number'
+      ) {
+        const coordMatch = await this.zonesService.findZoneForCoordinates(
+          customer.latitude,
+          customer.longitude,
+        );
+        if (coordMatch) {
+          resolvedZoneId = coordMatch.zoneId;
+          resolvedZoneName = coordMatch.zoneName;
+          preferredZoneBoyId = coordMatch.assignedDeliveryBoyId;
+        }
+      }
+      if (!resolvedZoneId && customer.pincode) {
+        const pinMatch = await this.zonesService.findZoneForPincode(customer.pincode);
+        if (pinMatch) {
+          resolvedZoneId = pinMatch.zoneId;
+          resolvedZoneName = pinMatch.zoneName;
+          preferredZoneBoyId = pinMatch.assignedDeliveryBoyId;
+        }
+      }
+    }
+
     const [boys, colSums, handSums] = await Promise.all([
       this.prisma.deliveryBoyProfile.findMany({
         where: { deletedAt: null, isActive: true, accountStatus: 'ACTIVE' },
         include: {
           user: { select: { fullName: true, phone: true } },
-          assignedZones: { where: { deletedAt: null }, select: { id: true } },
-          _count: { select: { assignedCustomers: { where: { deletedAt: null, user: { isActive: true } } } } },
+          assignedZones: {
+            where: { deletedAt: null, isActive: true },
+            orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }],
+            select: { id: true, name: true },
+          },
+          _count: {
+            select: {
+              assignedCustomers: { where: { deletedAt: null, user: { isActive: true } } },
+            },
+          },
         },
       }),
       this.prisma.codCashCollection.groupBy({
@@ -1030,8 +1071,9 @@ export class DeliveriesService {
 
     const candidates = boys
       .map((boy) => {
-        const zoneMatch = customer.zoneId
-          ? boy.assignedZones.some((z) => z.id === customer.zoneId)
+        const zoneMatch = resolvedZoneId
+          ? boy.assignedZones.some((z) => z.id === resolvedZoneId) ||
+            boy.id === preferredZoneBoyId
           : false;
         const activeLoad = boy._count.assignedCustomers;
         const cashInHandMinor = (colMap.get(boy.id) ?? 0) - (handMap.get(boy.id) ?? 0);
@@ -1047,6 +1089,8 @@ export class DeliveriesService {
           fullName: boy.user.fullName,
           phone: boy.user.phone,
           zoneMatch,
+          primaryZoneId: boy.assignedZones[0]?.id ?? null,
+          primaryZoneName: boy.assignedZones[0]?.name ?? null,
           activeLoad,
           cashInHandMinor,
           cashLimitMinor: boy.cashLimitMinor,
@@ -1058,11 +1102,19 @@ export class DeliveriesService {
 
     const recommended = candidates[0] ?? null;
 
+    if (!resolvedZoneId && recommended?.primaryZoneId) {
+      resolvedZoneId = recommended.primaryZoneId;
+      resolvedZoneName = recommended.primaryZoneName;
+    }
+
     if (apply && recommended) {
       await this.prisma.runInTransaction(async (tx) => {
         await tx.customerProfile.update({
           where: { id: customer.id },
-          data: { assignedDeliveryBoyId: recommended.deliveryBoyId },
+          data: {
+            assignedDeliveryBoyId: recommended.deliveryBoyId,
+            ...(resolvedZoneId && !customer.zoneId ? { zoneId: resolvedZoneId } : {}),
+          },
         });
         if (this.audit) {
           await this.audit.log(
@@ -1072,8 +1124,12 @@ export class DeliveriesService {
               action: 'DELIVERY_PARTNER_AUTO_ASSIGNED',
               entityType: 'CustomerProfile',
               entityId: customer.id,
-              before: { assignedDeliveryBoyId: customer.assignedDeliveryBoyId },
+              before: {
+                zoneId: customer.zoneId,
+                assignedDeliveryBoyId: customer.assignedDeliveryBoyId,
+              },
               after: {
+                zoneId: resolvedZoneId,
                 assignedDeliveryBoyId: recommended.deliveryBoyId,
                 score: recommended.score,
               },
@@ -1090,6 +1146,10 @@ export class DeliveriesService {
     return {
       customerId: customer.id,
       applied: Boolean(apply && recommended),
+      zoneId: resolvedZoneId,
+      zoneName: resolvedZoneName,
+      assignedDeliveryBoyId: recommended?.deliveryBoyId ?? null,
+      assignedDeliveryBoyName: recommended?.fullName ?? null,
       recommended,
       candidates,
     };

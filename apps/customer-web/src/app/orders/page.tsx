@@ -11,6 +11,7 @@ import {
   Eye,
   FileText,
   Gift,
+  MapPin,
   Package,
   Receipt,
   RefreshCw,
@@ -420,6 +421,35 @@ export default function OrdersAndWalletPage() {
               </div>
             </div>
           </section>
+
+          {/* Complete Delivery Profile Banner (shown when address or name is still missing) */}
+          {user.fullName === 'Organic HILLS Customer' ||
+          !user.customerProfile?.addressLine?.trim() ||
+          !user.customerProfile?.pincode ? (
+            <section className="flex flex-col items-start justify-between gap-3 rounded-3xl border border-emerald-200 bg-hills-green-soft/75 p-4 shadow-soft sm:flex-row sm:items-center sm:px-5">
+              <div className="flex items-start gap-3">
+                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-white text-hills-green shadow-sm">
+                  <MapPin className="h-4 w-4" />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-hills-forest">
+                    Complete Your Delivery Address &amp; Location
+                  </p>
+                  <p className="mt-0.5 text-xs text-hills-secondary">
+                    Add your full name, doorstep address, and pincode/GPS pin so our nearest
+                    morning delivery partner is assigned to your home.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => openAuthModal({ step: 'PROFILE' })}
+                className="shrink-0 rounded-2xl bg-hills-green px-4 py-2 text-xs font-bold text-white shadow-soft transition hover:bg-hills-green-hover"
+              >
+                Set Delivery Details
+              </button>
+            </section>
+          ) : null}
 
           {/* Redeem Customer Voucher Card */}
           <section className="rounded-3xl border border-amber-200 bg-hills-gold-soft/80 p-5 shadow-soft space-y-2.5">

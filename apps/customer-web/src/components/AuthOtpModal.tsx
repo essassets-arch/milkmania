@@ -1,7 +1,15 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Clock, MapPin, ShieldCheck, Smartphone, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Clock,
+  LocateFixed,
+  ShieldCheck,
+  Smartphone,
+  X,
+} from 'lucide-react';
 import { resolvePublicAsset } from '@/lib/env';
 import { storeApi, StoreApiError } from '@/lib/store-api';
 import { useStore } from '@/components/StoreContext';
@@ -15,6 +23,7 @@ export function AuthOtpModal() {
     user,
     setUser,
     checkedPincode,
+    setCheckedPincode,
   } = useStore();
 
   const [authStep, setAuthStep] = useState<'PHONE' | 'OTP' | 'PROFILE'>('PHONE');
@@ -26,6 +35,8 @@ export function AuthOtpModal() {
   const [pincodeInput, setPincodeInput] = useState('');
   const [latInput, setLatInput] = useState<number | undefined>(undefined);
   const [lngInput, setLngInput] = useState<number | undefined>(undefined);
+  const [detectingGps, setDetectingGps] = useState(false);
+  const [detectedZoneLabel, setDetectedZoneLabel] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authAttemptsLeft, setAuthAttemptsLeft] = useState<number | null>(null);
@@ -51,6 +62,9 @@ export function AuthOtpModal() {
           (checkedPincode?.serviceable ? checkedPincode.pincode : '') ||
           '',
       );
+      setLatInput(user.customerProfile?.latitude ?? undefined);
+      setLngInput(user.customerProfile?.longitude ?? undefined);
+      setDetectedZoneLabel(checkedPincode?.zoneName ?? checkedPincode?.areaName ?? null);
     }
   }, [authModalOpen, authInitialStep, user, checkedPincode]);
 
@@ -121,7 +135,11 @@ export function AuthOtpModal() {
     setAuthBusy(true);
     setAuthError(null);
     try {
-      const res = await storeApi.verifyOtp(phoneInput.trim(), otpInput.trim());
+      const res = await storeApi.verifyOtp(
+        phoneInput.trim(),
+        otpInput.trim(),
+        checkedPincode?.serviceable ? checkedPincode.pincode : undefined,
+      );
       try {
         window.sessionStorage.removeItem('oh_login_lock_store');
       } catch {
@@ -171,19 +189,61 @@ export function AuthOtpModal() {
   };
 
   const handleUseBrowserGps = () => {
+    if (detectingGps) return;
     if (!navigator.geolocation) {
       setAuthError('Location access is not available in this browser.');
       return;
     }
+    setDetectingGps(true);
+    setAuthError(null);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        setLatInput(Number(pos.coords.latitude.toFixed(6)));
-        setLngInput(Number(pos.coords.longitude.toFixed(6)));
-        setAuthError(null);
+        const lat = Number(pos.coords.latitude.toFixed(6));
+        const lng = Number(pos.coords.longitude.toFixed(6));
+        setLatInput(lat);
+        setLngInput(lng);
+        void (async () => {
+          try {
+            const detected = await storeApi.detectLocation(lat, lng);
+            if (detected.pincode) {
+              setPincodeInput(detected.pincode);
+              setCheckedPincode({
+                pincode: detected.pincode,
+                serviceable: detected.serviceable,
+                city: detected.city,
+                areaName: detected.areaName,
+                zoneName: detected.zoneName,
+              });
+            }
+            if (detected.formattedAddress && !addressInput.trim()) {
+              setAddressInput(detected.formattedAddress);
+            }
+            if (detected.zoneName) {
+              setDetectedZoneLabel(detected.zoneName);
+            } else if (detected.areaName || detected.city) {
+              setDetectedZoneLabel(
+                [detected.areaName, detected.city].filter(Boolean).join(', '),
+              );
+            }
+            setAuthError(null);
+          } catch {
+            // Keep raw GPS coordinates even if reverse-geocoding fails
+          } finally {
+            setDetectingGps(false);
+          }
+        })();
       },
-      () => {
-        setAuthError('Could not read GPS location. You can still enter your full address.');
+      (geoErr) => {
+        setDetectingGps(false);
+        if (geoErr.code === geoErr.PERMISSION_DENIED) {
+          setAuthError(
+            'Location permission was blocked. Please allow location access or enter your full address and pincode below.',
+          );
+        } else {
+          setAuthError('Could not read GPS location. You can still enter your full address.');
+        }
       },
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
     );
   };
 
@@ -200,6 +260,20 @@ export function AuthOtpModal() {
         latitude: latInput,
         longitude: lngInput,
       });
+      if (/^\d{6}$/.test(pincodeInput.trim())) {
+        storeApi
+          .checkPincode(pincodeInput.trim())
+          .then((pinRes) => {
+            setCheckedPincode({
+              pincode: pinRes.pincode,
+              serviceable: pinRes.serviceable,
+              city: pinRes.city,
+              areaName: pinRes.areaName,
+              zoneName: pinRes.zoneName ?? null,
+            });
+          })
+          .catch(() => undefined);
+      }
       const me = await storeApi.getMe();
       if (me.user) {
         notifyAuthSuccess(me.user);
@@ -221,7 +295,7 @@ export function AuthOtpModal() {
       role="dialog"
       aria-modal="true"
       aria-label="Customer sign in and delivery setup"
-      onClick={closeAuthModal}
+      onClick={authStep === 'PROFILE' ? undefined : closeAuthModal}
     >
       <div
         className="w-full max-w-md overflow-hidden rounded-t-3xl bg-white shadow-elevated sm:rounded-3xl animate-fade-up"
@@ -420,22 +494,29 @@ export function AuthOtpModal() {
                 placeholder="6-Digit Area Pincode (Auto-Assigns Route)"
                 className="w-full rounded-2xl border border-hills-border bg-hills-canvas/40 px-3.5 py-2.5 text-sm font-semibold tracking-wider text-hills-text tabular-nums focus:border-hills-green focus:bg-white focus:outline-none"
               />
-              {checkedPincode?.serviceable && pincodeInput === checkedPincode.pincode ? (
+              {detectedZoneLabel || (checkedPincode?.serviceable && pincodeInput === checkedPincode.pincode) ? (
                 <p className="flex items-center gap-1.5 text-[11px] font-semibold text-hills-green">
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                  Pincode {checkedPincode.pincode} verified
-                  {checkedPincode.zoneName ? ` · Delivery Area: ${checkedPincode.zoneName}` : ''}
+                  {pincodeInput ? `Pincode ${pincodeInput}` : 'Location pinned'}
+                  {detectedZoneLabel
+                    ? ` · ${detectedZoneLabel}`
+                    : checkedPincode?.zoneName
+                      ? ` · Delivery Area: ${checkedPincode.zoneName}`
+                      : ' verified'}
                 </p>
               ) : null}
               <button
                 type="button"
+                disabled={detectingGps}
                 onClick={handleUseBrowserGps}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-hills-green/40 bg-hills-green-soft py-2.5 text-xs font-bold text-hills-green transition hover:bg-emerald-100"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-hills-green/40 bg-hills-green-soft py-2.5 text-xs font-bold text-hills-green transition hover:bg-emerald-100 disabled:opacity-60"
               >
-                <MapPin className="h-4 w-4" />
-                {latInput && lngInput
-                  ? `Location Pinned (${latInput}, ${lngInput})`
-                  : 'Pin My Live Map Location (Optional)'}
+                <LocateFixed className={`h-4 w-4 ${detectingGps ? 'animate-spin' : ''}`} />
+                {detectingGps
+                  ? 'Detecting your address & pincode...'
+                  : latInput && lngInput
+                    ? `Location Pinned (${latInput}, ${lngInput}) · Re-detect`
+                    : 'Detect & Pin My Current Location (GPS)'}
               </button>
               <button
                 type="submit"

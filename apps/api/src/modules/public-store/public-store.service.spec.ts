@@ -21,6 +21,25 @@ describe('PublicStoreService OTP login', () => {
     latestOtp?: Record<string, unknown> | null;
     existingUser?: Record<string, unknown> | null;
   }) {
+    const customerProfileCreate = jest.fn().mockResolvedValue({
+      id: 'cp_new',
+      addressLine: '',
+      pincode: null,
+      zoneId: null,
+      assignedDeliveryBoyId: null,
+    });
+    const customerProfileUpdate = jest.fn().mockResolvedValue({
+      id: 'cp_1',
+      addressLine: '202, Siti Ratna Building',
+      landmark: null,
+      pincode: '380006',
+      latitude: 23.0225,
+      longitude: 72.5512,
+      approvalStatus: 'APPROVED',
+      zoneId: 'zone_ambawadi',
+      assignedDeliveryBoyId: 'boy_1',
+    });
+
     const prisma = {
       otpVerification: {
         create: jest.fn().mockResolvedValue({ id: 'otp_1' }),
@@ -29,6 +48,18 @@ describe('PublicStoreService OTP login', () => {
       },
       user: {
         findFirst: jest.fn().mockResolvedValue(overrides?.existingUser ?? null),
+      },
+      serviceablePincode: {
+        findFirst: jest.fn().mockResolvedValue({
+          pincode: '380006',
+          city: 'Ahmedabad',
+          areaName: 'Ambawadi',
+          isActive: true,
+          zone: { id: 'zone_ambawadi', name: 'Ambawadi Zone', isActive: true, deletedAt: null },
+        }),
+      },
+      customerProfile: {
+        update: customerProfileUpdate,
       },
       runInTransaction: jest.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
         fn({
@@ -41,10 +72,33 @@ describe('PublicStoreService OTP login', () => {
             }),
           },
           customerProfile: {
-            create: jest.fn().mockResolvedValue({ id: 'cp_new', addressLine: '' }),
+            create: customerProfileCreate,
           },
         }),
       ),
+    };
+
+    const zonesService = {
+      findZoneForCoordinates: jest.fn().mockResolvedValue(null),
+      findZoneForPincode: jest.fn().mockResolvedValue({
+        zoneId: 'zone_ambawadi',
+        zoneName: 'Ambawadi Zone',
+        color: '#0E7A3E',
+        priority: 10,
+        assignedDeliveryBoyId: 'boy_1',
+        assignedDeliveryBoy: {
+          id: 'boy_1',
+          employeeCode: 'OH01',
+          fullName: 'Ramesh Patil',
+          phone: '+919000000002',
+        },
+      }),
+      reverseGeocodeLocation: jest.fn().mockResolvedValue({
+        pincode: '380006',
+        city: 'Ahmedabad',
+        areaName: 'Ambawadi',
+        formattedAddress: 'CG Road, Ambawadi, Ahmedabad',
+      }),
     };
 
     const authService = {
@@ -79,13 +133,21 @@ describe('PublicStoreService OTP login', () => {
     const service = new PublicStoreService(
       prisma as never,
       authService as never,
-      {} as never,
+      zonesService as never,
       {} as never,
       captchaService as never,
       loginLockout as never,
     );
 
-    return { service, prisma, authService, loginLockout };
+    return {
+      service,
+      prisma,
+      authService,
+      loginLockout,
+      zonesService,
+      customerProfileCreate,
+      customerProfileUpdate,
+    };
   }
 
   it('uses 123456 fallback code and exposes devOtp when WhatsApp credentials are not set (even in production)', async () => {
@@ -178,5 +240,68 @@ describe('PublicStoreService OTP login', () => {
     expect(body.code).toBe('STORE_CUSTOMER_PHONE_REQUIRED');
     expect(String(body.userMessage)).toContain('Super Admin');
     expect(prisma.otpVerification.create).not.toHaveBeenCalled();
+  });
+
+  it('auto-applies pre-checked pincode and matched delivery zone/partner during verifyOtp', async () => {
+    const { service, customerProfileCreate } = makeService({
+      latestOtp: {
+        id: 'otp_1',
+        phone: '+919104082237',
+        codeHash: 'previous_random_hash',
+        expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+      },
+      existingUser: null,
+    });
+
+    const req = { header: () => undefined, ip: '127.0.0.1' } as never;
+    await service.verifyOtp(
+      { phone: '9104082237', code: '123456', clientType: 'web', pincode: '380006' },
+      req,
+      {} as never,
+    );
+
+    expect(customerProfileCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          pincode: '380006',
+          zoneId: 'zone_ambawadi',
+          assignedDeliveryBoyId: 'boy_1',
+        }),
+      }),
+    );
+  });
+
+  it('detectLocation reverse-geocodes coordinates and resolves serviceable pincode and zone', async () => {
+    const { service } = makeService();
+    const res = await service.detectLocation({ latitude: 23.0225, longitude: 72.5512 });
+
+    expect(res.pincode).toBe('380006');
+    expect(res.serviceable).toBe(true);
+    expect(res.zoneId).toBe('zone_ambawadi');
+    expect(res.zoneName).toBe('Ambawadi Zone');
+    expect(res.assignedDeliveryBoyName).toBe('Ramesh Patil');
+    expect(res.formattedAddress).toContain('Ambawadi');
+  });
+
+  it('updateMyLocation persists pincode and assigns matched zone and partner', async () => {
+    const { service, customerProfileUpdate } = makeService();
+    const res = await service.updateMyLocation(
+      { pincode: '380006' },
+      { userId: 'u_1', role: UserRole.CONSUMER, sessionId: 's_1', customerProfileId: 'cp_1' },
+    );
+
+    expect(customerProfileUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'cp_1' },
+        data: expect.objectContaining({
+          pincode: '380006',
+          zoneId: 'zone_ambawadi',
+          assignedDeliveryBoyId: 'boy_1',
+        }),
+      }),
+    );
+    expect(res.ok).toBe(true);
+    expect(res.matchedZoneName).toBe('Ambawadi Zone');
+    expect(res.assignedDeliveryBoyName).toBe('Ramesh Patil');
   });
 });

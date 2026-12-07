@@ -4,6 +4,7 @@ import {
   Get,
   Header,
   Param,
+  Patch,
   Post,
   Req,
   Res,
@@ -24,6 +25,7 @@ import {
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
   Min,
   MinLength,
@@ -72,6 +74,70 @@ class VerifyOtpDto {
   @IsOptional()
   @IsIn(['web', 'mobile'])
   clientType?: 'web' | 'mobile';
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{6}$/, { message: 'Please enter a valid 6-digit pincode.' })
+  pincode?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  latitude?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  longitude?: number;
+}
+
+class DetectLocationDto {
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  latitude!: number;
+
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  longitude!: number;
+}
+
+class UpdateMyLocationDto {
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{6}$/, { message: 'Please enter a valid 6-digit pincode.' })
+  pincode?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  addressLine?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  landmark?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  latitude?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  longitude?: number;
 }
 
 class OnboardingDto {
@@ -209,6 +275,22 @@ export class PublicStoreController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.publicStoreService.completeOnboarding(dto, user);
+  }
+
+  @Post('detect-location')
+  @Public()
+  @SkipCsrf()
+  detectLocation(@Body() dto: DetectLocationDto) {
+    return this.publicStoreService.detectLocation(dto);
+  }
+
+  @Patch('my-location')
+  @Roles(UserRole.CONSUMER)
+  updateMyLocation(
+    @Body() dto: UpdateMyLocationDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.publicStoreService.updateMyLocation(dto, user);
   }
 
   @Post('checkout-quote')

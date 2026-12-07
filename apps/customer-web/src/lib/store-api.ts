@@ -538,7 +538,8 @@ export const storeApi = {
       skipRefresh: true,
     });
   },
-  async verifyOtp(phone: string, code: string) {
+  async verifyOtp(phone: string, code: string, pincode?: string) {
+    const cleanPin = pincode?.replace(/\D/g, '').slice(0, 6);
     const res = await storeFetch<{
       user: StoreUser;
       csrfToken?: string;
@@ -546,7 +547,12 @@ export const storeApi = {
       needsProfileOnboarding: boolean;
     }>('/public/otp/verify', {
       method: 'POST',
-      body: { phone, code, clientType: 'web' },
+      body: {
+        phone,
+        code,
+        clientType: 'web',
+        ...(cleanPin && cleanPin.length === 6 ? { pincode: cleanPin } : {}),
+      },
       skipCsrf: true,
       skipRefresh: true,
     });
@@ -567,6 +573,46 @@ export const storeApi = {
       '/public/onboarding',
       { method: 'POST', body },
     );
+  },
+  detectLocation(latitude: number, longitude: number) {
+    return storeFetch<{
+      latitude: number;
+      longitude: number;
+      pincode: string | null;
+      city: string | null;
+      areaName: string | null;
+      formattedAddress: string | null;
+      serviceable: boolean;
+      zoneId: string | null;
+      zoneName: string | null;
+      assignedDeliveryBoyId: string | null;
+      assignedDeliveryBoyName: string | null;
+    }>('/public/detect-location', {
+      method: 'POST',
+      body: { latitude, longitude },
+      skipCsrf: true,
+      skipRefresh: true,
+    });
+  },
+  updateMyLocation(body: {
+    pincode?: string;
+    addressLine?: string;
+    landmark?: string;
+    latitude?: number;
+    longitude?: number;
+  }) {
+    return storeFetch<{
+      ok: boolean;
+      serviceable: boolean;
+      city: string | null;
+      areaName: string | null;
+      matchedZoneName: string | null;
+      assignedDeliveryBoyName: string | null;
+      customerProfile: StoreUser['customerProfile'];
+    }>('/public/my-location', {
+      method: 'PATCH',
+      body,
+    });
   },
   getCheckoutQuote(body: {
     items: Array<{ addonProductId: string; quantity: number }>;

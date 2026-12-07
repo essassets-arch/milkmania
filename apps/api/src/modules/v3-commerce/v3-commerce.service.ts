@@ -498,18 +498,64 @@ export class V3CommerceService {
     areaName?: string;
     deliveryFeeMinor?: number | null;
     isActive?: boolean;
+    zoneId?: string | null;
   }) {
     const pincode = body.pincode.replace(/\D/g, '').slice(0, 6);
     if (pincode.length !== 6) {
       throw new BadRequestException('Pincode must be 6 digits.');
     }
-    return this.prisma.serviceablePincode.upsert({
+
+    const cleanZoneId =
+      body.zoneId === undefined
+        ? undefined
+        : body.zoneId === null || body.zoneId.trim() === ''
+          ? null
+          : body.zoneId.trim();
+
+    let activeZoneBoyId: string | null = null;
+    if (cleanZoneId) {
+      const zone = await this.prisma.deliveryZone.findFirst({
+        where: { id: cleanZoneId, deletedAt: null },
+        select: {
+          id: true,
+          isActive: true,
+          assignedDeliveryBoy: {
+            select: {
+              id: true,
+              isActive: true,
+              deletedAt: true,
+              user: { select: { isActive: true, deletedAt: true } },
+            },
+          },
+        },
+      });
+      if (!zone) {
+        throw new BadRequestException({
+          code: 'INVALID_REFERENCE',
+          message: 'Please select a valid delivery area.',
+          userMessage: 'Please select a valid delivery area.',
+        });
+      }
+      if (
+        zone.isActive &&
+        zone.assignedDeliveryBoy &&
+        zone.assignedDeliveryBoy.isActive &&
+        zone.assignedDeliveryBoy.deletedAt === null &&
+        zone.assignedDeliveryBoy.user.isActive &&
+        zone.assignedDeliveryBoy.user.deletedAt === null
+      ) {
+        activeZoneBoyId = zone.assignedDeliveryBoy.id;
+      }
+    }
+
+    const saved = await this.prisma.serviceablePincode.upsert({
       where: { pincode },
       update: {
         city: body.city.trim(),
         areaName: body.areaName?.trim() || null,
         deliveryFeeMinor: body.deliveryFeeMinor ?? null,
         isActive: body.isActive ?? true,
+        ...(cleanZoneId !== undefined ? { zoneId: cleanZoneId } : {}),
       },
       create: {
         pincode,
@@ -517,8 +563,44 @@ export class V3CommerceService {
         areaName: body.areaName?.trim() || null,
         deliveryFeeMinor: body.deliveryFeeMinor ?? null,
         isActive: body.isActive ?? true,
+        ...(cleanZoneId ? { zoneId: cleanZoneId } : {}),
+      },
+      include: {
+        zone: {
+          select: {
+            id: true,
+            name: true,
+            color: true,
+            isActive: true,
+          },
+        },
       },
     });
+
+    // Auto-assign any unassigned customers in this pincode when linked to an active delivery area
+    if (saved.isActive && saved.zone?.id && saved.zone.isActive) {
+      await this.prisma.customerProfile.updateMany({
+        where: {
+          deletedAt: null,
+          pincode,
+          zoneId: null,
+        },
+        data: { zoneId: saved.zone.id },
+      });
+      if (activeZoneBoyId) {
+        await this.prisma.customerProfile.updateMany({
+          where: {
+            deletedAt: null,
+            pincode,
+            zoneId: saved.zone.id,
+            assignedDeliveryBoyId: null,
+          },
+          data: { assignedDeliveryBoyId: activeZoneBoyId },
+        });
+      }
+    }
+
+    return saved;
   }
 
   async deletePincode(id: string) {

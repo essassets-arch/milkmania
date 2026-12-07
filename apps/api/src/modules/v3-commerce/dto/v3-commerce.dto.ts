@@ -189,6 +189,13 @@ export class UpsertPincodeDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null && v !== undefined && v !== '')
+  @Transform(trimStr)
+  @IsString()
+  @MaxLength(64)
+  zoneId?: string | null;
 }
 
 export class NotifyStockDto {

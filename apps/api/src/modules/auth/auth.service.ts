@@ -70,6 +70,7 @@ export class AuthService {
       id: string;
       addressLine: string;
       landmark: string | null;
+      pincode?: string | null;
       latitude: number | null;
       longitude: number | null;
       approvalStatus: string;
@@ -224,6 +225,7 @@ export class AuthService {
             id: true,
             addressLine: true,
             landmark: true,
+            pincode: true,
             latitude: true,
             longitude: true,
             approvalStatus: true,
@@ -483,6 +485,7 @@ export class AuthService {
             id: true,
             addressLine: true,
             landmark: true,
+            pincode: true,
             latitude: true,
             longitude: true,
             approvalStatus: true,
@@ -843,6 +846,7 @@ export class AuthService {
                 id: true,
                 addressLine: true,
                 landmark: true,
+                pincode: true,
                 latitude: true,
                 longitude: true,
                 approvalStatus: true,
@@ -1138,6 +1142,7 @@ export class AuthService {
             id: true,
             addressLine: true,
             landmark: true,
+            pincode: true,
             latitude: true,
             longitude: true,
             approvalStatus: true,

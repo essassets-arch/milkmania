@@ -27,6 +27,13 @@ export interface DetectedPincodeItem {
   areaName: string | null;
 }
 
+export interface ReverseGeocodedLocation {
+  pincode: string | null;
+  city: string | null;
+  areaName: string | null;
+  formattedAddress: string | null;
+}
+
 export interface PlaceSearchResultItem {
   label: string;
   lat: number;
@@ -53,6 +60,10 @@ export class ZonesService {
   private readonly reverseGeocodeCache = new Map<
     string,
     DetectedPincodeItem | null
+  >();
+  private readonly reverseLocationCache = new Map<
+    string,
+    ReverseGeocodedLocation | null
   >();
   private readonly placeSearchCache = new Map<string, PlaceSearchResultItem[]>();
 
@@ -202,6 +213,102 @@ export class ZonesService {
       };
       this.cacheReverseGeocode(cacheKey, item);
       return item;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async reverseGeocodeLocation(
+    lat: number,
+    lng: number,
+  ): Promise<ReverseGeocodedLocation | null> {
+    if (
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lng) ||
+      lat < -90 ||
+      lat > 90 ||
+      lng < -180 ||
+      lng > 180
+    ) {
+      return null;
+    }
+
+    const cacheKey = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+    if (this.reverseLocationCache.has(cacheKey)) {
+      return this.reverseLocationCache.get(cacheKey) ?? null;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    try {
+      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
+        String(lat),
+      )}&lon=${encodeURIComponent(String(lng))}&zoom=18&addressdetails=1`;
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'OrganicHILLS-MilkMania/1.0 (ops@organichills.in)',
+          'Accept-Language': 'en',
+        },
+      });
+      if (!res.ok) {
+        return null;
+      }
+      const data = (await res.json()) as {
+        display_name?: string;
+        address?: Record<string, string | undefined>;
+      };
+      const addr = data?.address;
+      const rawPostcode = (addr?.postcode ?? '').replace(/\s+/g, '');
+      const pinMatch = rawPostcode.match(/\d{6}/);
+      const pincode = pinMatch ? pinMatch[0] : null;
+      const city =
+        addr?.city ??
+        addr?.town ??
+        addr?.state_district ??
+        addr?.county ??
+        null;
+      const areaName =
+        addr?.suburb ??
+        addr?.neighbourhood ??
+        addr?.residential ??
+        addr?.city_district ??
+        addr?.village ??
+        addr?.road ??
+        null;
+
+      const streetParts = [
+        addr?.house_number,
+        addr?.building,
+        addr?.road,
+        addr?.neighbourhood ?? addr?.suburb ?? addr?.residential,
+        city,
+      ].filter((part): part is string => Boolean(part && part.trim()));
+      const dedupedParts: string[] = [];
+      for (const p of streetParts) {
+        if (!dedupedParts.some((d) => d.toLowerCase() === p.toLowerCase())) {
+          dedupedParts.push(p.trim());
+        }
+      }
+      const formattedAddress =
+        dedupedParts.length > 0
+          ? dedupedParts.join(', ')
+          : data?.display_name?.split(',').slice(0, 4).join(', ').trim() || null;
+
+      const result: ReverseGeocodedLocation = {
+        pincode,
+        city,
+        areaName,
+        formattedAddress,
+      };
+      if (this.reverseLocationCache.size >= 500) {
+        const firstKey = this.reverseLocationCache.keys().next().value;
+        if (firstKey !== undefined) this.reverseLocationCache.delete(firstKey);
+      }
+      this.reverseLocationCache.set(cacheKey, result);
+      return result;
     } catch {
       return null;
     } finally {
@@ -383,6 +490,53 @@ export class ZonesService {
           ...(entry.areaName ? { areaName: entry.areaName } : {}),
         },
       });
+    }
+
+    // Auto-link any unassigned customers whose pincode matches this active delivery area
+    if (isActive && keepCodes.length > 0) {
+      const zoneRow = await tx.deliveryZone.findUnique({
+        where: { id: zoneId },
+        select: {
+          assignedDeliveryBoyId: true,
+          assignedDeliveryBoy: {
+            select: {
+              id: true,
+              isActive: true,
+              deletedAt: true,
+              user: { select: { isActive: true, deletedAt: true } },
+            },
+          },
+        },
+      });
+      const activeBoyId =
+        zoneRow?.assignedDeliveryBoy &&
+        zoneRow.assignedDeliveryBoy.isActive &&
+        zoneRow.assignedDeliveryBoy.deletedAt === null &&
+        zoneRow.assignedDeliveryBoy.user.isActive &&
+        zoneRow.assignedDeliveryBoy.user.deletedAt === null
+          ? zoneRow.assignedDeliveryBoy.id
+          : null;
+
+      await tx.customerProfile.updateMany({
+        where: {
+          deletedAt: null,
+          pincode: { in: keepCodes },
+          zoneId: null,
+        },
+        data: { zoneId },
+      });
+
+      if (activeBoyId) {
+        await tx.customerProfile.updateMany({
+          where: {
+            deletedAt: null,
+            pincode: { in: keepCodes },
+            zoneId,
+            assignedDeliveryBoyId: null,
+          },
+          data: { assignedDeliveryBoyId: activeBoyId },
+        });
+      }
     }
   }
 

@@ -290,7 +290,14 @@ export class PublicStoreService {
   }
 
   async verifyOtp(
-    dto: { phone: string; code: string; clientType?: 'web' | 'mobile' },
+    dto: {
+      phone: string;
+      code: string;
+      clientType?: 'web' | 'mobile';
+      pincode?: string;
+      latitude?: number;
+      longitude?: number;
+    },
     req: RequestWithContext,
     res: Response,
   ) {
@@ -389,7 +396,17 @@ export class PublicStoreService {
 
     let existingUser = await this.prisma.user.findFirst({
       where: { phone, deletedAt: null },
-      include: { customerProfile: { select: { id: true, addressLine: true } } },
+      include: {
+        customerProfile: {
+          select: {
+            id: true,
+            addressLine: true,
+            pincode: true,
+            zoneId: true,
+            assignedDeliveryBoyId: true,
+          },
+        },
+      },
     });
 
     if (existingUser && existingUser.role !== UserRole.CONSUMER) {
@@ -411,6 +428,36 @@ export class PublicStoreService {
 
     let isNewCustomer = false;
 
+    const cleanHintPincode =
+      dto.pincode && /^\d{6}$/.test(dto.pincode.trim()) ? dto.pincode.trim() : null;
+    const hasHintCoords =
+      typeof dto.latitude === 'number' &&
+      Number.isFinite(dto.latitude) &&
+      typeof dto.longitude === 'number' &&
+      Number.isFinite(dto.longitude);
+
+    let hintedZoneId: string | null = null;
+    let hintedBoyId: string | null = null;
+    if (hasHintCoords || cleanHintPincode) {
+      if (hasHintCoords) {
+        const coordMatch = await this.zonesService.findZoneForCoordinates(
+          dto.latitude!,
+          dto.longitude!,
+        );
+        if (coordMatch) {
+          hintedZoneId = coordMatch.zoneId;
+          hintedBoyId = coordMatch.assignedDeliveryBoyId;
+        }
+      }
+      if (!hintedZoneId && cleanHintPincode) {
+        const pinMatch = await this.zonesService.findZoneForPincode(cleanHintPincode);
+        if (pinMatch) {
+          hintedZoneId = pinMatch.zoneId;
+          hintedBoyId = pinMatch.assignedDeliveryBoyId;
+        }
+      }
+    }
+
     if (!existingUser) {
       isNewCustomer = true;
       const randomPwdHash = await argon2.hash(
@@ -431,12 +478,46 @@ export class PublicStoreService {
           data: {
             userId: u.id,
             addressLine: '',
+            ...(cleanHintPincode ? { pincode: cleanHintPincode } : {}),
+            ...(hasHintCoords
+              ? { latitude: dto.latitude!, longitude: dto.longitude! }
+              : {}),
+            ...(hintedZoneId ? { zoneId: hintedZoneId } : {}),
+            ...(hintedBoyId ? { assignedDeliveryBoyId: hintedBoyId } : {}),
             approvalStatus: CustomerApprovalStatus.PENDING_APPROVAL,
             submissionSource: CustomerSubmissionSource.SELF_REGISTERED,
           },
-          select: { id: true, addressLine: true },
+          select: {
+            id: true,
+            addressLine: true,
+            pincode: true,
+            zoneId: true,
+            assignedDeliveryBoyId: true,
+          },
         });
         return { ...u, customerProfile: cp };
+      });
+    } else if (
+      existingUser.customerProfile &&
+      (cleanHintPincode || hasHintCoords) &&
+      (!existingUser.customerProfile.pincode || !existingUser.customerProfile.zoneId)
+    ) {
+      await this.prisma.customerProfile.update({
+        where: { id: existingUser.customerProfile.id },
+        data: {
+          ...(!existingUser.customerProfile.pincode && cleanHintPincode
+            ? { pincode: cleanHintPincode }
+            : {}),
+          ...(hasHintCoords
+            ? { latitude: dto.latitude!, longitude: dto.longitude! }
+            : {}),
+          ...(!existingUser.customerProfile.zoneId && hintedZoneId
+            ? { zoneId: hintedZoneId }
+            : {}),
+          ...(!existingUser.customerProfile.assignedDeliveryBoyId && hintedBoyId
+            ? { assignedDeliveryBoyId: hintedBoyId }
+            : {}),
+        },
       });
     }
 
@@ -541,6 +622,157 @@ export class PublicStoreService {
       ok: true,
       customerProfile: updated,
       matchedZoneName,
+    };
+  }
+
+  async detectLocation(dto: { latitude: number; longitude: number }) {
+    const lat = Number(dto.latitude);
+    const lng = Number(dto.longitude);
+    if (
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lng) ||
+      lat < -90 ||
+      lat > 90 ||
+      lng < -180 ||
+      lng > 180
+    ) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Could not read valid location coordinates.',
+        userMessage: 'Could not read valid location coordinates.',
+      });
+    }
+
+    const [coordZone, geo] = await Promise.all([
+      this.zonesService.findZoneForCoordinates(lat, lng),
+      this.zonesService.reverseGeocodeLocation(lat, lng),
+    ]);
+
+    const detectedPincode = geo?.pincode ?? null;
+    const pincodeRow = detectedPincode
+      ? await this.prisma.serviceablePincode.findFirst({
+          where: { pincode: detectedPincode, isActive: true },
+          include: {
+            zone: {
+              select: {
+                id: true,
+                name: true,
+                isActive: true,
+                deletedAt: true,
+              },
+            },
+          },
+        })
+      : null;
+
+    let matchedZone = coordZone;
+    if (!matchedZone && detectedPincode) {
+      matchedZone = await this.zonesService.findZoneForPincode(detectedPincode);
+    }
+
+    return {
+      latitude: Number(lat.toFixed(6)),
+      longitude: Number(lng.toFixed(6)),
+      pincode: detectedPincode,
+      city: pincodeRow?.city ?? geo?.city ?? null,
+      areaName: pincodeRow?.areaName ?? geo?.areaName ?? null,
+      formattedAddress: geo?.formattedAddress ?? null,
+      serviceable: Boolean(matchedZone || pincodeRow),
+      zoneId: matchedZone?.zoneId ?? null,
+      zoneName: matchedZone?.zoneName ?? null,
+      assignedDeliveryBoyId: matchedZone?.assignedDeliveryBoyId ?? null,
+      assignedDeliveryBoyName: matchedZone?.assignedDeliveryBoy?.fullName ?? null,
+    };
+  }
+
+  async updateMyLocation(
+    dto: {
+      pincode?: string;
+      addressLine?: string;
+      landmark?: string;
+      latitude?: number;
+      longitude?: number;
+    },
+    actor: AuthenticatedUser,
+  ) {
+    if (!actor.customerProfileId) {
+      throw new UnauthorizedException({
+        code: 'ACCOUNT_INACTIVE',
+        message: getPlainErrorMessage('ACCOUNT_INACTIVE'),
+        userMessage: getPlainErrorMessage('ACCOUNT_INACTIVE'),
+      });
+    }
+
+    const cleanPincode = dto.pincode?.trim() || null;
+    const cleanAddress = dto.addressLine?.trim();
+    const cleanLandmark = dto.landmark?.trim();
+    const hasCoords =
+      typeof dto.latitude === 'number' &&
+      Number.isFinite(dto.latitude) &&
+      typeof dto.longitude === 'number' &&
+      Number.isFinite(dto.longitude);
+
+    if (!cleanPincode && !hasCoords && !cleanAddress) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Please provide a pincode, address, or GPS location.',
+        userMessage: 'Please provide a pincode, address, or location.',
+      });
+    }
+
+    let matchedZone = hasCoords
+      ? await this.zonesService.findZoneForCoordinates(dto.latitude!, dto.longitude!)
+      : null;
+
+    if (!matchedZone && cleanPincode) {
+      matchedZone = await this.zonesService.findZoneForPincode(cleanPincode);
+    }
+
+    const pincodeRow = cleanPincode
+      ? await this.prisma.serviceablePincode.findFirst({
+          where: { pincode: cleanPincode, isActive: true },
+          select: { city: true, areaName: true },
+        })
+      : null;
+
+    const updated = await this.prisma.customerProfile.update({
+      where: { id: actor.customerProfileId },
+      data: {
+        ...(cleanPincode !== null ? { pincode: cleanPincode } : {}),
+        ...(cleanAddress && cleanAddress.length >= 4 ? { addressLine: cleanAddress } : {}),
+        ...(cleanLandmark !== undefined ? { landmark: cleanLandmark || null } : {}),
+        ...(hasCoords
+          ? {
+              latitude: Number(dto.latitude!.toFixed(6)),
+              longitude: Number(dto.longitude!.toFixed(6)),
+            }
+          : {}),
+        ...(matchedZone?.zoneId ? { zoneId: matchedZone.zoneId } : {}),
+        ...(matchedZone?.assignedDeliveryBoyId
+          ? { assignedDeliveryBoyId: matchedZone.assignedDeliveryBoyId }
+          : {}),
+      },
+      select: {
+        id: true,
+        addressLine: true,
+        landmark: true,
+        pincode: true,
+        latitude: true,
+        longitude: true,
+        approvalStatus: true,
+        zoneId: true,
+        assignedDeliveryBoyId: true,
+      },
+    });
+
+    return {
+      ok: true,
+      customerProfile: updated,
+      serviceable: Boolean(matchedZone || pincodeRow),
+      city: pincodeRow?.city ?? null,
+      areaName: pincodeRow?.areaName ?? null,
+      matchedZoneName: matchedZone?.zoneName ?? null,
+      assignedDeliveryBoyName: matchedZone?.assignedDeliveryBoy?.fullName ?? null,
     };
   }
 
