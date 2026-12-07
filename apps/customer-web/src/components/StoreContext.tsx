@@ -3,6 +3,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { StoreLocale } from '@milkmania/shared';
 import {
+  proactiveStoreRefresh,
+  registerStoreUnauthorizedHandler,
   storeApi,
   type PublicCatalogResponse,
   type StoreUser,
@@ -175,7 +177,48 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     void refreshCatalog();
     void refreshUser();
+
+    registerStoreUnauthorizedHandler(() => {
+      setUser(null);
+      setWishlistIds([]);
+    });
+
+    return () => {
+      registerStoreUnauthorizedHandler(null);
+    };
   }, [refreshCatalog, refreshUser]);
+
+  // Proactive silent JWT refresh every ~11 min while signed in (15-min token TTL)
+  useEffect(() => {
+    if (!user) return;
+
+    const PROACTIVE_AGE_MS = 11 * 60 * 1000;
+    const maybeRefresh = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void proactiveStoreRefresh(PROACTIVE_AGE_MS).then((refreshed) => {
+        if (refreshed && refreshed.role === 'CONSUMER') {
+          setUser((prev) =>
+            prev &&
+            prev.id === refreshed.id &&
+            prev.fullName === refreshed.fullName &&
+            prev.customerProfile?.balanceMinor === refreshed.customerProfile?.balanceMinor &&
+            prev.customerProfile?.addressLine === refreshed.customerProfile?.addressLine
+              ? prev
+              : refreshed,
+          );
+        }
+      });
+    };
+
+    const interval = window.setInterval(maybeRefresh, 60_000);
+    window.addEventListener('focus', maybeRefresh);
+    document.addEventListener('visibilitychange', maybeRefresh);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', maybeRefresh);
+      document.removeEventListener('visibilitychange', maybeRefresh);
+    };
+  }, [user]);
 
   // Persist cart changes
   useEffect(() => {

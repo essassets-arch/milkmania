@@ -281,31 +281,140 @@ export class StoreApiError extends Error {
 }
 
 const PORTAL_HEADER = { 'X-OH-Portal': 'store' } as const;
+const STORE_SESSION_HINT_KEY = 'oh_store_session_hint_v1';
 
 let csrfToken: string | null = null;
+let csrfInFlight: Promise<string> | null = null;
+let refreshInFlight: Promise<StoreUser | null> | null = null;
+let lastTokenIssuedAtMs = 0;
+let unauthorizedHandler: (() => void) | null = null;
 
-async function ensureCsrf(): Promise<string> {
-  if (csrfToken) return csrfToken;
-  const res = await fetch(`${env.apiUrl}/auth/csrf`, {
-    credentials: 'include',
-    headers: { ...PORTAL_HEADER },
-    cache: 'no-store',
-  });
-  if (!res.ok) throw new Error('Could not initialize session security.');
-  const json = (await res.json()) as { csrfToken: string };
-  csrfToken = json.csrfToken;
-  return csrfToken;
+function setStoreSessionHint(present: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (present) {
+      window.localStorage.setItem(STORE_SESSION_HINT_KEY, '1');
+    } else {
+      window.localStorage.removeItem(STORE_SESSION_HINT_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
 }
 
-async function storeFetch<T>(
+function hasStoreSessionHint(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(STORE_SESSION_HINT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function registerStoreUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
+async function ensureCsrf(forceRefresh = false): Promise<string> {
+  if (!forceRefresh && csrfToken) return csrfToken;
+  if (!forceRefresh && csrfInFlight) return csrfInFlight;
+
+  csrfInFlight = (async () => {
+    const res = await fetch(`${env.apiUrl}/auth/csrf`, {
+      credentials: 'include',
+      headers: { ...PORTAL_HEADER },
+      cache: 'no-store',
+    });
+    if (!res.ok) throw new Error('Could not initialize session security.');
+    const json = (await res.json()) as { csrfToken?: string };
+    if (!json.csrfToken) throw new Error('Could not initialize session security.');
+    csrfToken = json.csrfToken;
+    return csrfToken;
+  })();
+
+  try {
+    return await csrfInFlight;
+  } finally {
+    csrfInFlight = null;
+  }
+}
+
+export async function attemptStoreRefresh(): Promise<StoreUser | null> {
+  if (refreshInFlight) return refreshInFlight;
+
+  refreshInFlight = (async () => {
+    try {
+      const doRefresh = async (token: string) =>
+        fetch(`${env.apiUrl}/auth/refresh`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            ...PORTAL_HEADER,
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': token,
+          },
+          body: JSON.stringify({}),
+          cache: 'no-store',
+        });
+
+      let res = await doRefresh(await ensureCsrf());
+      if (res.status === 403) {
+        const body = (await res.json().catch(() => null)) as { code?: string } | null;
+        if (body?.code === 'CSRF_INVALID') {
+          res = await doRefresh(await ensureCsrf(true));
+        }
+      }
+
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 403) {
+          setStoreSessionHint(false);
+          lastTokenIssuedAtMs = 0;
+        }
+        return null;
+      }
+
+      const json = (await res.json()) as { user?: StoreUser; csrfToken?: string };
+      if (json.csrfToken) csrfToken = json.csrfToken;
+      if (json.user) {
+        lastTokenIssuedAtMs = Date.now();
+        setStoreSessionHint(true);
+        return json.user;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  })();
+
+  try {
+    return await refreshInFlight;
+  } finally {
+    refreshInFlight = null;
+  }
+}
+
+export async function proactiveStoreRefresh(
+  minAgeMs = 11 * 60 * 1000,
+): Promise<StoreUser | null> {
+  if (refreshInFlight) return refreshInFlight;
+  if (lastTokenIssuedAtMs > 0 && Date.now() - lastTokenIssuedAtMs < minAgeMs) {
+    return null;
+  }
+  return attemptStoreRefresh();
+}
+
+async function storeRawFetch(
   path: string,
   opts: {
     method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
     body?: unknown;
+    formData?: FormData;
     skipCsrf?: boolean;
+    skipRefresh?: boolean;
     idempotencyKey?: string;
   } = {},
-): Promise<T> {
+  retryState: { csrfRetried?: boolean; authRetried?: boolean } = {},
+): Promise<Response> {
   const method = opts.method ?? 'GET';
   const headers: Record<string, string> = { ...PORTAL_HEADER };
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
@@ -318,9 +427,41 @@ async function storeFetch<T>(
     method,
     credentials: 'include',
     headers,
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    body: opts.formData ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
     cache: 'no-store',
   });
+
+  if (res.status === 403 && method !== 'GET' && !opts.skipCsrf && !retryState.csrfRetried) {
+    const cloned = (await res.clone().json().catch(() => null)) as { code?: string } | null;
+    if (cloned?.code === 'CSRF_INVALID') {
+      await ensureCsrf(true);
+      return storeRawFetch(path, opts, { ...retryState, csrfRetried: true });
+    }
+  }
+
+  if (res.status === 401 && !opts.skipRefresh && !retryState.authRetried) {
+    const refreshed = await attemptStoreRefresh();
+    if (refreshed) {
+      return storeRawFetch(path, opts, { ...retryState, authRetried: true });
+    }
+    setStoreSessionHint(false);
+    unauthorizedHandler?.();
+  }
+
+  return res;
+}
+
+async function storeFetch<T>(
+  path: string,
+  opts: {
+    method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+    body?: unknown;
+    skipCsrf?: boolean;
+    skipRefresh?: boolean;
+    idempotencyKey?: string;
+  } = {},
+): Promise<T> {
+  const res = await storeRawFetch(path, opts);
 
   if (!res.ok) {
     const err = (await res.json().catch(() => null)) as {
@@ -356,23 +497,45 @@ async function storeFetch<T>(
 
 export const storeApi = {
   getCatalog() {
-    return storeFetch<PublicCatalogResponse>(`/public/catalog?_t=${Date.now()}`);
+    return storeFetch<PublicCatalogResponse>(`/public/catalog?_t=${Date.now()}`, {
+      skipRefresh: true,
+    });
   },
-  getMe() {
-    return storeFetch<{ user: StoreUser | null }>('/auth/session');
+  async getMe(): Promise<{ user: StoreUser | null }> {
+    const res = await storeFetch<{ user: StoreUser | null }>('/auth/session', {
+      skipRefresh: true,
+    });
+    if (res.user) {
+      lastTokenIssuedAtMs = Date.now();
+      setStoreSessionHint(true);
+      return res;
+    }
+    if (hasStoreSessionHint()) {
+      const refreshed = await attemptStoreRefresh();
+      if (refreshed) {
+        return { user: refreshed };
+      }
+      setStoreSessionHint(false);
+    }
+    return { user: null };
   },
   logout() {
-    return storeFetch<{ ok: boolean }>('/auth/logout', { method: 'POST', body: {} }).finally(
-      () => {
-        csrfToken = null;
-      },
-    );
+    return storeFetch<{ ok: boolean }>('/auth/logout', {
+      method: 'POST',
+      body: {},
+      skipRefresh: true,
+    }).finally(() => {
+      csrfToken = null;
+      lastTokenIssuedAtMs = 0;
+      setStoreSessionHint(false);
+    });
   },
   requestOtp(phone: string) {
     return storeFetch<{ ok: boolean; phone: string; devOtp?: string }>('/public/otp/request', {
       method: 'POST',
       body: { phone, channel: 'WHATSAPP' },
       skipCsrf: true,
+      skipRefresh: true,
     });
   },
   async verifyOtp(phone: string, code: string) {
@@ -385,8 +548,11 @@ export const storeApi = {
       method: 'POST',
       body: { phone, code, clientType: 'web' },
       skipCsrf: true,
+      skipRefresh: true,
     });
     if (res.csrfToken) csrfToken = res.csrfToken;
+    lastTokenIssuedAtMs = Date.now();
+    setStoreSessionHint(true);
     return res;
   },
   completeOnboarding(body: {
@@ -496,17 +662,13 @@ export const storeApi = {
     return `${env.apiUrl}/invoices/monthly/${month}/pdf`;
   },
   async downloadMonthlyInvoicePdf(month: string): Promise<void> {
-    const res = await fetch(`${env.apiUrl}/invoices/monthly/${encodeURIComponent(month)}/pdf`, {
-      credentials: 'include',
-      headers: { ...PORTAL_HEADER },
-      cache: 'no-store',
-    });
+    const res = await storeRawFetch(`/invoices/monthly/${encodeURIComponent(month)}/pdf`);
     if (!res.ok) {
       const err = (await res.json().catch(() => null)) as {
         code?: string;
         userMessage?: string;
       } | null;
-      throw new Error(getPlainErrorMessage(err?.code, err?.userMessage));
+      throw new Error(err?.userMessage || getPlainErrorMessage(err?.code));
     }
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
@@ -522,17 +684,13 @@ export const storeApi = {
     return `${env.apiUrl}/invoices/order/${orderId}/pdf`;
   },
   async downloadOrderInvoicePdf(orderId: string, orderNumber?: string): Promise<void> {
-    const res = await fetch(`${env.apiUrl}/invoices/order/${encodeURIComponent(orderId)}/pdf`, {
-      credentials: 'include',
-      headers: { ...PORTAL_HEADER },
-      cache: 'no-store',
-    });
+    const res = await storeRawFetch(`/invoices/order/${encodeURIComponent(orderId)}/pdf`);
     if (!res.ok) {
       const err = (await res.json().catch(() => null)) as {
         code?: string;
         userMessage?: string;
       } | null;
-      throw new Error(getPlainErrorMessage(err?.code, err?.userMessage));
+      throw new Error(err?.userMessage || getPlainErrorMessage(err?.code));
     }
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
@@ -545,11 +703,7 @@ export const storeApi = {
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   },
   async getP2pScreenshotBlob(paymentId: string): Promise<Blob> {
-    const res = await fetch(`${env.apiUrl}/p2p-payments/${encodeURIComponent(paymentId)}/screenshot`, {
-      credentials: 'include',
-      headers: { ...PORTAL_HEADER },
-      cache: 'no-store',
-    });
+    const res = await storeRawFetch(`/p2p-payments/${encodeURIComponent(paymentId)}/screenshot`);
     if (!res.ok) {
       throw new Error('Could not open receipt screenshot.');
     }
@@ -573,7 +727,6 @@ export const storeApi = {
     referenceNote?: string;
     screenshot: File;
   }) {
-    const token = await ensureCsrf();
     const form = new FormData();
     form.append('amountMinor', String(params.amountMinor));
     if (params.referenceNote?.trim()) {
@@ -582,23 +735,17 @@ export const storeApi = {
     form.append('screenshot', params.screenshot);
 
     const key = `web_p2p_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-    const res = await fetch(`${env.apiUrl}/p2p-payments`, {
+    const res = await storeRawFetch('/p2p-payments', {
       method: 'POST',
-      credentials: 'include',
-      headers: {
-        ...PORTAL_HEADER,
-        'X-CSRF-Token': token,
-        'Idempotency-Key': key,
-      },
-      body: form,
-      cache: 'no-store',
+      formData: form,
+      idempotencyKey: key,
     });
     if (!res.ok) {
       const err = (await res.json().catch(() => null)) as {
         code?: string;
         userMessage?: string;
       } | null;
-      throw new Error(getPlainErrorMessage(err?.code, err?.userMessage));
+      throw new Error(err?.userMessage || getPlainErrorMessage(err?.code));
     }
     return (await res.json()) as CustomerP2pPayment;
   },
@@ -664,7 +811,6 @@ export const storeApi = {
     return storeFetch<{ items: PublicReviewItem[] }>('/reviews/public');
   },
   async submitReview(params: { rating: number; comment?: string; media?: File | null }) {
-    const token = await ensureCsrf();
     const form = new FormData();
     form.append('rating', String(params.rating));
     if (params.comment?.trim()) {
@@ -673,15 +819,9 @@ export const storeApi = {
     if (params.media) {
       form.append('media', params.media);
     }
-    const res = await fetch(`${env.apiUrl}/reviews`, {
+    const res = await storeRawFetch('/reviews', {
       method: 'POST',
-      credentials: 'include',
-      headers: {
-        ...PORTAL_HEADER,
-        'X-CSRF-Token': token,
-      },
-      body: form,
-      cache: 'no-store',
+      formData: form,
     });
     if (!res.ok) {
       const err = (await res.json().catch(() => null)) as {
