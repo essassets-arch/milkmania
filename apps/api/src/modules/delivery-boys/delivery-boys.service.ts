@@ -7,7 +7,7 @@ import {
 import { Prisma, SalaryMode, UserRole } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { randomBytes } from 'node:crypto';
-import { getPlainErrorMessage } from '@milkmania/shared';
+import { getPlainErrorMessage, ROLE_LABELS } from '@milkmania/shared';
 import { ARGON2_OPTIONS } from '../../common/constants/auth.constants';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { ReceiptStorageService } from '../../common/uploads/receipt-storage.service';
@@ -257,7 +257,7 @@ export class DeliveryBoysService {
       dto.employeeCode?.trim() ||
       `DB-${randomBytes(3).toString('hex').toUpperCase()}`;
 
-    const existingUser = await this.prisma.user.findFirst({
+    const existingUsers = await this.prisma.user.findMany({
       where: {
         deletedAt: null,
         OR: [
@@ -265,26 +265,55 @@ export class DeliveryBoysService {
           ...(email ? [{ email: { equals: email, mode: 'insensitive' as const } }] : []),
         ],
       },
-      select: { id: true },
+      select: { id: true, fullName: true, role: true, phone: true, email: true },
     });
 
-    if (existingUser) {
+    if (existingUsers.length > 0) {
+      const phoneClash = existingUsers.find((u) => u.phone === phone);
+      const emailClash = email
+        ? existingUsers.find((u) => u.email?.toLowerCase() === email)
+        : undefined;
+      const details: Array<{ field: string; message: string }> = [];
+
+      if (phoneClash) {
+        const roleLabel = ROLE_LABELS[phoneClash.role] ?? 'account';
+        details.push({
+          field: 'phone',
+          message: `Mobile number ${phone} is already registered to ${roleLabel} (${phoneClash.fullName}). Please use a different mobile number.`,
+        });
+      }
+      if (emailClash) {
+        const roleLabel = ROLE_LABELS[emailClash.role] ?? 'account';
+        details.push({
+          field: 'email',
+          message: `Email ${email} is already registered to ${roleLabel} (${emailClash.fullName}). Please use a different email or leave it blank.`,
+        });
+      }
+
+      const msg =
+        details.length > 0
+          ? details.map((d) => d.message).join(' ')
+          : getPlainErrorMessage('RESOURCE_CONFLICT');
+
       throw new ConflictException({
         code: 'RESOURCE_CONFLICT',
-        message: getPlainErrorMessage('RESOURCE_CONFLICT'),
-        userMessage: getPlainErrorMessage('RESOURCE_CONFLICT'),
+        message: msg,
+        userMessage: msg,
+        ...(details.length > 0 ? { details } : {}),
       });
     }
 
     const existingCode = await this.prisma.deliveryBoyProfile.findFirst({
       where: { employeeCode, deletedAt: null },
-      select: { id: true },
+      select: { id: true, user: { select: { fullName: true } } },
     });
     if (existingCode) {
+      const msg = `Partner code "${employeeCode}" is already used by ${existingCode.user.fullName}. Leave it blank to generate one automatically or enter a different code.`;
       throw new ConflictException({
         code: 'RESOURCE_CONFLICT',
-        message: 'That delivery partner code is already in use.',
-        userMessage: 'That delivery partner code is already in use.',
+        message: msg,
+        userMessage: msg,
+        details: [{ field: 'employeeCode', message: msg }],
       });
     }
 
@@ -456,7 +485,7 @@ export class DeliveryBoysService {
           : dto.email.trim().toLowerCase();
 
     if (nextPhone !== undefined || nextEmail) {
-      const clash = await this.prisma.user.findFirst({
+      const clashes = await this.prisma.user.findMany({
         where: {
           id: { not: existing.userId },
           deletedAt: null,
@@ -467,13 +496,43 @@ export class DeliveryBoysService {
               : []),
           ],
         },
-        select: { id: true },
+        select: { id: true, fullName: true, role: true, phone: true, email: true },
       });
-      if (clash) {
+      if (clashes.length > 0) {
+        const phoneClash =
+          nextPhone !== undefined
+            ? clashes.find((u) => u.phone === nextPhone)
+            : undefined;
+        const emailClash = nextEmail
+          ? clashes.find((u) => u.email?.toLowerCase() === nextEmail)
+          : undefined;
+        const details: Array<{ field: string; message: string }> = [];
+
+        if (phoneClash) {
+          const roleLabel = ROLE_LABELS[phoneClash.role] ?? 'account';
+          details.push({
+            field: 'phone',
+            message: `Mobile number ${nextPhone} is already registered to ${roleLabel} (${phoneClash.fullName}). Please use a different mobile number.`,
+          });
+        }
+        if (emailClash) {
+          const roleLabel = ROLE_LABELS[emailClash.role] ?? 'account';
+          details.push({
+            field: 'email',
+            message: `Email ${nextEmail} is already registered to ${roleLabel} (${emailClash.fullName}). Please use a different email or leave it blank.`,
+          });
+        }
+
+        const msg =
+          details.length > 0
+            ? details.map((d) => d.message).join(' ')
+            : getPlainErrorMessage('RESOURCE_CONFLICT');
+
         throw new ConflictException({
           code: 'RESOURCE_CONFLICT',
-          message: getPlainErrorMessage('RESOURCE_CONFLICT'),
-          userMessage: getPlainErrorMessage('RESOURCE_CONFLICT'),
+          message: msg,
+          userMessage: msg,
+          ...(details.length > 0 ? { details } : {}),
         });
       }
     }
@@ -485,13 +544,15 @@ export class DeliveryBoysService {
           employeeCode: nextEmployeeCode,
           deletedAt: null,
         },
-        select: { id: true },
+        select: { id: true, user: { select: { fullName: true } } },
       });
       if (codeClash) {
+        const msg = `Partner code "${nextEmployeeCode}" is already used by ${codeClash.user.fullName}. Please enter a different code.`;
         throw new ConflictException({
           code: 'RESOURCE_CONFLICT',
-          message: 'That delivery partner code is already in use.',
-          userMessage: 'That delivery partner code is already in use.',
+          message: msg,
+          userMessage: msg,
+          details: [{ field: 'employeeCode', message: msg }],
         });
       }
     }

@@ -104,6 +104,8 @@ function DeliveryBoysInner() {
   const [panFile, setPanFile] = useState<File | null>(null);
   const [panPreviewUrl, setPanPreviewUrl] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const formErrorRef = useRef<HTMLDivElement | null>(null);
   const [removingDoc, setRemovingDoc] = useState<'aadhaar' | 'pan' | null>(null);
   const [docPreview, setDocPreview] = useState<{
     url: string;
@@ -261,6 +263,7 @@ function DeliveryBoysInner() {
     setPanFile(null);
     setPanPreviewUrl(null);
     setFieldErrors({});
+    setFormError(null);
     setSalaryMode('PER_LITRE');
     setRatePerLitreRs('12');
     setCommissionPct('10');
@@ -297,6 +300,7 @@ function DeliveryBoysInner() {
     setPanFile(null);
     setPanPreviewUrl(null);
     setFieldErrors({});
+    setFormError(null);
     setSalaryMode(boy.salaryMode ?? 'PER_LITRE');
     setRatePerLitreRs(String(((boy.ratePerLitreMinor ?? 1200) / 100).toFixed(2).replace(/\.00$/, '')));
     setCommissionPct(String(((boy.commissionBps ?? 1000) / 100).toFixed(2).replace(/\.00$/, '')));
@@ -394,13 +398,13 @@ function DeliveryBoysInner() {
 
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
-      showToast(
-        Object.values(errors)[0] ?? 'Please check the highlighted fields.',
-        'error',
-      );
+      const firstErr = Object.values(errors)[0] ?? 'Please check the highlighted fields.';
+      setFormError(firstErr);
+      showToast(firstErr, 'error');
       return;
     }
     setFieldErrors({});
+    setFormError(null);
 
     const parsedRateMinor = Math.max(0, Math.round((Number(ratePerLitreRs) || 0) * 100));
     const parsedCommissionBps = Math.min(10000, Math.max(0, Math.round((Number(commissionPct) || 0) * 100)));
@@ -503,12 +507,33 @@ function DeliveryBoysInner() {
       setDrawerOpen(false);
       await loadBoys();
     } catch (err) {
-      showToast(
+      const msg =
         err instanceof ApiClientError
           ? err.userMessage
-          : 'Could not save delivery partner.',
-        'error',
-      );
+          : 'Could not save delivery partner.';
+      setFormError(msg);
+      if (err instanceof ApiClientError && Array.isArray(err.details)) {
+        const nextFieldErrors: Record<string, string> = {};
+        for (const item of err.details) {
+          if (
+            item &&
+            typeof item === 'object' &&
+            typeof (item as { field?: unknown }).field === 'string' &&
+            typeof (item as { message?: unknown }).message === 'string'
+          ) {
+            const f = (item as { field: string }).field;
+            const m = (item as { message: string }).message;
+            nextFieldErrors[f] = m;
+          }
+        }
+        if (Object.keys(nextFieldErrors).length > 0) {
+          setFieldErrors((prev) => ({ ...prev, ...nextFieldErrors }));
+        }
+      }
+      showToast(msg, 'error');
+      requestAnimationFrame(() => {
+        formErrorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -783,6 +808,15 @@ function DeliveryBoysInner() {
         }
       >
         <form onSubmit={handleSave} autoComplete="off" noValidate className="space-y-4">
+          {formError ? (
+            <div
+              ref={formErrorRef}
+              role="alert"
+              className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-hills-danger"
+            >
+              {formError}
+            </div>
+          ) : null}
           <div>
             <label htmlFor="boy-name" className="block text-sm font-medium">
               Full Name <span className="text-hills-danger">*</span>
@@ -813,7 +847,11 @@ function DeliveryBoysInner() {
                 </label>
                 <span className="text-[11px] text-hills-muted">{phone.length}/10</span>
               </div>
-              <div className="mt-1 flex items-center overflow-hidden rounded-xl border border-hills-border bg-white focus-within:border-hills-green">
+              <div
+                className={`mt-1 flex items-center overflow-hidden rounded-xl border bg-white focus-within:border-hills-green ${
+                  fieldErrors.phone ? 'border-red-400' : 'border-hills-border'
+                }`}
+              >
                 <span className="border-r border-hills-border bg-hills-canvas/60 px-2.5 py-2 text-sm font-medium text-hills-secondary">
                   +91
                 </span>
@@ -830,6 +868,7 @@ function DeliveryBoysInner() {
                     const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
                     setPhone(digits);
                     if (fieldErrors.phone) setFieldErrors((p) => ({ ...p, phone: '' }));
+                    if (formError) setFormError(null);
                   }}
                   placeholder="9876543210"
                   className="w-full px-3 py-2 text-sm focus:outline-none"
@@ -852,9 +891,12 @@ function DeliveryBoysInner() {
                 onChange={(e) => {
                   setEmail(e.target.value);
                   if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: '' }));
+                  if (formError) setFormError(null);
                 }}
                 placeholder="partner@example.com"
-                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+                className={`mt-1 w-full rounded-xl border px-3 py-2 text-sm ${
+                  fieldErrors.email ? 'border-red-400' : 'border-hills-border'
+                }`}
               />
               {fieldErrors.email ? (
                 <p className="mt-1 text-xs text-hills-danger">{fieldErrors.email}</p>
@@ -909,10 +951,21 @@ function DeliveryBoysInner() {
                 id="boy-code"
                 type="text"
                 value={employeeCode}
-                onChange={(e) => setEmployeeCode(e.target.value)}
+                onChange={(e) => {
+                  setEmployeeCode(e.target.value);
+                  if (fieldErrors.employeeCode) {
+                    setFieldErrors((p) => ({ ...p, employeeCode: '' }));
+                  }
+                  if (formError) setFormError(null);
+                }}
                 placeholder="Auto if blank"
-                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+                className={`mt-1 w-full rounded-xl border px-3 py-2 text-sm ${
+                  fieldErrors.employeeCode ? 'border-red-400' : 'border-hills-border'
+                }`}
               />
+              {fieldErrors.employeeCode ? (
+                <p className="mt-1 text-xs text-hills-danger">{fieldErrors.employeeCode}</p>
+              ) : null}
             </div>
             <div>
               <label htmlFor="boy-vtype" className="block text-xs font-medium">
@@ -994,7 +1047,11 @@ function DeliveryBoysInner() {
                     </span>
                   ) : null}
                 </div>
-                <div className="mt-1 flex items-center overflow-hidden rounded-xl border border-hills-border bg-white focus-within:border-hills-green">
+                <div
+                  className={`mt-1 flex items-center overflow-hidden rounded-xl border bg-white focus-within:border-hills-green ${
+                    fieldErrors.emergencyContactPhone ? 'border-red-400' : 'border-hills-border'
+                  }`}
+                >
                   <span className="border-r border-hills-border bg-hills-canvas/60 px-2 py-2 text-xs font-medium text-hills-secondary">
                     +91
                   </span>
