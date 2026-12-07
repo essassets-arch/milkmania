@@ -1143,6 +1143,29 @@ export class ZonesService {
         });
       }
 
+      // Sync zone's new delivery partner to customers in this zone who are unassigned or owned by the previous zone partner
+      if (
+        zone.isActive &&
+        dto.assignedDeliveryBoyId !== undefined &&
+        dto.assignedDeliveryBoyId !== null &&
+        dto.assignedDeliveryBoyId !== existing.assignedDeliveryBoyId
+      ) {
+        const reassignOr: Prisma.CustomerProfileWhereInput[] = [
+          { assignedDeliveryBoyId: null },
+        ];
+        if (existing.assignedDeliveryBoyId) {
+          reassignOr.push({ assignedDeliveryBoyId: existing.assignedDeliveryBoyId });
+        }
+        await tx.customerProfile.updateMany({
+          where: {
+            deletedAt: null,
+            zoneId: zone.id,
+            OR: reassignOr,
+          },
+          data: { assignedDeliveryBoyId: dto.assignedDeliveryBoyId },
+        });
+      }
+
       const zoneWithPincodes = await tx.deliveryZone.findUniqueOrThrow({
         where: { id: zone.id },
         include: {

@@ -7,6 +7,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import {
+  AddonOrderStatus,
   CodSourceType,
   CustomerApprovalStatus,
   DeliveryStatus,
@@ -15,10 +16,13 @@ import {
   LedgerEntryType,
 } from '@prisma/client';
 import {
+  ORDER_STATUS_LABELS,
   dbDateToIstString,
+  formatInrFromMinor,
   getPlainErrorMessage,
   getTodayIst,
   istDateToDbDate,
+  PAYMENT_METHOD_LABELS,
 } from '@milkmania/shared';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
@@ -130,66 +134,122 @@ export class DeliveriesService {
       }
     }
 
-    const rawAssignedCustomers =
+    const ownerFilter =
+      effectiveOwnerBoyIds.length === 1
+        ? effectiveOwnerBoyIds[0]
+        : { in: effectiveOwnerBoyIds };
+
+    const [rawAssignedCustomers, assignedZonesRaw] =
       effectiveOwnerBoyIds.length === 0
-        ? []
-        : await this.prisma.customerProfile.findMany({
-            where: {
-              assignedDeliveryBoyId:
-                effectiveOwnerBoyIds.length === 1
-                  ? effectiveOwnerBoyIds[0]
-                  : { in: effectiveOwnerBoyIds },
-              approvalStatus: CustomerApprovalStatus.APPROVED,
-              deletedAt: null,
-              user: { isActive: true, deletedAt: null },
-            },
-            orderBy: [
-              { routeSequenceOrder: 'asc' },
-              { user: { fullName: 'asc' } },
-              { id: 'asc' },
-            ],
-            select: {
-              id: true,
-              userId: true,
-              zoneId: true,
-              assignedDeliveryBoyId: true,
-              societyGroupId: true,
-              routeSequenceOrder: true,
-              addressLine: true,
-              landmark: true,
-              latitude: true,
-              longitude: true,
-              approvalStatus: true,
-              deletedAt: true,
-              user: {
-                select: {
-                  fullName: true,
-                  phone: true,
+        ? [[], []]
+        : await Promise.all([
+            this.prisma.customerProfile.findMany({
+              where: {
+                OR: [
+                  { assignedDeliveryBoyId: ownerFilter },
+                  {
+                    assignedDeliveryBoyId: null,
+                    zone: {
+                      isActive: true,
+                      deletedAt: null,
+                      assignedDeliveryBoyId: ownerFilter,
+                    },
+                  },
+                ],
+                approvalStatus: CustomerApprovalStatus.APPROVED,
+                deletedAt: null,
+                user: { isActive: true, deletedAt: null },
+              },
+              orderBy: [
+                { routeSequenceOrder: 'asc' },
+                { user: { fullName: 'asc' } },
+                { id: 'asc' },
+              ],
+              select: {
+                id: true,
+                userId: true,
+                zoneId: true,
+                assignedDeliveryBoyId: true,
+                societyGroupId: true,
+                routeSequenceOrder: true,
+                addressLine: true,
+                landmark: true,
+                pincode: true,
+                latitude: true,
+                longitude: true,
+                approvalStatus: true,
+                deletedAt: true,
+                user: {
+                  select: {
+                    fullName: true,
+                    phone: true,
+                  },
+                },
+                zone: {
+                  select: {
+                    id: true,
+                    name: true,
+                    color: true,
+                    assignedDeliveryBoyId: true,
+                    isActive: true,
+                    deletedAt: true,
+                  },
+                },
+                societyGroup: {
+                  select: {
+                    id: true,
+                    name: true,
+                    sortOrder: true,
+                  },
                 },
               },
-              zone: {
-                select: {
-                  id: true,
-                  name: true,
-                  color: true,
-                  deletedAt: true,
-                },
-              },
-              societyGroup: {
-                select: {
-                  id: true,
-                  name: true,
-                  sortOrder: true,
-                },
-              },
-            },
-          });
+            }),
+            typeof this.prisma.deliveryZone?.findMany === 'function'
+              ? this.prisma.deliveryZone.findMany({
+                  where: {
+                    assignedDeliveryBoyId: ownerFilter,
+                    isActive: true,
+                    deletedAt: null,
+                  },
+                  orderBy: [{ priority: 'desc' }, { name: 'asc' }],
+                  select: {
+                    id: true,
+                    name: true,
+                    color: true,
+                    assignedDeliveryBoyId: true,
+                    pincodes: {
+                      where: { isActive: true },
+                      orderBy: { pincode: 'asc' },
+                      select: {
+                        pincode: true,
+                        areaName: true,
+                        city: true,
+                      },
+                    },
+                    _count: {
+                      select: {
+                        customers: {
+                          where: {
+                            deletedAt: null,
+                            approvalStatus: CustomerApprovalStatus.APPROVED,
+                            user: { isActive: true, deletedAt: null },
+                          },
+                        },
+                      },
+                    },
+                  },
+                })
+              : Promise.resolve([]),
+          ]);
 
     const assignedCustomers =
       activeSubstitutions.length === 0
         ? rawAssignedCustomers
         : rawAssignedCustomers.filter((c) => {
-            const ownerId = c.assignedDeliveryBoyId ?? deliveryBoy.id;
+            const ownerId =
+              c.assignedDeliveryBoyId ??
+              c.zone?.assignedDeliveryBoyId ??
+              deliveryBoy.id;
             const custZoneId = c.zoneId ?? c.zone?.id ?? null;
             if (ownerId === deliveryBoy.id) {
               if (substitutedOutFull) return false;
@@ -203,7 +263,32 @@ export class DeliveriesService {
             );
           });
 
-    const [resolvedByCustomer, existingRecords, societyGroups, allocation] =
+    const assignedZones = assignedZonesRaw
+      .filter((z) => {
+        if (activeSubstitutions.length === 0) return true;
+        if (z.assignedDeliveryBoyId === deliveryBoy.id) {
+          return !substitutedOutFull && !substitutedOutZoneIds.has(z.id);
+        }
+        return coveredSubs.some(
+          (s) =>
+            s.absentDeliveryBoyId === z.assignedDeliveryBoyId &&
+            (!s.zoneId || s.zoneId === z.id),
+        );
+      })
+      .map((z) => ({
+        id: z.id,
+        name: z.name,
+        color: z.color,
+        isCoverZone:
+          z.assignedDeliveryBoyId !== null &&
+          z.assignedDeliveryBoyId !== deliveryBoy.id,
+        pincodes: z.pincodes,
+        customerCount: z._count.customers,
+      }));
+
+    const assignedCustomerIds = assignedCustomers.map((c) => c.id);
+
+    const [resolvedByCustomer, existingRecords, societyGroups, allocation, activeExtraOrders] =
       await Promise.all([
         this.resolver.resolveForCustomersOnDate(
           targetDate,
@@ -214,11 +299,11 @@ export class DeliveriesService {
           })),
         ),
         typeof this.prisma.dailyDeliveryRecord?.findMany === 'function' &&
-        assignedCustomers.length > 0
+        assignedCustomerIds.length > 0
           ? this.prisma.dailyDeliveryRecord.findMany({
               where: {
                 deliveryDate: dbDate,
-                customerId: { in: assignedCustomers.map((c) => c.id) },
+                customerId: { in: assignedCustomerIds },
               },
               select: {
                 customerId: true,
@@ -251,6 +336,45 @@ export class DeliveriesService {
               },
             })
           : Promise.resolve(null),
+        typeof this.prisma.addonOrder?.findMany === 'function' &&
+        assignedCustomerIds.length > 0
+          ? this.prisma.addonOrder.findMany({
+              where: {
+                customerId: { in: assignedCustomerIds },
+                status: {
+                  in: [
+                    AddonOrderStatus.PLACED,
+                    AddonOrderStatus.CONFIRMED,
+                    AddonOrderStatus.OUT_FOR_DELIVERY,
+                  ],
+                },
+              },
+              orderBy: { createdAt: 'desc' },
+              take: 50,
+              select: {
+                id: true,
+                orderNumber: true,
+                customerId: true,
+                status: true,
+                paymentMethod: true,
+                totalAmountMinor: true,
+                deliveryAddress: true,
+                createdAt: true,
+                customer: {
+                  select: {
+                    user: { select: { fullName: true, phone: true } },
+                  },
+                },
+                items: {
+                  select: {
+                    productNameSnapshot: true,
+                    quantity: true,
+                    unitLabelSnapshot: true,
+                  },
+                },
+              },
+            })
+          : Promise.resolve([]),
       ]);
 
     const deliveredMap = new Map<
@@ -274,6 +398,7 @@ export class DeliveriesService {
       phone: string;
       addressLine: string;
       landmark: string | null;
+      pincode: string | null;
       latitude: number | null;
       longitude: number | null;
       zone: { id: string; name: string; color: string } | null;
@@ -297,21 +422,86 @@ export class DeliveriesService {
       totalLitresMl: number;
     }> = [];
 
+    const unscheduledCustomers: Array<{
+      customerId: string;
+      fullName: string;
+      phone: string;
+      addressLine: string;
+      landmark: string | null;
+      pincode: string | null;
+      latitude: number | null;
+      longitude: number | null;
+      zone: { id: string; name: string; color: string } | null;
+      reason: 'ON_LEAVE' | 'ZERO_OVERRIDE' | 'NO_MILK_PLAN';
+      reasonLabel: string;
+    }> = [];
+
     const pouchMap = new Map<string, PouchTotalSummary>();
     let skippedOnLeaveCount = 0;
 
     for (const customer of assignedCustomers) {
       const resolved = resolvedByCustomer.get(customer.id);
+      const projectedZone =
+        customer.zone && customer.zone.deletedAt === null
+          ? {
+              id: customer.zone.id,
+              name: customer.zone.name,
+              color: customer.zone.color,
+            }
+          : null;
+
       if (!resolved) {
+        unscheduledCustomers.push({
+          customerId: customer.id,
+          fullName: customer.user.fullName,
+          phone: customer.user.phone,
+          addressLine: customer.addressLine,
+          landmark: customer.landmark,
+          pincode: customer.pincode ?? null,
+          latitude: customer.latitude,
+          longitude: customer.longitude,
+          zone: projectedZone,
+          reason: 'NO_MILK_PLAN',
+          reasonLabel: 'No daily milk plan set yet',
+        });
         continue;
       }
 
       if (resolved.onLeave) {
         skippedOnLeaveCount += 1;
+        unscheduledCustomers.push({
+          customerId: customer.id,
+          fullName: customer.user.fullName,
+          phone: customer.user.phone,
+          addressLine: customer.addressLine,
+          landmark: customer.landmark,
+          pincode: customer.pincode ?? null,
+          latitude: customer.latitude,
+          longitude: customer.longitude,
+          zone: projectedZone,
+          reason: 'ON_LEAVE',
+          reasonLabel: 'On vacation leave today',
+        });
         continue;
       }
 
       if (!resolved.isDeliverable || resolved.totalLitresMl <= 0) {
+        const isZeroOverride = resolved.source === 'OVERRIDE';
+        unscheduledCustomers.push({
+          customerId: customer.id,
+          fullName: customer.user.fullName,
+          phone: customer.user.phone,
+          addressLine: customer.addressLine,
+          landmark: customer.landmark,
+          pincode: customer.pincode ?? null,
+          latitude: customer.latitude,
+          longitude: customer.longitude,
+          zone: projectedZone,
+          reason: isZeroOverride ? 'ZERO_OVERRIDE' : 'NO_MILK_PLAN',
+          reasonLabel: isZeroOverride
+            ? 'Skipped for this date'
+            : 'No daily milk plan set yet',
+        });
         continue;
       }
 
@@ -332,9 +522,9 @@ export class DeliveriesService {
       }
 
       const recStatus = deliveredMap.get(customer.id);
-      const isSub =
-        customer.assignedDeliveryBoyId !== null &&
-        customer.assignedDeliveryBoyId !== deliveryBoy.id;
+      const effectiveOwnerId =
+        customer.assignedDeliveryBoyId ?? customer.zone?.assignedDeliveryBoyId ?? null;
+      const isSub = effectiveOwnerId !== null && effectiveOwnerId !== deliveryBoy.id;
 
       activeCustomers.push({
         customerId: customer.id,
@@ -343,16 +533,10 @@ export class DeliveriesService {
         phone: customer.user.phone,
         addressLine: customer.addressLine,
         landmark: customer.landmark,
+        pincode: customer.pincode ?? null,
         latitude: customer.latitude,
         longitude: customer.longitude,
-        zone:
-          customer.zone && customer.zone.deletedAt === null
-            ? {
-                id: customer.zone.id,
-                name: customer.zone.name,
-                color: customer.zone.color,
-              }
-            : null,
+        zone: projectedZone,
         societyGroup: customer.societyGroup
           ? {
               id: customer.societyGroup.id,
@@ -363,7 +547,7 @@ export class DeliveriesService {
         routeSequenceOrder: customer.routeSequenceOrder ?? 0,
         isSubstituteStop: isSub,
         originalDeliveryBoyName: isSub
-          ? (coveredNameMap.get(customer.assignedDeliveryBoyId!) ?? null)
+          ? (coveredNameMap.get(effectiveOwnerId!) ?? null)
           : null,
         deliveryStatus: recStatus?.status ?? DeliveryStatus.SCHEDULED,
         deliveredAt: recStatus?.deliveredAt ?? null,
@@ -394,11 +578,37 @@ export class DeliveriesService {
       (c) => c.deliveryStatus === DeliveryStatus.DELIVERED,
     ).length;
 
+    const extraOrders = activeExtraOrders.map((ord) => ({
+      id: ord.id,
+      orderNumber: ord.orderNumber,
+      customerId: ord.customerId,
+      customerName: ord.customer.user.fullName,
+      customerPhone: ord.customer.user.phone,
+      deliveryAddress: ord.deliveryAddress,
+      status: ord.status,
+      statusLabel:
+        ORDER_STATUS_LABELS[
+          ord.status as keyof typeof ORDER_STATUS_LABELS
+        ] ?? ord.status,
+      paymentMethodLabel:
+        PAYMENT_METHOD_LABELS[
+          ord.paymentMethod as keyof typeof PAYMENT_METHOD_LABELS
+        ] ?? ord.paymentMethod,
+      totalAmountMinor: ord.totalAmountMinor,
+      totalAmountFormatted: formatInrFromMinor(ord.totalAmountMinor),
+      itemsSummary: ord.items
+        .map((it) => `${it.quantity} × ${it.productNameSnapshot}`)
+        .join(', '),
+      createdAt: ord.createdAt,
+    }));
+
     return {
       date: targetDate,
       deliveryBoyId: deliveryBoy.id,
       substitutedOut,
       coveringBoyCount: coveredBoyIds.length,
+      assignedZones,
+      assignedCustomersCount: assignedCustomers.length,
       totalActiveCustomers: activeCustomers.length,
       activeCustomerCount: activeCustomers.length,
       deliveredCustomersCount: deliveredCount,
@@ -418,6 +628,8 @@ export class DeliveriesService {
         : null,
       deliveries: activeCustomers,
       customers: activeCustomers,
+      unscheduledCustomers,
+      extraOrders,
     };
   }
 
@@ -539,7 +751,17 @@ export class DeliveriesService {
         const ownedCustomers = await tx.customerProfile.findMany({
           where: {
             id: { in: custIds },
-            assignedDeliveryBoyId: boy.id,
+            OR: [
+              { assignedDeliveryBoyId: boy.id },
+              {
+                assignedDeliveryBoyId: null,
+                zone: {
+                  isActive: true,
+                  deletedAt: null,
+                  assignedDeliveryBoyId: boy.id,
+                },
+              },
+            ],
             deletedAt: null,
           },
           select: { id: true },
@@ -581,7 +803,7 @@ export class DeliveriesService {
     const targetDate = dto.date ?? getTodayIst();
     const dbDate = istDateToDbDate(targetDate);
 
-    // Confirm this boy is authorized to deliver to this customer today (own customer OR covering substitute)
+    // Confirm this boy is authorized to deliver to this customer today (own customer, zone-owned, OR covering substitute)
     const customer = await this.prisma.customerProfile.findFirst({
       where: {
         id: dto.customerId,
@@ -597,9 +819,22 @@ export class DeliveriesService {
         balanceMinor: true,
         latitude: true,
         longitude: true,
+        zone: {
+          select: {
+            isActive: true,
+            deletedAt: true,
+            assignedDeliveryBoyId: true,
+          },
+        },
       },
     });
-    if (!customer || !customer.assignedDeliveryBoyId) {
+    const effectiveOwnerBoyId =
+      customer?.assignedDeliveryBoyId ??
+      (customer?.zone && customer.zone.isActive && customer.zone.deletedAt === null
+        ? customer.zone.assignedDeliveryBoyId
+        : null);
+
+    if (!customer || !effectiveOwnerBoyId) {
       throw new NotFoundException({
         code: 'NOT_FOUND',
         message: getPlainErrorMessage('NOT_FOUND'),
@@ -607,10 +842,10 @@ export class DeliveriesService {
       });
     }
 
-    if (customer.assignedDeliveryBoyId !== boy.id) {
+    if (effectiveOwnerBoyId !== boy.id) {
       const sub = await this.prisma.deliveryBoyLeaveSubstitution.findFirst({
         where: {
-          absentDeliveryBoyId: customer.assignedDeliveryBoyId,
+          absentDeliveryBoyId: effectiveOwnerBoyId,
           substituteDeliveryBoyId: boy.id,
           isActive: true,
           startDate: { lte: dbDate },
@@ -670,7 +905,7 @@ export class DeliveriesService {
           create: {
             deliveryDate: dbDate,
             customerId: customer.id,
-            deliveryBoyId: customer.assignedDeliveryBoyId!,
+            deliveryBoyId: effectiveOwnerBoyId,
             actualDeliveredByBoyId: boy.id,
             milkPouchId: item.milkPouchId,
             pouchNameSnapshot: item.pouchName,

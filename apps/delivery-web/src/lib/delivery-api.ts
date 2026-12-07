@@ -36,6 +36,7 @@ export interface DeliveryStop {
   phone: string;
   addressLine: string;
   landmark: string | null;
+  pincode?: string | null;
   latitude: number | null;
   longitude: number | null;
   zone: { id: string; name: string; color: string } | null;
@@ -50,11 +51,56 @@ export interface DeliveryStop {
   totalLitresMl: number;
 }
 
+export interface AssignedRouteZone {
+  id: string;
+  name: string;
+  color: string;
+  isCoverZone?: boolean;
+  pincodes: Array<{
+    pincode: string;
+    areaName: string | null;
+    city: string | null;
+  }>;
+  customerCount: number;
+}
+
+export interface UnscheduledRouteCustomer {
+  customerId: string;
+  fullName: string;
+  phone: string;
+  addressLine: string;
+  landmark: string | null;
+  pincode: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  zone: { id: string; name: string; color: string } | null;
+  reason: 'ON_LEAVE' | 'ZERO_OVERRIDE' | 'NO_MILK_PLAN';
+  reasonLabel: string;
+}
+
+export interface RouteExtraOrder {
+  id: string;
+  orderNumber: string;
+  customerId: string;
+  customerName: string;
+  customerPhone: string;
+  deliveryAddress: string;
+  status: string;
+  statusLabel: string;
+  paymentMethodLabel: string;
+  totalAmountMinor: number;
+  totalAmountFormatted: string;
+  itemsSummary: string;
+  createdAt: string;
+}
+
 export interface DeliveryRouteResponse {
   date: string;
   deliveryBoyId: string;
   substitutedOut?: boolean;
   coveringBoyCount?: number;
+  assignedZones?: AssignedRouteZone[];
+  assignedCustomersCount?: number;
   deliveredCustomersCount?: number;
   allocation?: {
     id: string;
@@ -69,6 +115,8 @@ export interface DeliveryRouteResponse {
     }>;
   } | null;
   deliveries: DeliveryStop[];
+  unscheduledCustomers?: UnscheduledRouteCustomer[];
+  extraOrders?: RouteExtraOrder[];
   totalsByPouch: Array<{
     milkPouchId: string;
     name: string;

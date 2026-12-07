@@ -1,11 +1,12 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Banknote, Truck, Wallet } from 'lucide-react';
+import { Banknote, MapPin, Truck, Wallet } from 'lucide-react';
 import { formatInrFromMinor, getTodayIst } from '@milkmania/shared';
 import { useAuth } from '@/lib/auth-context';
 import {
   deliveryApi,
+  type AssignedRouteZone,
   type MyCodCashResponse,
   type MyEarningsResponse,
 } from '@/lib/delivery-api';
@@ -15,14 +16,17 @@ export default function AccountAndEarningsPage() {
   const [month, setMonth] = useState(() => getTodayIst().slice(0, 7));
   const [earnings, setEarnings] = useState<MyEarningsResponse | null>(null);
   const [codCash, setCodCash] = useState<MyCodCashResponse | null>(null);
+  const [assignedZones, setAssignedZones] = useState<AssignedRouteZone[]>([]);
 
   useEffect(() => {
     Promise.all([
       deliveryApi.getMyEarnings(month).catch(() => null),
       deliveryApi.getMyCodCash().catch(() => null),
-    ]).then(([eRes, cRes]) => {
+      deliveryApi.getRouteByDate(getTodayIst()).catch(() => null),
+    ]).then(([eRes, cRes, rRes]) => {
       setEarnings(eRes);
       setCodCash(cRes);
+      setAssignedZones(rRes?.assignedZones ?? []);
     });
   }, [month]);
 
@@ -106,6 +110,27 @@ export default function AccountAndEarningsPage() {
                 ? `(${user.deliveryBoyProfile.vehicleNumber})`
                 : ''}
             </p>
+          </div>
+          <div className="sm:col-span-2">
+            <p className="text-xs text-hills-muted">Assigned Delivery Areas</p>
+            {assignedZones.length === 0 ? (
+              <p className="mt-0.5 text-xs text-hills-secondary">No delivery area assigned yet</p>
+            ) : (
+              <div className="mt-1.5 flex flex-wrap gap-2">
+                {assignedZones.map((zone) => (
+                  <span
+                    key={zone.id}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-hills-border bg-hills-canvas px-3 py-1 text-xs font-semibold text-hills-text"
+                  >
+                    <MapPin className="h-3.5 w-3.5 text-hills-green" />
+                    {zone.name}
+                    {zone.pincodes.length > 0
+                      ? ` (${zone.pincodes.map((p) => p.pincode).join(', ')})`
+                      : ''}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </section>

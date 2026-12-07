@@ -5,10 +5,13 @@ import {
   AlertTriangle,
   Camera,
   CheckCircle2,
+  Clock,
   MapPin,
   Navigation,
   Phone,
   RefreshCw,
+  ShoppingBag,
+  Users,
 } from 'lucide-react';
 import { formatInrFromMinor, getTodayIst, rupeesToPaise } from '@milkmania/shared';
 import { ApiClientError } from '@/lib/api-client';
@@ -171,6 +174,11 @@ export default function TodayRoutePage() {
   };
 
   const stops = route?.deliveries ?? [];
+  const assignedZones = route?.assignedZones ?? [];
+  const unscheduledCustomers = route?.unscheduledCustomers ?? [];
+  const extraOrders = route?.extraOrders ?? [];
+  const totalAssignedCustomers =
+    route?.assignedCustomersCount ?? stops.length + unscheduledCustomers.length;
 
   return (
     <div className="space-y-5">
@@ -290,6 +298,61 @@ export default function TodayRoutePage() {
         </form>
       ) : null}
 
+      {/* Assigned Delivery Areas / Routes Banner */}
+      {!loading && route ? (
+        <section className="rounded-2xl border border-hills-border bg-white p-4 shadow-sm space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <MapPin className="h-4 w-4 text-hills-green" />
+              <h2 className="text-sm font-bold text-hills-text">
+                My Assigned Delivery Areas ({assignedZones.length})
+              </h2>
+            </div>
+            <span className="inline-flex items-center gap-1 rounded-full bg-hills-canvas px-2.5 py-0.5 text-xs font-semibold text-hills-secondary">
+              <Users className="h-3.5 w-3.5 text-hills-green" />
+              {totalAssignedCustomers}{' '}
+              {totalAssignedCustomers === 1 ? 'assigned customer' : 'assigned customers'}
+            </span>
+          </div>
+
+          {assignedZones.length === 0 ? (
+            <p className="text-xs text-hills-muted">
+              No delivery area polygon is linked to your account yet. Contact Super Admin to assign
+              your delivery area.
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {assignedZones.map((zone) => (
+                <div
+                  key={zone.id}
+                  className="flex flex-wrap items-center gap-2 rounded-xl border border-hills-border bg-hills-canvas/60 px-3 py-2 text-xs"
+                >
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: zone.color || '#0E7A3E' }}
+                  />
+                  <span className="font-bold text-hills-text">{zone.name}</span>
+                  {zone.isCoverZone ? (
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                      Cover Area
+                    </span>
+                  ) : null}
+                  {zone.pincodes.length > 0 ? (
+                    <span className="text-[11px] font-medium text-hills-green tabular-nums">
+                      Pincodes: {zone.pincodes.map((p) => p.pincode).join(', ')}
+                    </span>
+                  ) : null}
+                  <span className="text-[11px] text-hills-muted">
+                    · {zone.customerCount}{' '}
+                    {zone.customerCount === 1 ? 'customer' : 'customers'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      ) : null}
+
       {/* KPI Strip */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-2xl border border-hills-border bg-white p-3.5 shadow-sm">
@@ -297,6 +360,11 @@ export default function TodayRoutePage() {
           <p className="mt-1 text-xl font-extrabold tabular-nums text-hills-text">
             {route?.activeCustomerCount ?? 0}
           </p>
+          {totalAssignedCustomers > (route?.activeCustomerCount ?? 0) ? (
+            <p className="mt-0.5 text-[11px] text-hills-muted">
+              of {totalAssignedCustomers} assigned
+            </p>
+          ) : null}
         </div>
         <div className="rounded-2xl border border-hills-border bg-white p-3.5 shadow-sm">
           <p className="text-[11px] font-semibold uppercase text-hills-muted">Delivered</p>
@@ -381,8 +449,17 @@ export default function TodayRoutePage() {
           <div className="h-28 animate-pulse rounded-2xl bg-hills-subtle" />
         </div>
       ) : stops.length === 0 ? (
-        <div className="rounded-2xl border border-hills-border bg-white p-10 text-center text-sm text-hills-muted">
-          No scheduled milk deliveries on your route for {date}.
+        <div className="rounded-2xl border border-hills-border bg-white p-8 text-center space-y-1.5">
+          <p className="text-sm font-semibold text-hills-text">
+            No scheduled milk deliveries on your route for {date}.
+          </p>
+          <p className="text-xs text-hills-muted">
+            {totalAssignedCustomers > 0
+              ? `You have ${totalAssignedCustomers} assigned ${totalAssignedCustomers === 1 ? 'customer' : 'customers'} listed below, but none have milk pouches scheduled for this date yet.`
+              : assignedZones.length > 0
+                ? 'Your delivery areas are active above. Approved customers in these areas with a daily milk plan will appear here automatically.'
+                : 'Once Super Admin assigns a delivery area and customers with milk plans, your daily stops will appear here.'}
+          </p>
         </div>
       ) : (
         <div className="space-y-3">
@@ -391,7 +468,9 @@ export default function TodayRoutePage() {
             const mapsUrl =
               stop.latitude !== null && stop.longitude !== null
                 ? `https://www.google.com/maps/dir/?api=1&destination=${stop.latitude},${stop.longitude}`
-                : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(stop.addressLine)}`;
+                : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                    [stop.addressLine, stop.pincode].filter(Boolean).join(', ') || stop.fullName,
+                  )}`;
             return (
               <article
                 key={stop.customerId}
@@ -422,8 +501,9 @@ export default function TodayRoutePage() {
                     <p className="flex items-start gap-1.5 text-xs text-hills-secondary">
                       <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-hills-green" />
                       <span>
-                        {stop.addressLine}
+                        {stop.addressLine?.trim() || 'Address not added yet'}
                         {stop.landmark ? ` (${stop.landmark})` : ''}
+                        {stop.pincode ? ` · ${stop.pincode}` : ''}
                       </span>
                     </p>
                   </div>
@@ -504,6 +584,128 @@ export default function TodayRoutePage() {
           })}
         </div>
       )}
+
+      {/* Extra Store Orders on Route */}
+      {!loading && extraOrders.length > 0 ? (
+        <section className="rounded-2xl border border-hills-border bg-white p-4 shadow-sm space-y-3">
+          <div className="flex items-center gap-2">
+            <ShoppingBag className="h-4 w-4 text-hills-green" />
+            <h2 className="text-sm font-bold text-hills-text">
+              Active Farm Store Orders on Your Route ({extraOrders.length})
+            </h2>
+          </div>
+          <div className="space-y-2.5">
+            {extraOrders.map((ord) => (
+              <div
+                key={ord.id}
+                className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-hills-border bg-hills-canvas/50 p-3 text-xs"
+              >
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-hills-text">#{ord.orderNumber}</span>
+                    <span className="font-semibold text-hills-text">{ord.customerName}</span>
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                      {ord.statusLabel}
+                    </span>
+                  </div>
+                  <p className="text-hills-secondary">{ord.itemsSummary}</p>
+                  <p className="text-[11px] text-hills-muted">
+                    {ord.deliveryAddress || 'Address not provided'} · {ord.paymentMethodLabel} ·{' '}
+                    <strong className="text-hills-brown">{ord.totalAmountFormatted}</strong>
+                  </p>
+                </div>
+                <a
+                  href={`tel:${ord.customerPhone}`}
+                  className="inline-flex items-center gap-1 rounded-xl border border-hills-border bg-white px-2.5 py-1.5 text-xs font-semibold text-hills-text hover:bg-hills-subtle"
+                >
+                  <Phone className="h-3.5 w-3.5 text-hills-green" />
+                  Call
+                </a>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {/* Assigned Route Customers with No Milk Scheduled Today / On Leave */}
+      {!loading && unscheduledCustomers.length > 0 ? (
+        <section className="rounded-2xl border border-hills-border bg-white p-4 shadow-sm space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Clock className="h-4 w-4 text-hills-brown" />
+              <h2 className="text-sm font-bold text-hills-text">
+                Assigned Route Customers — No Milk Today ({unscheduledCustomers.length})
+              </h2>
+            </div>
+            <span className="text-[11px] text-hills-muted">
+              On leave, skipped for {date}, or awaiting daily milk plan
+            </span>
+          </div>
+
+          <div className="space-y-2.5">
+            {unscheduledCustomers.map((cust) => {
+              const mapsUrl =
+                cust.latitude !== null && cust.longitude !== null
+                  ? `https://www.google.com/maps/dir/?api=1&destination=${cust.latitude},${cust.longitude}`
+                  : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                      [cust.addressLine, cust.pincode].filter(Boolean).join(', ') || cust.fullName,
+                    )}`;
+              const badgeCls =
+                cust.reason === 'ON_LEAVE'
+                  ? 'bg-amber-100 text-amber-900'
+                  : cust.reason === 'ZERO_OVERRIDE'
+                    ? 'bg-hills-subtle text-hills-secondary'
+                    : 'bg-blue-50 text-blue-800';
+              return (
+                <div
+                  key={cust.customerId}
+                  className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-hills-border bg-hills-canvas/40 p-3.5"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-bold text-hills-text">{cust.fullName}</p>
+                      {cust.zone ? (
+                        <span className="rounded-full bg-white border border-hills-border px-2 py-0.5 text-[10px] font-semibold text-hills-secondary">
+                          {cust.zone.name}
+                        </span>
+                      ) : null}
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${badgeCls}`}>
+                        {cust.reasonLabel}
+                      </span>
+                    </div>
+                    <p className="flex items-start gap-1.5 text-xs text-hills-secondary">
+                      <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-hills-green" />
+                      <span>
+                        {cust.addressLine?.trim() || 'Address not added yet'}
+                        {cust.landmark ? ` (${cust.landmark})` : ''}
+                        {cust.pincode ? ` · ${cust.pincode}` : ''}
+                      </span>
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <a
+                      href={`tel:${cust.phone}`}
+                      className="inline-flex items-center gap-1 rounded-xl border border-hills-border bg-white px-2.5 py-1.5 text-xs font-semibold text-hills-text hover:bg-hills-subtle"
+                    >
+                      <Phone className="h-3.5 w-3.5 text-hills-green" />
+                      Call
+                    </a>
+                    <a
+                      href={mapsUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded-xl border border-hills-border bg-white px-2.5 py-1.5 text-xs font-semibold text-hills-text hover:bg-hills-subtle"
+                    >
+                      <Navigation className="h-3.5 w-3.5 text-blue-600" />
+                      Maps
+                    </a>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }
