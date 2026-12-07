@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pencil, Plus, Power, Trash2, Upload, X } from 'lucide-react';
+import { Image as ImageIcon, Pencil, Plus, Power, Trash2, Upload, X } from 'lucide-react';
 import { catalogMediaApi, milkPouchesApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import { env } from '@/lib/env';
@@ -296,9 +296,23 @@ export default function MilkPouchesPage() {
               alt={row.name}
               className="h-10 w-10 shrink-0 rounded-lg border border-hills-border object-cover bg-hills-canvas"
             />
-          ) : null}
+          ) : (
+            <div
+              title="No photo uploaded yet — click Edit to add a pouch photo"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-dashed border-amber-300 bg-amber-50/70 text-amber-700"
+            >
+              <ImageIcon className="h-4 w-4" aria-hidden="true" />
+            </div>
+          )}
           <div>
-            <p className="font-semibold text-hills-text">{row.name}</p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <p className="font-semibold text-hills-text">{row.name}</p>
+              {!row.imageUrl ? (
+                <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                  No photo
+                </span>
+              ) : null}
+            </div>
             {row.description ? (
               <p className="text-xs text-hills-muted">{row.description}</p>
             ) : null}

@@ -409,9 +409,32 @@ function CatalogInner() {
       key: 'name',
       header: 'Product',
       render: (r) => (
-        <div>
-          <p className="font-semibold text-hills-text">{r.name}</p>
-          <p className="text-xs text-hills-secondary">{r.unitLabel}</p>
+        <div className="flex items-center gap-3">
+          {r.imageUrl ? (
+            <img
+              src={resolvePreviewUrl(r.imageUrl)}
+              alt={r.name}
+              className="h-10 w-10 shrink-0 rounded-lg border border-hills-border bg-hills-canvas object-cover"
+            />
+          ) : (
+            <div
+              title="No product photo yet — click Edit to upload"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-dashed border-amber-300 bg-amber-50/70 text-amber-700"
+            >
+              <ImageIcon className="h-4 w-4" aria-hidden="true" />
+            </div>
+          )}
+          <div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <p className="font-semibold text-hills-text">{r.name}</p>
+              {!r.imageUrl ? (
+                <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                  No photo
+                </span>
+              ) : null}
+            </div>
+            <p className="text-xs text-hills-secondary">{r.unitLabel}</p>
+          </div>
         </div>
       ),
     },
@@ -461,11 +484,34 @@ function CatalogInner() {
       key: 'title',
       header: 'Banner',
       render: (r) => (
-        <div>
-          <p className="font-semibold text-hills-text">{r.title}</p>
-          {r.subtitle ? (
-            <p className="text-xs text-hills-secondary">{r.subtitle}</p>
-          ) : null}
+        <div className="flex items-center gap-3">
+          {r.imageUrl ? (
+            <img
+              src={resolvePreviewUrl(r.imageUrl)}
+              alt={r.title}
+              className="h-10 w-16 shrink-0 rounded-lg border border-hills-border bg-hills-canvas object-cover"
+            />
+          ) : (
+            <div
+              title="No banner artwork uploaded yet — click Edit to add"
+              className="flex h-10 w-16 shrink-0 items-center justify-center rounded-lg border border-dashed border-amber-300 bg-amber-50/70 text-amber-700"
+            >
+              <ImageIcon className="h-4 w-4" aria-hidden="true" />
+            </div>
+          )}
+          <div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <p className="font-semibold text-hills-text">{r.title}</p>
+              {!r.imageUrl ? (
+                <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                  No photo
+                </span>
+              ) : null}
+            </div>
+            {r.subtitle ? (
+              <p className="text-xs text-hills-secondary">{r.subtitle}</p>
+            ) : null}
+          </div>
         </div>
       ),
     },

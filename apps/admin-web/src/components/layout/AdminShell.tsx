@@ -276,7 +276,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       return;
     }
     const STORAGE_KEY = `organic_hills_admin_badges_v2_${user.id}`;
-    const COOLDOWN_MS = 15000;
+    const COOLDOWN_MS = 60_000;
     const now = Date.now();
     let lastTs = lastBadgeFetchRef.current;
 

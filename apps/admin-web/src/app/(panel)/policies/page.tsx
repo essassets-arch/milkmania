@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { FileText, Save } from 'lucide-react';
-import { policiesApi, type PolicyDocumentDto } from '@/lib/admin-api';
+import { FileText, HelpCircle, Save } from 'lucide-react';
+import { policiesApi, v3AdminApi, type PolicyDocumentDto } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import { formatIstDateTime } from '@/lib/format';
+import { FaqManagerPanel } from '@/components/cms/FaqManagerPanel';
 import { useToast } from '@/components/ui/ToastProvider';
 import { ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
 
@@ -17,7 +18,9 @@ const POLICY_TABS = [
 
 export default function PoliciesPage() {
   const { showToast } = useToast();
+  const [section, setSection] = useState<'POLICIES' | 'FAQS'>('POLICIES');
   const [docs, setDocs] = useState<PolicyDocumentDto[]>([]);
+  const [faqCount, setFaqCount] = useState<number | null>(null);
   const [activeKey, setActiveKey] = useState(POLICY_TABS[0]!.key);
   const [title, setTitle] = useState(POLICY_TABS[0]!.defaultTitle);
   const [content, setContent] = useState('');
@@ -29,11 +32,17 @@ export default function PoliciesPage() {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const res = await policiesApi.list(signal);
-      setDocs(res.items);
+      const [polRes, faqRes] = await Promise.all([
+        policiesApi.list(signal),
+        v3AdminApi.listFaqs().catch(() => null),
+      ]);
+      setDocs(polRes.items);
+      if (faqRes) setFaqCount(faqRes.items.length);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
-      setErrorMsg(err instanceof ApiClientError ? err.userMessage : 'Could not load policy documents.');
+      setErrorMsg(
+        err instanceof ApiClientError ? err.userMessage : 'Could not load policy documents.',
+      );
     } finally {
       setLoading(false);
     }
@@ -71,95 +80,143 @@ export default function PoliciesPage() {
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-hills-text">
-          Terms, Conditions &amp; Rules Manager
-        </h1>
-        <p className="mt-0.5 text-sm text-hills-secondary">
-          Edit your Terms &amp; Conditions, Delivery Rules, Refund Policy, and Privacy Policy — synced live to customers
-        </p>
-      </div>
+    <div className="mx-auto max-w-5xl space-y-6">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-hills-text">
+            Terms, Rules &amp; Help FAQs
+          </h1>
+          <p className="mt-0.5 text-sm text-hills-secondary">
+            Manage legal policies and Customer Help Center FAQs — synced live to your Storefront and
+            Mobile App
+          </p>
+        </div>
 
-      {errorMsg ? <ErrorBanner message={errorMsg} onRetry={() => void loadDocs()} /> : null}
-
-      <div className="flex flex-wrap gap-2">
-        {POLICY_TABS.map((t) => (
+        <div className="flex flex-wrap gap-2">
           <button
-            key={t.key}
             type="button"
-            onClick={() => setActiveKey(t.key)}
-            className={`rounded-xl px-4 py-2 text-xs font-semibold transition ${
-              activeKey === t.key
+            onClick={() => setSection('POLICIES')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition ${
+              section === 'POLICIES'
                 ? 'bg-hills-green text-white'
                 : 'border border-hills-border bg-white text-hills-secondary hover:bg-hills-subtle'
             }`}
           >
-            {t.defaultTitle}
+            <FileText className="h-3.5 w-3.5" />
+            Legal Policies ({POLICY_TABS.length})
           </button>
-        ))}
+          <button
+            type="button"
+            onClick={() => setSection('FAQS')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition ${
+              section === 'FAQS'
+                ? 'bg-hills-green text-white'
+                : 'border border-hills-border bg-white text-hills-secondary hover:bg-hills-subtle'
+            }`}
+          >
+            <HelpCircle className="h-3.5 w-3.5" />
+            Help Center FAQs{faqCount !== null ? ` (${faqCount})` : ''}
+          </button>
+        </div>
       </div>
 
-      {loading ? (
-        <TableSkeleton rows={4} cols={2} />
+      {section === 'FAQS' ? (
+        <FaqManagerPanel
+          idPrefix="policies-faq"
+          defaultCategory="Daily Milk"
+          onCountChange={setFaqCount}
+        />
       ) : (
-        <form
-          onSubmit={handleSave}
-          className="rounded-2xl border border-hills-border bg-hills-surface p-6 space-y-4"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold text-hills-text">
-            <div className="flex items-center gap-2">
-              <FileText className="h-4 w-4 text-hills-green" />
-              <span>Editing: {title}</span>
-            </div>
-            {(() => {
-              const current = docs.find((d) => d.key === activeKey);
-              return current ? (
-                <span className="text-xs font-normal text-hills-muted">
-                  Version {current.version} · Updated {formatIstDateTime(current.updatedAt)}
-                </span>
-              ) : (
-                <span className="text-xs font-normal text-hills-muted">
-                  Not customized yet — storefront shows default copy until saved
-                </span>
-              );
-            })()}
+        <div className="max-w-3xl space-y-5">
+          {errorMsg ? <ErrorBanner message={errorMsg} onRetry={() => void loadDocs()} /> : null}
+
+          <div className="flex flex-wrap gap-2">
+            {POLICY_TABS.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setActiveKey(t.key)}
+                className={`rounded-xl px-4 py-2 text-xs font-semibold transition ${
+                  activeKey === t.key
+                    ? 'bg-hills-green text-white'
+                    : 'border border-hills-border bg-white text-hills-secondary hover:bg-hills-subtle'
+                }`}
+              >
+                {t.defaultTitle}
+              </button>
+            ))}
           </div>
-          <div>
-            <label htmlFor="pol-title" className="block text-xs font-medium text-hills-secondary">
-              Document Title
-            </label>
-            <input
-              id="pol-title"
-              type="text"
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label htmlFor="pol-body" className="block text-xs font-medium text-hills-secondary">
-              Policy Text (shown to customers on Website &amp; Mobile App)
-            </label>
-            <textarea
-              id="pol-body"
-              rows={10}
-              required
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-hills-border bg-white p-3 text-sm leading-relaxed"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex items-center gap-2 rounded-xl bg-hills-green px-5 py-2.5 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
-          >
-            <Save className="h-4 w-4" />
-            {saving ? 'Publishing...' : 'Save & Publish Policy'}
-          </button>
-        </form>
+
+          {loading ? (
+            <TableSkeleton rows={4} cols={2} />
+          ) : (
+            <form
+              onSubmit={handleSave}
+              className="rounded-2xl border border-hills-border bg-hills-surface p-6 space-y-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold text-hills-text">
+                <div className="flex items-center gap-2">
+                  <FileText className="h-4 w-4 text-hills-green" />
+                  <span>Editing: {title}</span>
+                </div>
+                {(() => {
+                  const current = docs.find((d) => d.key === activeKey);
+                  return current ? (
+                    <span className="text-xs font-normal text-hills-muted">
+                      Version {current.version} · Updated {formatIstDateTime(current.updatedAt)}
+                    </span>
+                  ) : (
+                    <span className="text-xs font-normal text-hills-muted">
+                      Not customized yet — storefront shows default copy until saved
+                    </span>
+                  );
+                })()}
+              </div>
+              <div>
+                <label
+                  htmlFor="pol-title"
+                  className="block text-xs font-medium text-hills-secondary"
+                >
+                  Document Title
+                </label>
+                <input
+                  id="pol-title"
+                  name="policyTitle"
+                  type="text"
+                  required
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="pol-body"
+                  className="block text-xs font-medium text-hills-secondary"
+                >
+                  Policy Text (shown to customers on Website &amp; Mobile App)
+                </label>
+                <textarea
+                  id="pol-body"
+                  name="policyContent"
+                  rows={10}
+                  required
+                  value={content}
+                  onChange={(e) => setContent(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-hills-border bg-white p-3 text-sm leading-relaxed"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center gap-2 rounded-xl bg-hills-green px-5 py-2.5 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
+              >
+                <Save className="h-4 w-4" />
+                {saving ? 'Publishing...' : 'Save & Publish Policy'}
+              </button>
+            </form>
+          )}
+        </div>
       )}
     </div>
   );

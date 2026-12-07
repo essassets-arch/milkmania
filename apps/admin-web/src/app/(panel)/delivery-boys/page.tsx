@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { deliveryBoysApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
+import { pluralize } from '@/lib/copy';
 import type { DeliveryBoyDto } from '@/lib/types';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { DataTable, type TableColumn } from '@/components/ui/DataTable';
@@ -629,7 +630,8 @@ function DeliveryBoysInner() {
       align: 'right',
       render: (row) => (
         <span className="text-xs text-hills-secondary">
-          {row._count.assignedZones} areas · {row._count.assignedCustomers} customers
+          {pluralize(row._count.assignedZones, 'area')} ·{' '}
+          {pluralize(row._count.assignedCustomers, 'customer')}
         </span>
       ),
     },

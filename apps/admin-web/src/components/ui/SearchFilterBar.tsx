@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { Search, X } from 'lucide-react';
 
 export interface ActiveFilterChip {
@@ -24,6 +24,7 @@ export function SearchFilterBar({
   chips?: ActiveFilterChip[];
   onClearAll?: () => void;
 }) {
+  const inputId = useId();
   const [draft, setDraft] = useState(searchValue);
 
   useEffect(() => {
@@ -47,6 +48,8 @@ export function SearchFilterBar({
             aria-hidden="true"
           />
           <input
+            id={inputId}
+            name="tableSearch"
             type="search"
             aria-label={searchPlaceholder}
             value={draft}

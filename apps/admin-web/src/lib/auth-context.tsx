@@ -12,6 +12,8 @@ import { authApi } from './admin-api';
 import {
   ApiClientError,
   isUnauthenticatedError,
+  markSessionFresh,
+  proactiveRefreshSession,
   registerUnauthorizedHandler,
   setCsrfToken,
 } from './api-client';
@@ -143,7 +145,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     (async () => {
       try {
         const res = await authApi.me();
-        if (active) evaluateUser(res.user);
+        if (active) {
+          markSessionFresh();
+          evaluateUser(res.user);
+        }
       } catch (err) {
         if (active) handleAuthCheckFailure(err);
       }
@@ -158,7 +163,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = useCallback(
     async (identifier: string, password: string): Promise<AuthUser> => {
       const res = await authApi.login(identifier, password);
-      if (res.user.role !== UserRole.SUPER_ADMIN) {
+      const isAllowedAdmin =
+        res.user.role === UserRole.SUPER_ADMIN ||
+        (res.user.role === UserRole.STAFF && Boolean(res.user.staffRole?.isActive));
+      if (!isAllowedAdmin) {
         await authApi.logout().catch(() => {
           setCsrfToken(null);
         });
@@ -166,9 +174,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAuthError(null);
         setStatus('unauthenticated');
         throw new Error(
-          'This portal is only for Super Admin team members. Please use the Finance or mobile app for your account.',
+          'This portal is only for Super Admin and authorized Operations Staff accounts. Please use the Finance, Vendor, or Delivery portal for your account.',
         );
       }
+      markSessionFresh();
       setAdminSessionHint(true);
       setUser(res.user);
       setAuthError(null);
@@ -194,17 +203,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    let lastCheck = Date.now();
-    const onFocus = () => {
-      if (status !== 'authenticated') return;
-      const now = Date.now();
-      if (now - lastCheck < 10_000) return;
-      lastCheck = now;
-      void refreshUser(true);
+    if (status !== 'authenticated') return;
+
+    const PROACTIVE_REFRESH_AGE_MS = 11 * 60 * 1000;
+    let lastFocusCheck = Date.now();
+
+    const maybeProactiveRefresh = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void proactiveRefreshSession(PROACTIVE_REFRESH_AGE_MS).then((refreshed) => {
+        if (refreshed) evaluateUser(refreshed);
+      });
     };
+
+    const interval = window.setInterval(maybeProactiveRefresh, 60_000);
+
+    const onFocus = () => {
+      const now = Date.now();
+      if (now - lastFocusCheck < 15_000) return;
+      lastFocusCheck = now;
+      void proactiveRefreshSession(PROACTIVE_REFRESH_AGE_MS).then((refreshed) => {
+        if (refreshed) {
+          evaluateUser(refreshed);
+        } else {
+          void refreshUser(true);
+        }
+      });
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        maybeProactiveRefresh();
+      }
+    };
+
     window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
-  }, [status, refreshUser]);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [status, refreshUser, evaluateUser]);
 
   return (
     <AuthContext.Provider

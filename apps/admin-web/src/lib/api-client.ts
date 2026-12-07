@@ -69,7 +69,16 @@ const PORTAL_HEADER = { 'X-OH-Portal': 'admin' } as const;
 let inMemoryCsrfToken: string | null = null;
 let csrfInFlight: Promise<string> | null = null;
 let refreshInFlight: Promise<AuthUser | null> | null = null;
+let lastTokenIssuedAtMs = 0;
 let unauthorizedHandler: (() => void) | null = null;
+
+export function markSessionFresh(): void {
+  lastTokenIssuedAtMs = Date.now();
+}
+
+export function getLastTokenIssuedAtMs(): number {
+  return lastTokenIssuedAtMs;
+}
 
 export function setCsrfToken(token: string | null): void {
   inMemoryCsrfToken = token;
@@ -194,6 +203,9 @@ export async function attemptSessionRefresh(): Promise<AuthUser | null> {
           if (retryJson.csrfToken) {
             inMemoryCsrfToken = retryJson.csrfToken;
           }
+          if (retryJson.user) {
+            lastTokenIssuedAtMs = Date.now();
+          }
           return retryJson.user ?? null;
         }
       }
@@ -211,6 +223,9 @@ export async function attemptSessionRefresh(): Promise<AuthUser | null> {
       };
       if (json.csrfToken) {
         inMemoryCsrfToken = json.csrfToken;
+      }
+      if (json.user) {
+        lastTokenIssuedAtMs = Date.now();
       }
       return json.user ?? null;
     } catch (err) {
@@ -232,6 +247,22 @@ export async function attemptSessionRefresh(): Promise<AuthUser | null> {
     return await refreshInFlight;
   } finally {
     refreshInFlight = null;
+  }
+}
+
+export async function proactiveRefreshSession(
+  minAgeMs = 11 * 60 * 1000,
+): Promise<AuthUser | null> {
+  if (refreshInFlight) {
+    return refreshInFlight;
+  }
+  if (lastTokenIssuedAtMs > 0 && Date.now() - lastTokenIssuedAtMs < minAgeMs) {
+    return null;
+  }
+  try {
+    return await attemptSessionRefresh();
+  } catch {
+    return null;
   }
 }
 

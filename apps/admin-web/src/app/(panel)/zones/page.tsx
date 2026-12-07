@@ -19,6 +19,7 @@ import {
 } from '@milkmania/shared';
 import { deliveryBoysApi, zonesApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
+import { pluralize } from '@/lib/copy';
 import type {
   DeliveryBoyDto,
   DeliveryZoneDto,
@@ -465,7 +466,9 @@ export default function ZonesPage() {
                         setPlaceSearched(false);
                       }
                     }}
-                    placeholder="Jump map to any city, locality, or pincode (e.g. Bopal Ahmedabad, Baner Pune, 380015)..."
+                    id="zones-place-search"
+                    name="zonePlaceSearch"
+                    placeholder="Search city, locality, or pincode (e.g. Bopal, 380015)"
                     aria-label="Search city or locality on map"
                     className="w-full rounded-xl border border-hills-border bg-white py-2 pl-9 pr-8 text-xs text-hills-text focus:border-hills-green focus:outline-none sm:text-sm"
                   />
@@ -927,7 +930,7 @@ export default function ZonesPage() {
                           </p>
                           <p className="truncate text-xs text-hills-secondary">
                             {zone.assignedDeliveryBoy?.fullName ?? 'Unassigned'} ·{' '}
-                            {zone._count.customers} customers
+                            {pluralize(zone._count.customers, 'customer')}
                           </p>
                           {zone.pincodes && zone.pincodes.length > 0 ? (
                             <div className="mt-1 flex flex-wrap gap-1">

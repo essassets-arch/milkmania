@@ -100,6 +100,10 @@ export default function SalariesPage() {
     () => (summary?.items ?? []).filter((r) => r.statementStatus === 'PAID').length,
     [summary],
   );
+  const totalPartners = summary?.items.length ?? 0;
+  const allPaid = totalPartners > 0 && paidCount === totalPartners;
+  const allLocked =
+    totalPartners > 0 && (summary?.items ?? []).every((r) => Boolean(r.statementId));
 
   const openAdjustModal = (row: SalarySummaryRowDto) => {
     setAdjustRow(row);
@@ -325,12 +329,20 @@ export default function SalariesPage() {
           </button>
           <button
             type="button"
-            disabled={busyAction}
+            disabled={busyAction || allPaid}
             onClick={() => setConfirmLockOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed ${
+              allPaid
+                ? 'border border-emerald-200 bg-hills-green-soft text-hills-green'
+                : 'bg-hills-green text-white hover:bg-hills-green-hover disabled:opacity-60'
+            }`}
           >
-            <Wallet className="h-4 w-4" />
-            Lock Month Statements
+            {allPaid ? <CheckCircle2 className="h-4 w-4" /> : <Wallet className="h-4 w-4" />}
+            {allPaid
+              ? 'All Salaries Paid'
+              : allLocked
+                ? 'Sync Month Lock'
+                : 'Lock Month Statements'}
           </button>
         </div>
       </div>
@@ -372,8 +384,12 @@ export default function SalariesPage() {
             <h2 className="text-base font-semibold text-hills-text">
               Monthly Delivery Payroll ({summary?.periodMonth ?? month})
             </h2>
-            <p className="text-xs text-hills-muted">
-              Click &quot;Lock Month Statements&quot; first to add bonuses, deductions, attendance days, or mark salaries paid.
+            <p className={`text-xs ${allPaid ? 'font-medium text-hills-green' : 'text-hills-muted'}`}>
+              {allPaid
+                ? `All ${paidCount} partner salaries for ${summary?.periodMonth ?? month} are locked and marked paid.`
+                : allLocked
+                  ? `Statements are locked for ${summary?.periodMonth ?? month} — use Adjust or Mark Paid on any row below.`
+                  : 'Click "Lock Month Statements" first to add bonuses, deductions, attendance days, or mark salaries paid.'}
             </p>
           </div>
           {summary ? (

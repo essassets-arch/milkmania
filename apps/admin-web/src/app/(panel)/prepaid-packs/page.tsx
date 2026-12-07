@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  HelpCircle,
   MapPin,
   MessageCircle,
   Pencil,
@@ -20,12 +19,12 @@ import {
 import {
   v3AdminApi,
   type AdminPrepaidPackDto,
-  type FaqAdminDto,
   type PincodeWaitlistDto,
   type ServiceablePincodeDto,
 } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import { formatIstDateTime } from '@/lib/format';
+import { FaqManagerPanel } from '@/components/cms/FaqManagerPanel';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { useToast } from '@/components/ui/ToastProvider';
@@ -45,7 +44,7 @@ export default function PrepaidPacksAndPincodesPage() {
   const [packs, setPacks] = useState<AdminPrepaidPackDto[]>([]);
   const [pincodes, setPincodes] = useState<ServiceablePincodeDto[]>([]);
   const [waitlistCount, setWaitlistCount] = useState(0);
-  const [faqs, setFaqs] = useState<FaqAdminDto[]>([]);
+  const [faqCount, setFaqCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
@@ -79,7 +78,6 @@ export default function PrepaidPacksAndPincodesPage() {
   const [deleteTarget, setDeleteTarget] = useState<
     | { kind: 'PACK'; id: string; label: string }
     | { kind: 'PINCODE'; id: string; label: string }
-    | { kind: 'FAQ'; id: string; label: string }
     | null
   >(null);
 
@@ -87,11 +85,6 @@ export default function PrepaidPacksAndPincodesPage() {
   const [pinInput, setPinInput] = useState('');
   const [cityInput, setCityInput] = useState('Ahmedabad');
   const [areaInput, setAreaInput] = useState('');
-
-  // FAQ form
-  const [faqCat, setFaqCat] = useState('Prepaid Packs');
-  const [faqQ, setFaqQ] = useState('');
-  const [faqA, setFaqA] = useState('');
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -104,7 +97,7 @@ export default function PrepaidPacksAndPincodesPage() {
       setPacks(pRes.items);
       setPincodes(pinRes.items);
       setWaitlistCount(pinRes.waitlistCount);
-      setFaqs(faqRes.items);
+      setFaqCount(faqRes.items.length);
     } catch (err) {
       pushToast(
         'error',
@@ -273,12 +266,9 @@ export default function PrepaidPacksAndPincodesPage() {
       if (deleteTarget.kind === 'PACK') {
         await v3AdminApi.deletePrepaidPack(deleteTarget.id);
         pushToast('success', 'Prepaid pack removed.');
-      } else if (deleteTarget.kind === 'PINCODE') {
+      } else {
         await v3AdminApi.deletePincode(deleteTarget.id);
         pushToast('success', `Removed pincode ${deleteTarget.label}.`);
-      } else {
-        await v3AdminApi.deleteFaq(deleteTarget.id);
-        pushToast('success', 'FAQ deleted.');
       }
       setDeleteTarget(null);
       await loadAll();
@@ -316,26 +306,6 @@ export default function PrepaidPacksAndPincodesPage() {
     }
   };
 
-  const handleAddFaq = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    try {
-      await v3AdminApi.createFaq({ category: faqCat, question: faqQ, answer: faqA });
-      setFaqQ('');
-      setFaqA('');
-      pushToast('success', 'FAQ published to Customer Help Center.');
-      await loadAll();
-    } catch (err) {
-      pushToast(
-        'error',
-        err instanceof ApiClientError ? err.userMessage : 'Could not add FAQ.',
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -364,7 +334,7 @@ export default function PrepaidPacksAndPincodesPage() {
                 ? `Prepaid Packs (${packs.length})`
                 : k === 'PINCODES'
                   ? `Pincodes (${pincodes.length})`
-                  : `FAQs (${faqs.length})`}
+                  : `FAQs (${faqCount})`}
             </button>
           ))}
         </div>
@@ -383,8 +353,12 @@ export default function PrepaidPacksAndPincodesPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-hills-secondary">Offer Title</label>
+              <label htmlFor="pp-title" className="block text-xs font-semibold text-hills-secondary">
+                Offer Title
+              </label>
               <input
+                id="pp-title"
+                name="offerTitle"
                 type="text"
                 required
                 value={title}
@@ -395,8 +369,12 @@ export default function PrepaidPacksAndPincodesPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-hills-secondary">Badge</label>
+                <label htmlFor="pp-badge" className="block text-xs font-semibold text-hills-secondary">
+                  Badge
+                </label>
                 <input
+                  id="pp-badge"
+                  name="badgeText"
                   type="text"
                   value={badgeText}
                   onChange={(e) => setBadgeText(e.target.value)}
@@ -405,10 +383,12 @@ export default function PrepaidPacksAndPincodesPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-hills-secondary">
+                <label htmlFor="pp-validity" className="block text-xs font-semibold text-hills-secondary">
                   Validity (Days)
                 </label>
                 <input
+                  id="pp-validity"
+                  name="validityDays"
                   type="number"
                   min={1}
                   value={validityDays}
@@ -420,8 +400,12 @@ export default function PrepaidPacksAndPincodesPage() {
 
             <div className="grid grid-cols-3 gap-2.5">
               <div>
-                <label className="block text-xs font-semibold text-hills-secondary">Litres</label>
+                <label htmlFor="pp-litres" className="block text-xs font-semibold text-hills-secondary">
+                  Litres
+                </label>
                 <input
+                  id="pp-litres"
+                  name="litresIncluded"
                   type="number"
                   min={1}
                   required
@@ -431,8 +415,12 @@ export default function PrepaidPacksAndPincodesPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-hills-secondary">₹ / Litre</label>
+                <label htmlFor="pp-unit" className="block text-xs font-semibold text-hills-secondary">
+                  ₹ / Litre
+                </label>
                 <input
+                  id="pp-unit"
+                  name="unitPriceRs"
                   type="number"
                   min={1}
                   step="0.01"
@@ -443,10 +431,12 @@ export default function PrepaidPacksAndPincodesPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-hills-secondary">
+                <label htmlFor="pp-offer" className="block text-xs font-semibold text-hills-secondary">
                   Offer Price (₹)
                 </label>
                 <input
+                  id="pp-offer"
+                  name="offerPriceRs"
                   type="number"
                   min={1}
                   step="0.01"
@@ -459,8 +449,12 @@ export default function PrepaidPacksAndPincodesPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-hills-secondary">Subtitle</label>
+              <label htmlFor="pp-subtitle" className="block text-xs font-semibold text-hills-secondary">
+                Subtitle
+              </label>
               <input
+                id="pp-subtitle"
+                name="subtitle"
                 type="text"
                 value={subtitle}
                 onChange={(e) => setSubtitle(e.target.value)}
@@ -589,30 +583,51 @@ export default function PrepaidPacksAndPincodesPage() {
               <MapPin className="h-5 w-5 text-hills-green" />
               <h2 className="text-base font-bold text-hills-text">Add Serviceable Pincode</h2>
             </div>
-            <input
-              type="text"
-              required
-              maxLength={6}
-              value={pinInput}
-              onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              placeholder="6-digit Pincode (e.g. 380015)"
-              className="w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
-            />
-            <input
-              type="text"
-              required
-              value={cityInput}
-              onChange={(e) => setCityInput(e.target.value)}
-              placeholder="City (e.g. Ahmedabad)"
-              className="w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
-            />
-            <input
-              type="text"
-              value={areaInput}
-              onChange={(e) => setAreaInput(e.target.value)}
-              placeholder="Area / Locality (optional)"
-              className="w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
-            />
+            <div>
+              <label htmlFor="pin-code" className="block text-xs font-semibold text-hills-secondary">
+                6-Digit Pincode *
+              </label>
+              <input
+                id="pin-code"
+                name="pincode"
+                type="text"
+                required
+                maxLength={6}
+                value={pinInput}
+                onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="e.g. 380015"
+                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="pin-city" className="block text-xs font-semibold text-hills-secondary">
+                City *
+              </label>
+              <input
+                id="pin-city"
+                name="city"
+                type="text"
+                required
+                value={cityInput}
+                onChange={(e) => setCityInput(e.target.value)}
+                placeholder="e.g. Ahmedabad"
+                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="pin-area" className="block text-xs font-semibold text-hills-secondary">
+                Area / Locality (optional)
+              </label>
+              <input
+                id="pin-area"
+                name="areaName"
+                type="text"
+                value={areaInput}
+                onChange={(e) => setAreaInput(e.target.value)}
+                placeholder="e.g. Satellite, Bopal"
+                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+              />
+            </div>
             <button
               type="submit"
               disabled={busy}
@@ -681,75 +696,11 @@ export default function PrepaidPacksAndPincodesPage() {
       ) : null}
 
       {tab === 'FAQS' ? (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <form
-            onSubmit={handleAddFaq}
-            className="lg:col-span-5 rounded-2xl border border-hills-border bg-white p-5 space-y-3"
-          >
-            <div className="flex items-center gap-2">
-              <HelpCircle className="h-5 w-5 text-hills-green" />
-              <h2 className="text-base font-bold text-hills-text">Add Help Center FAQ</h2>
-            </div>
-            <input
-              type="text"
-              value={faqCat}
-              onChange={(e) => setFaqCat(e.target.value)}
-              placeholder="Category (e.g. Prepaid Packs, Daily Milk)"
-              className="w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
-            />
-            <input
-              type="text"
-              required
-              value={faqQ}
-              onChange={(e) => setFaqQ(e.target.value)}
-              placeholder="Question"
-              className="w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
-            />
-            <textarea
-              required
-              rows={3}
-              value={faqA}
-              onChange={(e) => setFaqA(e.target.value)}
-              placeholder="Clear plain-language answer"
-              className="w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
-            />
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full rounded-xl bg-hills-green py-2.5 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
-            >
-              Publish FAQ
-            </button>
-          </form>
-
-          <div className="lg:col-span-7 space-y-3">
-            {faqs.map((faq) => (
-              <div
-                key={faq.id}
-                className="flex items-start justify-between gap-3 rounded-2xl border border-hills-border bg-white p-4"
-              >
-                <div className="space-y-1">
-                  <span className="rounded-full bg-hills-green-soft px-2 py-0.5 text-[10px] font-bold text-hills-green">
-                    {faq.category}
-                  </span>
-                  <p className="text-sm font-bold text-hills-text">{faq.question}</p>
-                  <p className="text-xs text-hills-secondary">{faq.answer}</p>
-                </div>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    setDeleteTarget({ kind: 'FAQ', id: faq.id, label: faq.question })
-                  }
-                  aria-label="Delete FAQ"
-                  className="rounded-lg border border-red-200 p-1.5 text-hills-danger hover:bg-red-50"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
+        <FaqManagerPanel
+          idPrefix="prepaid-faq"
+          defaultCategory="Prepaid Packs"
+          onCountChange={setFaqCount}
+        />
       ) : null}
 
       {/* Edit Prepaid Pack Drawer */}
@@ -974,18 +925,14 @@ export default function PrepaidPacksAndPincodesPage() {
           deleteTarget
             ? deleteTarget.kind === 'PACK'
               ? `Remove "${deleteTarget.label}"?`
-              : deleteTarget.kind === 'PINCODE'
-                ? `Remove Pincode ${deleteTarget.label}?`
-                : 'Delete FAQ?'
+              : `Remove Pincode ${deleteTarget.label}?`
             : ''
         }
         description={
           deleteTarget
             ? deleteTarget.kind === 'PACK'
               ? 'This prepaid pack will be hidden from the customer storefront while past customer purchases remain intact.'
-              : deleteTarget.kind === 'PINCODE'
-                ? 'New customers in this pincode will no longer see it as serviceable during availability checks.'
-                : `Remove "${deleteTarget.label}" from the Customer Help Center?`
+              : 'New customers in this pincode will no longer see it as serviceable during availability checks.'
             : ''
         }
         confirmLabel="Remove"

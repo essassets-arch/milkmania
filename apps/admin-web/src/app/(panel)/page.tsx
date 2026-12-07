@@ -27,7 +27,7 @@ import {
   type SupportTicketDto,
 } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
-import { formatAuditAction, formatEntityType } from '@/lib/copy';
+import { formatAuditAction, formatEntityType, pluralize } from '@/lib/copy';
 import {
   addDaysIst,
   formatIstDateTime,
@@ -420,7 +420,7 @@ export default function AdminOverviewPage() {
                     <div key={item.milkPouchId} className="space-y-1">
                       <div className="flex items-center justify-between text-xs">
                         <span className="font-medium text-hills-text">
-                          {item.name} ({item.totalQuantity} pouches)
+                          {item.name} ({pluralize(item.totalQuantity, 'pouch', 'pouches')})
                         </span>
                         <span className="tabular-nums text-hills-secondary">
                           {formatLitresFromMl(item.totalVolumeMl)} ({pct}%)

@@ -42,6 +42,7 @@ export default function SettingsPage() {
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [showCurrentPwd, setShowCurrentPwd] = useState(false);
   const [showNewPwd, setShowNewPwd] = useState(false);
+  const [showConfirmPwd, setShowConfirmPwd] = useState(false);
   const [changingPwd, setChangingPwd] = useState(false);
 
   const loadRules = useCallback(async (signal?: AbortSignal) => {
@@ -230,7 +231,10 @@ export default function SettingsPage() {
           <div className="h-20 animate-pulse rounded-xl bg-hills-subtle" />
         ) : (
           <>
-            <label className="flex items-center justify-between rounded-xl border border-hills-border bg-hills-canvas/60 px-4 py-3 text-sm">
+            <label
+              htmlFor="set-cutoff-enabled"
+              className="flex items-center justify-between rounded-xl border border-hills-border bg-hills-canvas/60 px-4 py-3 text-sm"
+            >
               <div>
                 <p className="font-medium text-hills-text">Enforce daily cutoff</p>
                 <p className="text-xs text-hills-muted">
@@ -238,6 +242,8 @@ export default function SettingsPage() {
                 </p>
               </div>
               <input
+                id="set-cutoff-enabled"
+                name="cutoffEnabled"
                 type="checkbox"
                 checked={cutoffEnabled}
                 onChange={(e) => setCutoffEnabled(e.target.checked)}
@@ -407,7 +413,10 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-              <label className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-sm">
+              <label
+                htmlFor="set-maintenance-mode"
+                className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-sm"
+              >
                 <div>
                   <p className="font-medium text-amber-900">Maintenance Mode</p>
                   <p className="text-xs text-amber-700">
@@ -415,6 +424,8 @@ export default function SettingsPage() {
                   </p>
                 </div>
                 <input
+                  id="set-maintenance-mode"
+                  name="maintenanceMode"
                   type="checkbox"
                   checked={maintenanceMode}
                   onChange={(e) => setMaintenanceMode(e.target.checked)}
@@ -479,6 +490,16 @@ export default function SettingsPage() {
           onSubmit={handleChangePassword}
           className="rounded-xl border border-hills-border bg-hills-canvas/50 p-4 space-y-3"
         >
+          <input
+            type="text"
+            name="username"
+            autoComplete="username"
+            readOnly
+            tabIndex={-1}
+            aria-hidden="true"
+            value={user?.email ?? user?.phone ?? ''}
+            className="sr-only"
+          />
           <div className="flex items-center gap-2">
             <KeyRound className="h-4 w-4 text-hills-green" />
             <h3 className="text-sm font-semibold text-hills-text">Change Account Password</h3>
@@ -540,16 +561,27 @@ export default function SettingsPage() {
               <label htmlFor="pwd-confirm" className="block text-xs font-medium text-hills-secondary">
                 Confirm New Password *
               </label>
-              <input
-                id="pwd-confirm"
-                type={showNewPwd ? 'text' : 'password'}
-                required
-                minLength={8}
-                autoComplete="new-password"
-                value={confirmNewPassword}
-                onChange={(e) => setConfirmNewPassword(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
-              />
+              <div className="relative mt-1">
+                <input
+                  id="pwd-confirm"
+                  name="confirmNewPassword"
+                  type={showConfirmPwd ? 'text' : 'password'}
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={confirmNewPassword}
+                  onChange={(e) => setConfirmNewPassword(e.target.value)}
+                  className="w-full rounded-xl border border-hills-border bg-white py-2 pl-3 pr-9 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPwd((v) => !v)}
+                  aria-label="Toggle confirm new password visibility"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-hills-muted hover:text-hills-text"
+                >
+                  {showConfirmPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
             </div>
           </div>
           <button

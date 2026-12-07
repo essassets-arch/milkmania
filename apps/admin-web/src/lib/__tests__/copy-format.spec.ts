@@ -9,6 +9,7 @@ import {
   formatAuditAction,
   formatAuditDetailValue,
   formatEntityType,
+  pluralize,
   sanitizePlainText,
 } from '../copy';
 import {
@@ -111,5 +112,17 @@ describe('admin-web plain-language copy & formatting', () => {
     expect(sanitizeNextPath('https://evil.example')).toBe('/');
     expect(sanitizeNextPath('//evil.example')).toBe('/');
     expect(sanitizeNextPath('/login')).toBe('/');
+  });
+
+  it('pluralizes counts cleanly and maps login audit actions to plain language', () => {
+    expect(pluralize(0, 'pouch', 'pouches')).toBe('0 pouches');
+    expect(pluralize(1, 'pouch', 'pouches')).toBe('1 pouch');
+    expect(pluralize(3, 'pouch', 'pouches')).toBe('3 pouches');
+    expect(pluralize(1, 'area')).toBe('1 area');
+    expect(pluralize(2, 'area')).toBe('2 areas');
+    expect(pluralize(1, 'customer')).toBe('1 customer');
+    expect(pluralize(0, 'customer')).toBe('0 customers');
+    expect(formatAuditAction('AUTH_LOGIN_SUCCESS')).toBe('Signed in');
+    expect(formatAuditAction('AUTH_OTP_LOGIN_SUCCESS')).toBe('Signed in (OTP)');
   });
 });

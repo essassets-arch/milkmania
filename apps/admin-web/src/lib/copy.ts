@@ -36,6 +36,8 @@ export const LEDGER_DIRECTION_LABELS: Record<LedgerDirection, string> = {
 
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
   AUTH_LOGIN: 'Signed in',
+  AUTH_LOGIN_SUCCESS: 'Signed in',
+  AUTH_OTP_LOGIN_SUCCESS: 'Signed in (OTP)',
   AUTH_REGISTER: 'Customer signed up',
   AUTH_LOGOUT: 'Signed out',
   AUTH_PASSWORD_CHANGED: 'Password changed',
@@ -238,4 +240,12 @@ export function formatEntityType(entityType: string): string {
 
 export function formatSubmissionSource(source: CustomerSubmissionSource): string {
   return SUBMISSION_SOURCE_LABELS[source] ?? 'Added manually';
+}
+
+export function pluralize(
+  count: number,
+  singular: string,
+  plural = `${singular}s`,
+): string {
+  return `${count} ${count === 1 ? singular : plural}`;
 }
