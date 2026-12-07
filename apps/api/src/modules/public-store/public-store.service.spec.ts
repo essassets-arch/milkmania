@@ -160,4 +160,23 @@ describe('PublicStoreService OTP login', () => {
       fetchSpy.mockRestore();
     }
   });
+
+  it('rejects staff/admin/partner phone on requestOtp with clear role-specific userMessage', async () => {
+    const { service, prisma } = makeService({
+      existingUser: { id: 'admin_1', role: UserRole.SUPER_ADMIN },
+    });
+
+    let caught: unknown;
+    try {
+      await service.requestOtp('9104082237');
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(BadRequestException);
+    const body = (caught as BadRequestException).getResponse() as Record<string, unknown>;
+    expect(body.code).toBe('STORE_CUSTOMER_PHONE_REQUIRED');
+    expect(String(body.userMessage)).toContain('Super Admin');
+    expect(prisma.otpVerification.create).not.toHaveBeenCalled();
+  });
 });

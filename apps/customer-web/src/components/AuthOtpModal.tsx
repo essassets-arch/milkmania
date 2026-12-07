@@ -310,7 +310,10 @@ export function AuthOtpModal() {
                     required
                     autoFocus
                     value={phoneInput}
-                    onChange={(e) => setPhoneInput(e.target.value)}
+                    onChange={(e) => {
+                      setPhoneInput(e.target.value);
+                      if (authError) setAuthError(null);
+                    }}
                     placeholder="+91 98220 11223"
                     className="w-full rounded-2xl border border-hills-border bg-hills-canvas/40 py-3 pl-10 pr-4 text-sm font-semibold text-hills-text focus:border-hills-green focus:bg-white focus:outline-none"
                   />
@@ -368,7 +371,10 @@ export function AuthOtpModal() {
                 autoFocus
                 maxLength={6}
                 value={otpInput}
-                onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                onChange={(e) => {
+                  setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6));
+                  if (authError) setAuthError(null);
+                }}
                 placeholder="• • • • • •"
                 className="w-full rounded-2xl border border-hills-border bg-hills-canvas/40 px-4 py-3 text-center text-xl font-extrabold tracking-[0.35em] text-hills-text tabular-nums focus:border-hills-green focus:bg-white focus:outline-none"
               />

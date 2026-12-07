@@ -339,9 +339,9 @@ async function storeFetch<T>(
           ? retryFromHeader
           : undefined;
     const resolvedMessage =
-      typeof err?.attemptsRemaining === 'number' && err?.userMessage
+      err?.userMessage && err.userMessage.trim().length > 0
         ? err.userMessage
-        : getPlainErrorMessage(err?.code, err?.userMessage);
+        : getPlainErrorMessage(err?.code);
     throw new StoreApiError(resolvedMessage, {
       statusCode: res.status,
       code: err?.code,

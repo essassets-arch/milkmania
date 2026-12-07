@@ -23,6 +23,7 @@ import {
   getPlainErrorMessage,
   getTodayIst,
   PRODUCT_CATEGORY_LABELS,
+  ROLE_LABELS,
 } from '@milkmania/shared';
 import { ARGON2_OPTIONS } from '../../common/constants/auth.constants';
 import { CaptchaService } from '../../common/captcha/captcha.service';
@@ -233,6 +234,20 @@ export class PublicStoreService {
       });
     }
 
+    const existingAccount = await this.prisma.user.findFirst({
+      where: { phone, deletedAt: null },
+      select: { id: true, role: true },
+    });
+    if (existingAccount && existingAccount.role !== UserRole.CONSUMER) {
+      const roleLabel = ROLE_LABELS[existingAccount.role] ?? 'staff';
+      const msg = `This mobile number is already registered as a ${roleLabel} account. Please use a customer mobile number (any other 10-digit number) to sign in to the store.`;
+      throw new BadRequestException({
+        code: 'STORE_CUSTOMER_PHONE_REQUIRED',
+        message: msg,
+        userMessage: msg,
+      });
+    }
+
     const fallbackOtp = this.resolveFallbackOtp();
     const code = fallbackOtp ?? String(randomInt(100000, 999999));
     const codeHash = createHash('sha256').update(`${phone}:${code}`).digest('hex');
@@ -372,26 +387,27 @@ export class PublicStoreService {
       });
     }
 
-    await this.loginLockout.reset('otp', ip, phone);
-
-    await this.prisma.otpVerification.update({
-      where: { id: latest.id },
-      data: { consumedAt: new Date() },
-    });
-
     let existingUser = await this.prisma.user.findFirst({
       where: { phone, deletedAt: null },
       include: { customerProfile: { select: { id: true, addressLine: true } } },
     });
 
     if (existingUser && existingUser.role !== UserRole.CONSUMER) {
+      const roleLabel = ROLE_LABELS[existingUser.role] ?? 'staff';
+      const msg = `This mobile number is already registered as a ${roleLabel} account. Please use a customer mobile number (any other 10-digit number) to sign in to the store.`;
       throw new BadRequestException({
-        code: 'VALIDATION_ERROR',
-        message: 'This mobile number is registered to a staff or partner account.',
-        userMessage:
-          'This mobile number is linked to a staff or partner account. Please sign in using a customer mobile number.',
+        code: 'STORE_CUSTOMER_PHONE_REQUIRED',
+        message: msg,
+        userMessage: msg,
       });
     }
+
+    await this.loginLockout.reset('otp', ip, phone);
+
+    await this.prisma.otpVerification.update({
+      where: { id: latest.id },
+      data: { consumedAt: new Date() },
+    });
 
     let isNewCustomer = false;
 
