@@ -497,7 +497,9 @@ export class P2pPaymentsService {
         ? 'png'
         : row.screenshotMimeType === 'image/webp'
           ? 'webp'
-          : 'jpg';
+          : row.screenshotMimeType === 'application/pdf'
+            ? 'pdf'
+            : 'jpg';
 
     return {
       streamable: new StreamableFile(stream, {

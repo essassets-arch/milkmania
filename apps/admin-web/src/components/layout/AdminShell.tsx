@@ -270,6 +270,23 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   );
 
   const lastBadgeFetchRef = React.useRef<number>(0);
+  const [badgeRefreshSeq, setBadgeRefreshSeq] = useState(0);
+
+  useEffect(() => {
+    const onBadgeRefresh = () => {
+      lastBadgeFetchRef.current = 0;
+      if (user) {
+        try {
+          window.sessionStorage.removeItem(`organic_hills_admin_badges_v2_${user.id}`);
+        } catch {
+          // Ignore sessionStorage errors
+        }
+      }
+      setBadgeRefreshSeq((s) => s + 1);
+    };
+    window.addEventListener('oh-badges-refresh', onBadgeRefresh);
+    return () => window.removeEventListener('oh-badges-refresh', onBadgeRefresh);
+  }, [user]);
 
   useEffect(() => {
     if (!user || (user.role !== 'SUPER_ADMIN' && user.role !== 'STAFF')) {
@@ -371,7 +388,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         // Non-blocking attention count fetch
       });
     return () => controller.abort();
-  }, [pathname, user, hasPermission]);
+  }, [pathname, user, hasPermission, badgeRefreshSeq]);
 
   const visibleGroups = useMemo(() => {
     return [...TOP_GROUPS, ...SYSTEM_GROUP]

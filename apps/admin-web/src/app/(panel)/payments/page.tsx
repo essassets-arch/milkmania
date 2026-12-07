@@ -2,10 +2,20 @@
 
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { RotateCw, ShieldAlert, ZoomIn, ZoomOut } from 'lucide-react';
+import {
+  CheckCircle2,
+  RefreshCw,
+  RotateCw,
+  ShieldAlert,
+  X,
+  XCircle,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import type { P2pPaymentStatus } from '@milkmania/shared';
 import { p2pApi } from '@/lib/admin-api';
 import { ApiClientError, generateIdempotencyKey } from '@/lib/api-client';
+import { useAuth } from '@/lib/auth-context';
 import { P2P_STATUS_LABELS } from '@/lib/copy';
 import { formatIstDateTime } from '@/lib/format';
 import type { P2pPaymentDto } from '@/lib/types';
@@ -28,7 +38,9 @@ function PaymentsInner() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const { user } = useAuth();
   const { showToast } = useToast();
+  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
 
   const statusFilter = (searchParams.get('status') ?? '') as '' | P2pPaymentStatus;
   const overriddenFilter = (searchParams.get('isOverridden') ?? '') as
@@ -64,9 +76,16 @@ function PaymentsInner() {
   const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
   const [receiptLoading, setReceiptLoading] = useState(false);
   const [receiptError, setReceiptError] = useState<string | null>(null);
+  const [receiptRetryCount, setReceiptRetryCount] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+
+  const [approveNote, setApproveNote] = useState('');
+  const [approveAttemptKey, setApproveAttemptKey] = useState('');
+  const [rejectOpen, setRejectOpen] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const reviewingRef = useRef(false);
 
   const [overrideTargetDecision, setOverrideTargetDecision] = useState<
     'APPROVED' | 'REJECTED' | null
@@ -126,6 +145,9 @@ function PaymentsInner() {
     setReceiptError(null);
     setZoom(1);
     setRotation(0);
+    setApproveNote('');
+    setApproveAttemptKey(generateIdempotencyKey(`adm_app_${selected.id}`));
+    setRejectOpen(false);
 
     p2pApi
       .getScreenshotBlob(selected.id, controller.signal)
@@ -151,7 +173,101 @@ function PaymentsInner() {
         URL.revokeObjectURL(createdObjectUrl);
       }
     };
-  }, [selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selected?.id, receiptRetryCount]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [lightboxOpen]);
+
+  const notifyBadgesChanged = () => {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('oh-badges-refresh'));
+    }
+  };
+
+  const handleApprovePending = async () => {
+    if (!selected || reviewingRef.current || reviewing) return;
+    reviewingRef.current = true;
+    setReviewing(true);
+    try {
+      const updated = await p2pApi.approve(
+        selected.id,
+        approveNote.trim() || undefined,
+        approveAttemptKey || generateIdempotencyKey(`adm_app_${selected.id}`),
+      );
+      showToast(
+        `Payment approved and ${updated.amountFormatted} added to ${updated.customer.fullName}'s balance.`,
+      );
+      setSelected(updated);
+      setApproveNote('');
+      notifyBadgesChanged();
+      await loadPayments();
+    } catch (err) {
+      if (err instanceof ApiClientError && err.statusCode === 409) {
+        showToast(err.userMessage, 'info');
+        try {
+          const fresh = await p2pApi.getById(selected.id);
+          setSelected(fresh);
+          notifyBadgesChanged();
+          await loadPayments();
+        } catch {
+          // ignore
+        }
+      } else {
+        showToast(
+          err instanceof ApiClientError
+            ? err.userMessage
+            : 'Could not approve this payment.',
+          'error',
+        );
+      }
+    } finally {
+      reviewingRef.current = false;
+      setReviewing(false);
+    }
+  };
+
+  const handleRejectPending = async (reason: string) => {
+    if (!selected || reviewingRef.current || reviewing) return;
+    reviewingRef.current = true;
+    setReviewing(true);
+    try {
+      const updated = await p2pApi.reject(selected.id, reason);
+      showToast('Payment marked as not approved.');
+      setRejectOpen(false);
+      setSelected(updated);
+      notifyBadgesChanged();
+      await loadPayments();
+    } catch (err) {
+      if (err instanceof ApiClientError && err.statusCode === 409) {
+        showToast(err.userMessage, 'info');
+        setRejectOpen(false);
+        try {
+          const fresh = await p2pApi.getById(selected.id);
+          setSelected(fresh);
+          notifyBadgesChanged();
+          await loadPayments();
+        } catch {
+          // ignore
+        }
+      } else {
+        showToast(
+          err instanceof ApiClientError
+            ? err.userMessage
+            : 'Could not update payment status.',
+          'error',
+        );
+      }
+    } finally {
+      reviewingRef.current = false;
+      setReviewing(false);
+    }
+  };
 
   const handleOverrideConfirm = async (reason: string) => {
     if (!selected || !overrideTargetDecision || overridingRef.current || overriding) return;
@@ -169,6 +285,7 @@ function PaymentsInner() {
       );
       setOverrideTargetDecision(null);
       setSelected(updated);
+      notifyBadgesChanged();
       await loadPayments();
     } catch (err) {
       showToast(
@@ -275,7 +392,7 @@ function PaymentsInner() {
           Payment Checks & Super Admin Override
         </h1>
         <p className="mt-0.5 text-sm text-hills-secondary">
-          View customer payment screenshots, check Finance decisions, and override a finalized decision when needed
+          Inspect customer payment screenshots, approve or reject pending receipts, and override finalized decisions when needed
         </p>
       </div>
 
@@ -411,7 +528,17 @@ function PaymentsInner() {
                 {receiptLoading ? (
                   <p className="text-xs text-hills-muted">Loading receipt photo...</p>
                 ) : receiptError ? (
-                  <p className="text-xs text-hills-danger">{receiptError}</p>
+                  <div className="space-y-2 text-center">
+                    <p className="text-xs text-hills-danger">{receiptError}</p>
+                    <button
+                      type="button"
+                      onClick={() => setReceiptRetryCount((c) => c + 1)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      Try again
+                    </button>
+                  </div>
                 ) : receiptUrl ? (
                   <img
                     src={receiptUrl}
@@ -425,18 +552,29 @@ function PaymentsInner() {
                   />
                 ) : null}
               </div>
-              {selected.referenceNote ? (
-                <p className="text-xs text-hills-secondary">
-                  Reference note: <strong>{selected.referenceNote}</strong>
-                </p>
-              ) : null}
+              <div className="grid grid-cols-1 gap-3 rounded-xl border border-hills-border/80 bg-hills-canvas/50 p-3 text-xs sm:grid-cols-2">
+                <div>
+                  <p className="text-hills-muted">Reference Note</p>
+                  <p className="mt-0.5 font-semibold text-hills-text break-all">
+                    {selected.referenceNote || 'No note provided'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-hills-muted">Current Customer Balance</p>
+                  <p className="mt-0.5 font-semibold tabular-nums text-hills-text">
+                    {selected.customer.balanceFormatted}
+                  </p>
+                </div>
+              </div>
             </div>
 
-            {/* Finance Review History */}
+            {/* Review History */}
             {selected.reviewedAt ? (
               <div className="rounded-xl border border-hills-border bg-white p-4 text-sm space-y-1">
                 <p className="text-xs font-semibold uppercase tracking-wide text-hills-muted">
-                  Finance Review
+                  {selected.reviewedByUser?.role === 'SUPER_ADMIN'
+                    ? 'Super Admin Review'
+                    : 'Finance Review'}
                 </p>
                 <p className="text-hills-text">
                   Reviewed by{' '}
@@ -472,12 +610,63 @@ function PaymentsInner() {
               </div>
             ) : null}
 
-            {/* Super Admin Override Action */}
+            {/* Pending Review or Super Admin Override Action */}
             {selected.status === 'PENDING_REVIEW' ? (
-              <div className="rounded-xl border border-hills-border bg-hills-canvas/70 p-4 text-xs text-hills-secondary">
-                This payment is currently waiting for the Finance Team to review first. Once Finance approves or rejects it, Super Admin can override the decision here if needed.
-              </div>
-            ) : (
+              isSuperAdmin ? (
+                <div className="rounded-2xl border border-hills-green/30 bg-hills-canvas/70 p-4 space-y-3">
+                  <div>
+                    <p className="text-sm font-semibold text-hills-text">
+                      Approve or Reject Payment
+                    </p>
+                    <p className="text-xs text-hills-secondary">
+                      Approving credits {selected.amountFormatted} directly to{' '}
+                      {selected.customer.fullName}&apos;s wallet balance and records a ledger entry.
+                    </p>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="admin-approve-note"
+                      className="block text-xs font-medium text-hills-secondary"
+                    >
+                      Approval note (optional)
+                    </label>
+                    <input
+                      id="admin-approve-note"
+                      type="text"
+                      maxLength={300}
+                      value={approveNote}
+                      onChange={(e) => setApproveNote(e.target.value)}
+                      placeholder="e.g. Verified UTR match in bank statement"
+                      className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2.5">
+                    <button
+                      type="button"
+                      disabled={reviewing}
+                      onClick={() => void handleApprovePending()}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-hills-green-hover disabled:opacity-60"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      {reviewing ? 'Saving...' : 'Approve Payment'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={reviewing}
+                      onClick={() => setRejectOpen(true)}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-hills-danger hover:bg-red-50 disabled:opacity-60"
+                    >
+                      <XCircle className="h-4 w-4" />
+                      Not Approve
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-hills-border bg-hills-canvas/70 p-4 text-xs text-hills-secondary">
+                  This payment is waiting for verification by Finance or Super Admin.
+                </div>
+              )
+            ) : isSuperAdmin ? (
               <div className="rounded-2xl border border-hills-brown/30 bg-hills-brown-soft/60 p-4 space-y-3">
                 <div className="flex items-start gap-2.5">
                   <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-hills-brown" />
@@ -509,7 +698,7 @@ function PaymentsInner() {
                   </button>
                 )}
               </div>
-            )}
+            ) : null}
           </div>
         ) : null}
       </SlideOverDrawer>
@@ -522,13 +711,35 @@ function PaymentsInner() {
           aria-modal="true"
           aria-label="Full size receipt photo"
         >
+          <button
+            type="button"
+            aria-label="Close full size receipt"
+            onClick={() => setLightboxOpen(false)}
+            className="absolute right-4 top-4 rounded-full bg-white/90 p-2 text-hills-text shadow hover:bg-white"
+          >
+            <X className="h-5 w-5" />
+          </button>
           <img
             src={receiptUrl}
             alt="Full size payment receipt"
+            onClick={(e) => e.stopPropagation()}
             className="max-h-[90vh] max-w-[90vw] rounded-xl object-contain"
           />
         </div>
       ) : null}
+
+      <ConfirmDialog
+        open={rejectOpen}
+        onClose={() => setRejectOpen(false)}
+        onConfirm={(reason) => void handleRejectPending(reason)}
+        isSubmitting={reviewing}
+        title="Mark this payment as not approved?"
+        description={`The customer's balance will not be credited, and ${selected?.customer.fullName ?? 'the customer'} will see your reason.`}
+        confirmLabel="Mark Not Approved"
+        tone="danger"
+        requireReason
+        reasonLabel="Reason"
+      />
 
       <ConfirmDialog
         open={Boolean(overrideTargetDecision)}

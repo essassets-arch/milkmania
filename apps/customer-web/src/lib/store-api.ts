@@ -167,7 +167,7 @@ export interface CustomerP2pPayment {
   amountFormatted: string;
   referenceNote: string | null;
   screenshotUrl: string;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  status: 'PENDING_REVIEW' | 'PENDING' | 'APPROVED' | 'REJECTED';
   statusLabel: string;
   reviewReason: string | null;
   isOverridden: boolean;

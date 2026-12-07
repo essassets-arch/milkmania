@@ -170,7 +170,9 @@ export function PaymentReviewDrawer({
             {payment.reviewedAt ? (
               <div className="rounded-xl border border-hills-border bg-white p-4 text-sm space-y-1">
                 <p className="text-xs font-semibold uppercase tracking-wide text-hills-muted">
-                  Finance Team Decision
+                  {payment.reviewedByUser?.role === 'SUPER_ADMIN'
+                    ? 'Super Admin Decision'
+                    : 'Finance Team Decision'}
                 </p>
                 <p className="text-hills-text">
                   Reviewed by{' '}

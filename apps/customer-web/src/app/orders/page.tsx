@@ -82,11 +82,13 @@ export default function OrdersAndWalletPage() {
     user,
     userLoading,
     catalog,
+    setUser,
     refreshUser,
     openAuthModal,
     adjustCart,
     openCart,
   } = useStore();
+  const userId = user?.id ?? null;
 
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<TabKey>('ORDERS');
@@ -130,8 +132,10 @@ export default function OrdersAndWalletPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, [viewingReceiptUrl, closeReceiptModal]);
 
+  const lastAutoRefreshRef = useRef(0);
+
   const loadAll = useCallback(async () => {
-    if (!user) {
+    if (!userId) {
       setOrders([]);
       setPayments([]);
       setLedger([]);
@@ -147,22 +151,56 @@ export default function OrdersAndWalletPage() {
       ]);
 
       setOrders(ordersRes.items);
+      const latestSummary = p2pRes?.balanceSummary ?? ledgerRes?.balanceSummary ?? null;
       if (p2pRes) {
         setPayments(p2pRes.items);
-        setBalanceSummary(p2pRes.balanceSummary);
       }
       if (ledgerRes) {
         setLedger(ledgerRes.items);
-        if (!p2pRes) setBalanceSummary(ledgerRes.balanceSummary);
       }
+      if (latestSummary) {
+        setBalanceSummary(latestSummary);
+        setUser((prev) => {
+          if (
+            !prev?.customerProfile ||
+            prev.customerProfile.balanceMinor === latestSummary.balanceMinor
+          ) {
+            return prev;
+          }
+          return {
+            ...prev,
+            customerProfile: {
+              ...prev.customerProfile,
+              balanceMinor: latestSummary.balanceMinor,
+            },
+          };
+        });
+      }
+      lastAutoRefreshRef.current = Date.now();
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [userId, setUser]);
 
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  // Auto-refresh receipts & wallet balance when customer switches back to this tab
+  useEffect(() => {
+    if (!userId) return;
+    const maybeReload = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (Date.now() - lastAutoRefreshRef.current < 5_000) return;
+      void loadAll();
+    };
+    window.addEventListener('focus', maybeReload);
+    document.addEventListener('visibilitychange', maybeReload);
+    return () => {
+      window.removeEventListener('focus', maybeReload);
+      document.removeEventListener('visibilitychange', maybeReload);
+    };
+  }, [userId, loadAll]);
 
   useEffect(() => {
     return () => {
@@ -763,7 +801,13 @@ export default function OrdersAndWalletPage() {
                           <p className="text-xs text-hills-secondary">Ref: {p.referenceNote}</p>
                         ) : null}
                         {p.reviewReason ? (
-                          <p className="text-xs text-hills-danger">Note: {p.reviewReason}</p>
+                          <p
+                            className={`text-xs ${
+                              p.status === 'REJECTED' ? 'text-hills-danger' : 'text-hills-forest'
+                            }`}
+                          >
+                            Note: {p.reviewReason}
+                          </p>
                         ) : null}
                         {p.overrideReason ? (
                           <p className="text-xs font-semibold text-amber-900">

@@ -389,10 +389,16 @@ describe('P2P Payments (F10 e2e)', () => {
       expect((imgRes.body as Buffer).length).toBeGreaterThan(20);
     }
 
-    // Super Admin cannot override PENDING_REVIEW; Consumer/Admin cannot call Finance /approve
+    // Super Admin cannot override PENDING_REVIEW; Consumer/Delivery cannot call /approve or /reject
     await request(ctx.app.getHttpServer())
       .post(`/api/v1/p2p-payments/${paymentId}/approve`)
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${consumerAToken}`)
+      .send({})
+      .expect(403);
+
+    await request(ctx.app.getHttpServer())
+      .post(`/api/v1/p2p-payments/${paymentId}/approve`)
+      .set('Authorization', `Bearer ${deliveryToken}`)
       .send({})
       .expect(403);
 

@@ -20,6 +20,7 @@ import {
   type AuthenticatedUser,
   CurrentUser,
 } from '../../common/decorators/current-user.decorator';
+import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
 import { ParseEntityIdPipe } from '../../common/pipes/parse-entity-id.pipe';
@@ -70,13 +71,15 @@ export class P2pPaymentsController {
   }
 
   @Get()
-  @Roles(UserRole.FINANCE, UserRole.SUPER_ADMIN)
+  @Roles(UserRole.FINANCE, UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequirePermissions('VIEW_FINANCE')
   async listAll(@Query() query: ListP2pPaymentsDto) {
     return this.p2pPaymentsService.listAll(query);
   }
 
   @Get(':id')
-  @Roles(UserRole.CONSUMER, UserRole.FINANCE, UserRole.SUPER_ADMIN)
+  @Roles(UserRole.CONSUMER, UserRole.FINANCE, UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequirePermissions('VIEW_FINANCE')
   async getById(
     @Param('id', ParseEntityIdPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
@@ -85,7 +88,8 @@ export class P2pPaymentsController {
   }
 
   @Get(':id/screenshot')
-  @Roles(UserRole.CONSUMER, UserRole.FINANCE, UserRole.SUPER_ADMIN)
+  @Roles(UserRole.CONSUMER, UserRole.FINANCE, UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequirePermissions('VIEW_FINANCE')
   async getScreenshot(
     @Param('id', ParseEntityIdPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
@@ -98,7 +102,7 @@ export class P2pPaymentsController {
   }
 
   @Post(':id/approve')
-  @Roles(UserRole.FINANCE)
+  @Roles(UserRole.FINANCE, UserRole.SUPER_ADMIN)
   @HttpCode(HttpStatus.OK)
   async approve(
     @Param('id', ParseEntityIdPipe) id: string,
@@ -110,7 +114,7 @@ export class P2pPaymentsController {
   }
 
   @Post(':id/reject')
-  @Roles(UserRole.FINANCE)
+  @Roles(UserRole.FINANCE, UserRole.SUPER_ADMIN)
   @HttpCode(HttpStatus.OK)
   async reject(
     @Param('id', ParseEntityIdPipe) id: string,

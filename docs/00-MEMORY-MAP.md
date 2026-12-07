@@ -100,9 +100,9 @@
 - **P2P Payments (`/api/v1/p2p-payments`):**
   - `POST /api/v1/p2p-payments` (`@Roles('CONSUMER')`, multipart `screenshot` validated via `file-type` + `sharp` + optional `Idempotency-Key`)
   - `GET /api/v1/p2p-payments/my` (`@Roles('CONSUMER')`, includes `balanceSummary`)
-  - `GET /api/v1/p2p-payments` (`@Roles('FINANCE', 'SUPER_ADMIN')`)
-  - `GET /api/v1/p2p-payments/:id`, `GET /api/v1/p2p-payments/:id/screenshot` (`@Roles('CONSUMER', 'FINANCE', 'SUPER_ADMIN')`, IDOR-safe)
-  - `POST /api/v1/p2p-payments/:id/approve`, `POST /api/v1/p2p-payments/:id/reject` (`@Roles('FINANCE')`, `SELECT ... FOR UPDATE`)
+  - `GET /api/v1/p2p-payments` (`@Roles('FINANCE', 'SUPER_ADMIN', 'STAFF')` with `VIEW_FINANCE`)
+  - `GET /api/v1/p2p-payments/:id`, `GET /api/v1/p2p-payments/:id/screenshot` (`@Roles('CONSUMER', 'FINANCE', 'SUPER_ADMIN', 'STAFF')` with `VIEW_FINANCE`, IDOR-safe)
+  - `POST /api/v1/p2p-payments/:id/approve`, `POST /api/v1/p2p-payments/:id/reject` (`@Roles('FINANCE', 'SUPER_ADMIN')`, `SELECT ... FOR UPDATE`)
   - `POST /api/v1/p2p-payments/:id/override` (`@Roles('SUPER_ADMIN')`, `APPROVED <-> REJECTED` with compensating `LedgerEntry` + `AuditLog`)
 - **Finance & Double-Entry Ledger (`/api/v1/finance`):**
   - `GET /api/v1/finance/summary`, `GET /api/v1/finance/billing`, `GET /api/v1/finance/accounts`, `GET /api/v1/finance/ledger` (`@Roles('FINANCE', 'SUPER_ADMIN')`)

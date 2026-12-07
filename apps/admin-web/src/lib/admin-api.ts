@@ -720,8 +720,27 @@ export const p2pApi = {
       { signal },
     );
   },
+  getById(id: string, signal?: AbortSignal) {
+    return apiRequest<P2pPaymentDto>(`/p2p-payments/${id}`, { signal });
+  },
   getScreenshotBlob(id: string, signal?: AbortSignal) {
     return apiFetchBlob(`/p2p-payments/${id}/screenshot`, signal);
+  },
+  approve(id: string, reason?: string, idempotencyKey?: string) {
+    return apiRequest<P2pPaymentDto & { ledgerEntryId: string }>(
+      `/p2p-payments/${id}/approve`,
+      {
+        method: 'POST',
+        body: reason ? { reason } : {},
+        idempotencyKey: idempotencyKey ?? generateIdempotencyKey('adm_app'),
+      },
+    );
+  },
+  reject(id: string, reason: string) {
+    return apiRequest<P2pPaymentDto>(`/p2p-payments/${id}/reject`, {
+      method: 'POST',
+      body: { reason },
+    });
   },
   override(
     id: string,
