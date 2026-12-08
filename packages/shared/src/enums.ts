@@ -270,3 +270,37 @@ export const POLICY_KEYS = [
 ] as const;
 export type PolicyKey = (typeof POLICY_KEYS)[number];
 export const policyKeySchema = z.enum(POLICY_KEYS);
+
+export const PARTNER_CASH_ENTRY_TYPES = [
+  'ADVANCE',
+  'CHANGE_FLOAT',
+  'EXPENSE_ALLOWANCE',
+  'BONUS_HANDOUT',
+  'REPAYMENT',
+  'SALARY_DEDUCTION',
+] as const;
+export type PartnerCashEntryType = (typeof PARTNER_CASH_ENTRY_TYPES)[number];
+export const PartnerCashEntryType = {
+  ADVANCE: 'ADVANCE',
+  CHANGE_FLOAT: 'CHANGE_FLOAT',
+  EXPENSE_ALLOWANCE: 'EXPENSE_ALLOWANCE',
+  BONUS_HANDOUT: 'BONUS_HANDOUT',
+  REPAYMENT: 'REPAYMENT',
+  SALARY_DEDUCTION: 'SALARY_DEDUCTION',
+} as const satisfies Record<PartnerCashEntryType, PartnerCashEntryType>;
+export const partnerCashEntryTypeSchema = z.enum(PARTNER_CASH_ENTRY_TYPES);
+
+export const PARTNER_CASH_PAYMENT_MODES = [
+  'CASH',
+  'UPI',
+  'BANK_TRANSFER',
+  'SALARY_DEDUCTION',
+] as const;
+export type PartnerCashPaymentMode = (typeof PARTNER_CASH_PAYMENT_MODES)[number];
+export const PartnerCashPaymentMode = {
+  CASH: 'CASH',
+  UPI: 'UPI',
+  BANK_TRANSFER: 'BANK_TRANSFER',
+  SALARY_DEDUCTION: 'SALARY_DEDUCTION',
+} as const satisfies Record<PartnerCashPaymentMode, PartnerCashPaymentMode>;
+export const partnerCashPaymentModeSchema = z.enum(PARTNER_CASH_PAYMENT_MODES);

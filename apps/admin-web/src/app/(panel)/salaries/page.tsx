@@ -2,28 +2,38 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Banknote,
   CalendarClock,
   CheckCircle2,
   Download,
+  Pencil,
   Plus,
+  Search,
   SlidersHorizontal,
   Trash2,
   Wallet,
+  XCircle,
 } from 'lucide-react';
 import {
   formatInrFromMinor as formatPaise,
+  getIstMonthBounds,
   getTodayIst,
   rupeesToPaise,
 } from '@milkmania/shared';
 import { deliveryBoysApi, salaryApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
+import { useAuth } from '@/lib/auth-context';
 import { downloadCsv } from '@/lib/csv';
 import type {
   DeliveryBoyDto,
   LeaveSubstitutionDto,
+  PartnerCashEntriesResponseDto,
+  PartnerCashEntryDto,
+  PartnerCashEntryType,
   SalarySummaryResponseDto,
   SalarySummaryRowDto,
 } from '@/lib/types';
+import { PartnerCashDrawer } from '@/components/salary/PartnerCashDrawer';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
@@ -31,10 +41,26 @@ import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates
 
 export default function SalariesPage() {
   const { showToast } = useToast();
+  const { user } = useAuth();
+  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
   const [month, setMonth] = useState(() => getTodayIst().slice(0, 7));
   const [summary, setSummary] = useState<SalarySummaryResponseDto | null>(null);
   const [subs, setSubs] = useState<LeaveSubstitutionDto[]>([]);
   const [boys, setBoys] = useState<DeliveryBoyDto[]>([]);
+  const [cashData, setCashData] = useState<PartnerCashEntriesResponseDto | null>(null);
+  const [cashPartnerFilter, setCashPartnerFilter] = useState('');
+  const [cashTypeFilter, setCashTypeFilter] = useState<PartnerCashEntryType | ''>('');
+  const [cashSearch, setCashSearch] = useState('');
+  const [cashShowVoided, setCashShowVoided] = useState(false);
+  const [cashDrawerOpen, setCashDrawerOpen] = useState(false);
+  const [cashDrawerPartnerId, setCashDrawerPartnerId] = useState<string | undefined>(undefined);
+  const [cashDrawerType, setCashDrawerType] = useState<
+    Exclude<PartnerCashEntryType, 'SALARY_DEDUCTION'>
+  >('ADVANCE');
+  const [editNoteTarget, setEditNoteTarget] = useState<PartnerCashEntryDto | null>(null);
+  const [editNoteText, setEditNoteText] = useState('');
+  const [editNoteRef, setEditNoteRef] = useState('');
+  const [voidCashTarget, setVoidCashTarget] = useState<PartnerCashEntryDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
@@ -65,14 +91,31 @@ export default function SalariesPage() {
       setLoading(true);
       setErrorMsg(null);
       try {
-        const [salRes, subRes, boyRes] = await Promise.all([
+        const [yStr, mStr] = month.split('-');
+        const monthBounds = getIstMonthBounds(Number(yStr), Number(mStr));
+        const [salRes, subRes, boyRes, cashRes] = await Promise.all([
           salaryApi.getSummary(month, signal),
           salaryApi.listSubstitutions(signal),
           deliveryBoysApi.list({ limit: 100, isActive: 'true' }, signal),
+          salaryApi
+            .listCashEntries(
+              {
+                deliveryBoyId: cashPartnerFilter || undefined,
+                entryType: cashTypeFilter || undefined,
+                fromDate: monthBounds.startDate,
+                toDate: monthBounds.endDate,
+                search: cashSearch.trim() || undefined,
+                includeVoided: cashShowVoided,
+                limit: 50,
+              },
+              signal,
+            )
+            .catch(() => null),
         ]);
         setSummary(salRes);
         setSubs(subRes.items);
         setBoys(boyRes.items);
+        setCashData(cashRes);
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
         setErrorMsg(
@@ -82,7 +125,7 @@ export default function SalariesPage() {
         setLoading(false);
       }
     },
-    [month],
+    [month, cashPartnerFilter, cashTypeFilter, cashSearch, cashShowVoided],
   );
 
   useEffect(() => {
@@ -250,6 +293,118 @@ export default function SalariesPage() {
     }
   };
 
+  const openCashDrawer = (
+    partnerId?: string,
+    type: Exclude<PartnerCashEntryType, 'SALARY_DEDUCTION'> = 'ADVANCE',
+  ) => {
+    setCashDrawerPartnerId(partnerId);
+    setCashDrawerType(type);
+    setCashDrawerOpen(true);
+  };
+
+  const openEditNote = (entry: PartnerCashEntryDto) => {
+    setEditNoteTarget(entry);
+    setEditNoteText(entry.notes);
+    setEditNoteRef(entry.referenceNo ?? '');
+  };
+
+  const handleSaveEditedNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editNoteTarget || busyAction) return;
+    if (editNoteText.trim().length < 2) {
+      showToast('Please enter a note with at least 2 characters.', 'error');
+      return;
+    }
+    setBusyAction(true);
+    try {
+      await salaryApi.updateCashEntryNote(editNoteTarget.id, {
+        notes: editNoteText.trim(),
+        referenceNo: editNoteRef.trim() || null,
+      });
+      showToast('Partner cash note updated.');
+      setEditNoteTarget(null);
+      await loadAll();
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError ? err.userMessage : 'Could not update note.',
+        'error',
+      );
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleVoidCashEntry = async (reasonText: string) => {
+    if (!voidCashTarget || busyAction) return;
+    setBusyAction(true);
+    try {
+      await salaryApi.voidCashEntry(voidCashTarget.id, reasonText.trim());
+      showToast('Cash payout entry cancelled and advance balance updated.');
+      setVoidCashTarget(null);
+      await loadAll();
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError ? err.userMessage : 'Could not cancel cash entry.',
+        'error',
+      );
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleExportCashCsv = () => {
+    if (!cashData || cashData.items.length === 0) {
+      showToast('No cash payout notes to export for this period.', 'info');
+      return;
+    }
+    downloadCsv(
+      `partner-cash-notes-${month}.csv`,
+      [
+        'Date',
+        'Partner Name',
+        'Phone',
+        'Type',
+        'Payment Mode',
+        'Amount (₹)',
+        'Reference',
+        'Notes',
+        'Recorded By',
+        'Status',
+      ],
+      cashData.items.map((item) => [
+        item.entryDate,
+        item.deliveryBoyName,
+        item.deliveryBoyPhone,
+        item.entryTypeLabel,
+        item.paymentModeLabel,
+        (item.amountMinor / 100).toFixed(2),
+        item.referenceNo ?? '',
+        item.notes,
+        item.recordedByName,
+        item.isVoided ? `Cancelled (${item.voidReason ?? ''})` : 'Active',
+      ]),
+    );
+    showToast(`Exported ${cashData.items.length} cash note entries.`);
+  };
+
+  const cashDrawerPartners = useMemo(() => {
+    const balanceMap = new Map<string, number>();
+    for (const b of cashData?.partnerBalances ?? []) {
+      balanceMap.set(b.deliveryBoyId, b.outstandingAdvanceMinor);
+    }
+    for (const row of summary?.items ?? []) {
+      if (!balanceMap.has(row.deliveryBoyId)) {
+        balanceMap.set(row.deliveryBoyId, row.outstandingAdvanceMinor ?? 0);
+      }
+    }
+    return boys.map((b) => ({
+      id: b.id,
+      fullName: b.fullName,
+      phone: b.phone,
+      outstandingAdvanceMinor: balanceMap.get(b.id) ?? 0,
+    }));
+  }, [boys, cashData, summary]);
+
   const handleExportCsv = () => {
     if (!summary || summary.items.length === 0) {
       showToast('No salary rows to export for this month.', 'info');
@@ -304,10 +459,10 @@ export default function SalariesPage() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-hills-text">
-            Partner Salaries & Leave Route Cover
+            Partner Salaries, Cash Notes &amp; Leave Cover
           </h1>
           <p className="mt-0.5 text-sm text-hills-secondary">
-            Monthly payroll for fixed-salary and per-litre partners, with adjustments and leave route substitutions
+            Monthly payroll, cash advances &amp; payout notes given by Super Admin, and leave route substitutions
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -318,6 +473,14 @@ export default function SalariesPage() {
             onChange={(e) => setMonth(e.target.value)}
             className="rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
           />
+          <button
+            type="button"
+            onClick={() => openCashDrawer(undefined, 'ADVANCE')}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-hills-brown px-3.5 py-2 text-sm font-semibold text-white hover:opacity-90"
+          >
+            <Banknote className="h-4 w-4" />
+            Give Cash / Add Note
+          </button>
           <button
             type="button"
             onClick={handleExportCsv}
@@ -350,7 +513,7 @@ export default function SalariesPage() {
       {errorMsg ? <ErrorBanner message={errorMsg} onRetry={() => void loadAll()} /> : null}
 
       {/* Payroll KPI Strip */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         <div className="rounded-2xl border border-hills-border bg-hills-surface p-4">
           <p className="text-xs font-medium uppercase tracking-wide text-hills-muted">Partners</p>
           <p className="mt-1 text-2xl font-bold tabular-nums text-hills-text">
@@ -367,6 +530,18 @@ export default function SalariesPage() {
           <p className="text-xs font-medium uppercase tracking-wide text-hills-muted">Total Payable</p>
           <p className="mt-1 text-2xl font-bold tabular-nums text-hills-green">
             {formatPaise(summary?.totalSalaryMinor ?? 0)}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
+          <p className="text-xs font-medium uppercase tracking-wide text-amber-900">
+            Advances Outstanding
+          </p>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-amber-900">
+            {formatPaise(
+              cashData?.summary.totalOutstandingAdvanceMinor ??
+                summary?.totalOutstandingAdvanceMinor ??
+                0,
+            )}
           </p>
         </div>
         <div className="rounded-2xl border border-hills-border bg-hills-surface p-4">
@@ -431,6 +606,11 @@ export default function SalariesPage() {
                       <td className="py-3 pr-4">
                         <p className="font-semibold text-hills-text">{row.fullName}</p>
                         <p className="text-xs text-hills-muted">{row.phone}</p>
+                        {(row.outstandingAdvanceMinor ?? 0) > 0 ? (
+                          <span className="mt-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900 tabular-nums">
+                            Advance due: {formatPaise(row.outstandingAdvanceMinor ?? 0)}
+                          </span>
+                        ) : null}
                       </td>
                       <td className="py-3 px-3 text-xs text-hills-secondary">
                         {row.payPlanType === 'SALARIED' ? (
@@ -481,31 +661,367 @@ export default function SalariesPage() {
                         {formatPaise(row.grossSalaryMinor)}
                       </td>
                       <td className="py-3 pl-3 text-right">
-                        {row.statementStatus === 'PAID' ? (
-                          <StatusBadge label="Paid" tone="green" />
-                        ) : row.statementId ? (
-                          <div className="inline-flex items-center justify-end gap-1.5">
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            disabled={busyAction}
+                            onClick={() => openCashDrawer(row.deliveryBoyId, 'ADVANCE')}
+                            className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-semibold text-hills-brown hover:bg-hills-subtle"
+                          >
+                            <Banknote className="h-3.5 w-3.5" />
+                            Give Cash
+                          </button>
+                          {row.statementStatus === 'PAID' ? (
+                            <StatusBadge label="Paid" tone="green" />
+                          ) : row.statementId ? (
+                            <>
+                              <button
+                                type="button"
+                                disabled={busyAction}
+                                onClick={() => openAdjustModal(row)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-semibold text-hills-text hover:bg-hills-subtle"
+                              >
+                                <SlidersHorizontal className="h-3.5 w-3.5" />
+                                Adjust
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busyAction}
+                                onClick={() => setMarkPaidRow(row)}
+                                className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-3 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover"
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                Mark Paid
+                              </button>
+                            </>
+                          ) : (
+                            <StatusBadge label="Live Estimate" tone="neutral" />
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Partner Cash Payouts, Advances & Notes Ledger */}
+      <div className="rounded-2xl border border-hills-border bg-hills-surface p-5 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <Banknote className="mt-0.5 h-5 w-5 shrink-0 text-hills-brown" />
+            <div>
+              <h2 className="text-base font-bold text-hills-text">
+                Partner Cash Payouts, Advances &amp; Notes ({month})
+              </h2>
+              <p className="text-xs text-hills-secondary">
+                Record any cash, salary advance, change float, fuel/expense allowance, or bonus given to a delivery partner with clear notes. Advances auto-settle when deducted from paid salary.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportCashCsv}
+              disabled={!cashData || cashData.items.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-white px-3 py-2 text-xs font-semibold text-hills-text hover:bg-hills-subtle disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export Cash Notes
+            </button>
+            <button
+              type="button"
+              onClick={() => openCashDrawer(cashPartnerFilter || undefined, 'REPAYMENT')}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+            >
+              Record Repayment
+            </button>
+            <button
+              type="button"
+              onClick={() => openCashDrawer(cashPartnerFilter || undefined, 'ADVANCE')}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-3.5 py-2 text-xs font-semibold text-white hover:bg-hills-green-hover"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Give Cash / Add Note
+            </button>
+          </div>
+        </div>
+
+        {/* Period Cash Summary Strip */}
+        {cashData ? (
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="rounded-xl border border-hills-border bg-hills-canvas/60 p-3.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-hills-muted">
+                Total Cash Given ({month})
+              </p>
+              <p className="mt-1 text-xl font-bold tabular-nums text-hills-text">
+                {cashData.summary.totalGivenFormatted}
+              </p>
+              <p className="text-[11px] text-hills-secondary">
+                Advances/Float: {cashData.summary.totalRecoverableGivenFormatted}
+              </p>
+            </div>
+            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-900">
+                Outstanding Advance (All-Time)
+              </p>
+              <p className="mt-1 text-xl font-bold tabular-nums text-amber-950">
+                {cashData.summary.totalOutstandingAdvanceFormatted}
+              </p>
+              <p className="text-[11px] text-amber-800">Recoverable via cash or payroll</p>
+            </div>
+            <div className="rounded-xl border border-hills-border bg-hills-canvas/60 p-3.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-hills-muted">
+                Fuel / Expense &amp; Bonus ({month})
+              </p>
+              <p className="mt-1 text-xl font-bold tabular-nums text-hills-text">
+                {formatPaise(
+                  cashData.summary.totalExpenseMinor + cashData.summary.totalBonusMinor,
+                )}
+              </p>
+              <p className="text-[11px] text-hills-secondary">
+                Non-recoverable handouts
+              </p>
+            </div>
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-900">
+                Repaid / Salary Recovered ({month})
+              </p>
+              <p className="mt-1 text-xl font-bold tabular-nums text-hills-green">
+                {formatPaise(
+                  cashData.summary.totalRepaidMinor +
+                    cashData.summary.totalSalaryRecoveredMinor,
+                )}
+              </p>
+              <p className="text-[11px] text-hills-secondary">
+                Cash: {cashData.summary.totalRepaidFormatted} · Payroll:{' '}
+                {cashData.summary.totalSalaryRecoveredFormatted}
+              </p>
+            </div>
+          </div>
+        ) : null}
+
+        {/* Partner Advance Balance Cards */}
+        {cashData && cashData.partnerBalances.some((p) => p.entryCount > 0) ? (
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-hills-muted">
+              Partner Advance Balances
+            </p>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {cashData.partnerBalances
+                .filter((p) => p.entryCount > 0 || p.outstandingAdvanceMinor > 0)
+                .map((p) => (
+                  <div
+                    key={p.deliveryBoyId}
+                    className={`flex items-center justify-between gap-3 rounded-xl border p-3 ${
+                      p.outstandingAdvanceMinor > 0
+                        ? 'border-amber-200 bg-amber-50/40'
+                        : 'border-hills-border bg-hills-canvas/40'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-hills-text">{p.fullName}</p>
+                      <p className="text-xs text-hills-secondary tabular-nums">
+                        Advance due:{' '}
+                        <strong
+                          className={
+                            p.outstandingAdvanceMinor > 0
+                              ? 'text-amber-900'
+                              : 'text-hills-green'
+                          }
+                        >
+                          {p.outstandingAdvanceFormatted}
+                        </strong>
+                      </p>
+                      <p className="text-[11px] text-hills-muted">
+                        Given: {p.totalGivenFormatted} · {p.entryCount}{' '}
+                        {p.entryCount === 1 ? 'note' : 'notes'}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 flex-col gap-1">
+                      <button
+                        type="button"
+                        onClick={() => openCashDrawer(p.deliveryBoyId, 'ADVANCE')}
+                        className="rounded-lg bg-hills-green px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-hills-green-hover"
+                      >
+                        + Cash
+                      </button>
+                      {p.outstandingAdvanceMinor > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => openCashDrawer(p.deliveryBoyId, 'REPAYMENT')}
+                          className="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-50"
+                        >
+                          Repay
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                ))}
+            </div>
+          </div>
+        ) : null}
+
+        {/* Filters for Cash Notes Ledger */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative min-w-[200px] flex-1">
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-hills-muted" />
+            <input
+              type="text"
+              value={cashSearch}
+              onChange={(e) => setCashSearch(e.target.value)}
+              placeholder="Search partner name, notes, or voucher ref..."
+              className="w-full rounded-xl border border-hills-border bg-white py-2 pl-9 pr-3 text-xs sm:text-sm"
+            />
+          </div>
+          <select
+            aria-label="Filter cash notes by partner"
+            value={cashPartnerFilter}
+            onChange={(e) => setCashPartnerFilter(e.target.value)}
+            className="rounded-xl border border-hills-border bg-white px-3 py-2 text-xs sm:text-sm"
+          >
+            <option value="">All partners</option>
+            {boys.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.fullName}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter cash notes by type"
+            value={cashTypeFilter}
+            onChange={(e) => setCashTypeFilter(e.target.value as PartnerCashEntryType | '')}
+            className="rounded-xl border border-hills-border bg-white px-3 py-2 text-xs sm:text-sm"
+          >
+            <option value="">All entry types</option>
+            <option value="ADVANCE">Salary Advance</option>
+            <option value="CHANGE_FLOAT">Change Float</option>
+            <option value="EXPENSE_ALLOWANCE">Fuel / Expense Cash</option>
+            <option value="BONUS_HANDOUT">Bonus Handout</option>
+            <option value="REPAYMENT">Advance Repaid</option>
+            <option value="SALARY_DEDUCTION">Salary Deduction</option>
+          </select>
+          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-hills-secondary">
+            <input
+              type="checkbox"
+              checked={cashShowVoided}
+              onChange={(e) => setCashShowVoided(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-hills-border text-hills-green"
+            />
+            Show cancelled
+          </label>
+        </div>
+
+        {/* Cash & Notes Table */}
+        {!cashData || cashData.items.length === 0 ? (
+          <EmptyState
+            title="No partner cash notes recorded for this period"
+            description="Click 'Give Cash / Add Note' whenever you hand cash, an advance, or fuel allowance to a delivery partner."
+            actionLabel="Give Cash / Add Note"
+            onAction={() => openCashDrawer(undefined, 'ADVANCE')}
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs sm:text-sm">
+              <thead>
+                <tr className="border-b border-hills-border text-[11px] uppercase tracking-wider text-hills-muted">
+                  <th className="py-2 pr-3">Date</th>
+                  <th className="py-2 px-3">Partner</th>
+                  <th className="py-2 px-3">Type &amp; Mode</th>
+                  <th className="py-2 px-3 text-right">Amount</th>
+                  <th className="py-2 px-3">Super Admin Notes</th>
+                  <th className="py-2 px-3">Recorded By</th>
+                  <th className="py-2 pl-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-hills-border/70">
+                {cashData.items.map((item) => {
+                  const isReduction =
+                    item.entryType === 'REPAYMENT' ||
+                    item.entryType === 'SALARY_DEDUCTION';
+                  const tone = item.isVoided
+                    ? 'neutral'
+                    : isReduction
+                      ? 'green'
+                      : item.isRecoverable
+                        ? 'amber'
+                        : 'blue';
+                  return (
+                    <tr
+                      key={item.id}
+                      className={item.isVoided ? 'bg-hills-canvas/40 opacity-60' : 'hover:bg-hills-canvas/40'}
+                    >
+                      <td className="py-2.5 pr-3 whitespace-nowrap font-medium text-hills-text">
+                        {item.entryDate}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <p className="font-semibold text-hills-text">{item.deliveryBoyName}</p>
+                        <p className="text-[11px] text-hills-muted">{item.deliveryBoyPhone}</p>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <StatusBadge
+                          label={item.isVoided ? `${item.entryTypeLabel} (Cancelled)` : item.entryTypeLabel}
+                          tone={tone}
+                        />
+                        <p className="mt-0.5 text-[11px] text-hills-muted">
+                          {item.paymentModeLabel}
+                          {item.referenceNo ? ` · Ref: ${item.referenceNo}` : ''}
+                        </p>
+                      </td>
+                      <td
+                        className={`py-2.5 px-3 text-right font-bold tabular-nums whitespace-nowrap ${
+                          item.isVoided
+                            ? 'line-through text-hills-muted'
+                            : isReduction
+                              ? 'text-hills-green'
+                              : 'text-hills-text'
+                        }`}
+                      >
+                        {isReduction ? '−' : '+'}
+                        {item.amountFormatted}
+                      </td>
+                      <td className="py-2.5 px-3 max-w-xs">
+                        <p className="text-xs text-hills-text whitespace-pre-wrap break-words">
+                          {item.notes}
+                        </p>
+                        {item.isVoided && item.voidReason ? (
+                          <p className="mt-0.5 text-[11px] font-medium text-hills-danger">
+                            Cancelled by {item.voidedByName ?? 'Admin'}: {item.voidReason}
+                          </p>
+                        ) : null}
+                      </td>
+                      <td className="py-2.5 px-3 text-xs text-hills-secondary whitespace-nowrap">
+                        {item.recordedByName}
+                      </td>
+                      <td className="py-2.5 pl-3 text-right whitespace-nowrap">
+                        {!item.isVoided ? (
+                          <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"
-                              disabled={busyAction}
-                              onClick={() => openAdjustModal(row)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-semibold text-hills-text hover:bg-hills-subtle"
+                              onClick={() => openEditNote(item)}
+                              aria-label={`Edit note for ${item.deliveryBoyName}`}
+                              className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2 py-1 text-[11px] font-semibold text-hills-text hover:bg-hills-subtle"
                             >
-                              <SlidersHorizontal className="h-3.5 w-3.5" />
-                              Adjust
+                              <Pencil className="h-3 w-3" />
+                              Edit Note
                             </button>
-                            <button
-                              type="button"
-                              disabled={busyAction}
-                              onClick={() => setMarkPaidRow(row)}
-                              className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-3 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover"
-                            >
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              Mark Paid
-                            </button>
+                            {isSuperAdmin && item.entryType !== 'SALARY_DEDUCTION' ? (
+                              <button
+                                type="button"
+                                onClick={() => setVoidCashTarget(item)}
+                                aria-label={`Cancel entry for ${item.deliveryBoyName}`}
+                                className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-[11px] font-semibold text-hills-danger hover:bg-red-100"
+                              >
+                                <XCircle className="h-3 w-3" />
+                                Cancel
+                              </button>
+                            ) : null}
                           </div>
                         ) : (
-                          <StatusBadge label="Live Estimate" tone="neutral" />
+                          <span className="text-[11px] text-hills-muted">—</span>
                         )}
                       </td>
                     </tr>
@@ -759,9 +1275,26 @@ export default function SalariesPage() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor="adj-advance" className="block text-xs font-medium">
-                  Advance Recovery (₹)
-                </label>
+                <div className="flex items-center justify-between gap-1">
+                  <label htmlFor="adj-advance" className="block text-xs font-medium">
+                    Advance Recovery (₹)
+                  </label>
+                  {(adjustRow.outstandingAdvanceMinor ?? 0) > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAdjAdvanceRs(
+                          ((adjustRow.outstandingAdvanceMinor ?? 0) / 100)
+                            .toFixed(2)
+                            .replace(/\.00$/, ''),
+                        )
+                      }
+                      className="text-[11px] font-bold text-hills-green hover:underline"
+                    >
+                      Fill due ({formatPaise(adjustRow.outstandingAdvanceMinor ?? 0)})
+                    </button>
+                  ) : null}
+                </div>
                 <input
                   id="adj-advance"
                   type="number"
@@ -819,6 +1352,101 @@ export default function SalariesPage() {
           </form>
         </div>
       ) : null}
+
+      {/* Edit Cash Note Modal */}
+      {editNoteTarget ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-hills-text/50 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <form
+            onSubmit={handleSaveEditedNote}
+            className="w-full max-w-md rounded-2xl border border-hills-border bg-white p-6 shadow-2xl space-y-4"
+          >
+            <div>
+              <h3 className="text-lg font-bold text-hills-text">
+                Edit Cash Note — {editNoteTarget.deliveryBoyName}
+              </h3>
+              <p className="text-xs text-hills-secondary">
+                {editNoteTarget.entryDate} · {editNoteTarget.entryTypeLabel} ·{' '}
+                {editNoteTarget.amountFormatted}
+              </p>
+            </div>
+            <div>
+              <label htmlFor="edit-cash-ref" className="block text-xs font-medium text-hills-text">
+                Voucher / Reference # (optional)
+              </label>
+              <input
+                id="edit-cash-ref"
+                type="text"
+                maxLength={100}
+                value={editNoteRef}
+                onChange={(e) => setEditNoteRef(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="edit-cash-note" className="block text-xs font-medium text-hills-text">
+                Notes *
+              </label>
+              <textarea
+                id="edit-cash-note"
+                required
+                minLength={2}
+                maxLength={500}
+                rows={3}
+                value={editNoteText}
+                onChange={(e) => setEditNoteText(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditNoteTarget(null)}
+                className="rounded-xl border border-hills-border px-4 py-2 text-sm font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busyAction}
+                className="rounded-xl bg-hills-green px-4 py-2 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
+              >
+                {busyAction ? 'Saving...' : 'Save Note'}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
+      <PartnerCashDrawer
+        open={cashDrawerOpen}
+        onClose={() => setCashDrawerOpen(false)}
+        partners={cashDrawerPartners}
+        defaultPartnerId={cashDrawerPartnerId}
+        defaultEntryType={cashDrawerType}
+        onSaved={() => loadAll()}
+      />
+
+      <ConfirmDialog
+        open={Boolean(voidCashTarget)}
+        onClose={() => setVoidCashTarget(null)}
+        onConfirm={(reasonText) => void handleVoidCashEntry(reasonText)}
+        title={`Cancel ${voidCashTarget?.amountFormatted ?? ''} Entry?`}
+        description={
+          voidCashTarget
+            ? `This will cancel the ${voidCashTarget.entryTypeLabel.toLowerCase()} entry for ${voidCashTarget.deliveryBoyName} (${voidCashTarget.entryDate}) and recalculate their outstanding advance balance. The record stays visible in audit logs.`
+            : ''
+        }
+        confirmLabel="Cancel Entry"
+        tone="danger"
+        requireReason
+        reasonLabel="Reason for cancelling this cash entry"
+        reasonPlaceholder="e.g. Entered wrong amount / duplicate entry"
+        isSubmitting={busyAction}
+      />
 
       <ConfirmDialog
         open={confirmLockOpen}

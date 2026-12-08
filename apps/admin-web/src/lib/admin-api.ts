@@ -35,6 +35,10 @@ import type {
   OperationalRulesDto,
   P2pPaymentDto,
   PaginatedResponse,
+  PartnerCashEntriesResponseDto,
+  PartnerCashEntryDto,
+  PartnerCashEntryType,
+  PartnerCashPaymentMode,
   PlaceSearchResultDto,
   PromoBannerDto,
   RefundRecordDto,
@@ -1073,6 +1077,62 @@ export const salaryApi = {
     return apiRequest(`/salary/${statementId}/adjust`, {
       method: 'PATCH',
       body,
+    });
+  },
+  listCashEntries(
+    params: {
+      deliveryBoyId?: string;
+      entryType?: PartnerCashEntryType | '';
+      fromDate?: string;
+      toDate?: string;
+      search?: string;
+      includeVoided?: boolean;
+      page?: number;
+      limit?: number;
+    } = {},
+    signal?: AbortSignal,
+  ) {
+    return apiRequest<PartnerCashEntriesResponseDto>(
+      `/salary/cash-entries${buildQueryString({
+        ...params,
+        includeVoided: params.includeVoided ? 'true' : undefined,
+      })}`,
+      { signal },
+    );
+  },
+  createCashEntry(
+    body: {
+      deliveryBoyId: string;
+      entryType: Exclude<PartnerCashEntryType, 'SALARY_DEDUCTION'>;
+      paymentMode?: Exclude<PartnerCashPaymentMode, 'SALARY_DEDUCTION'>;
+      amountMinor: number;
+      entryDate?: string;
+      referenceNo?: string;
+      notes: string;
+    },
+    idempotencyKey?: string,
+  ) {
+    return apiRequest<{
+      entry: PartnerCashEntryDto;
+      outstandingAdvanceMinor: number;
+      outstandingAdvanceFormatted: string;
+      replayed?: boolean;
+    }>('/salary/cash-entries', {
+      method: 'POST',
+      body,
+      idempotencyKey: idempotencyKey ?? generateIdempotencyKey('adm_pcash'),
+    });
+  },
+  updateCashEntryNote(id: string, body: { notes: string; referenceNo?: string | null }) {
+    return apiRequest<PartnerCashEntryDto>(`/salary/cash-entries/${id}/note`, {
+      method: 'PATCH',
+      body,
+    });
+  },
+  voidCashEntry(id: string, reason: string) {
+    return apiRequest<PartnerCashEntryDto>(`/salary/cash-entries/${id}/void`, {
+      method: 'POST',
+      body: { reason },
     });
   },
 };

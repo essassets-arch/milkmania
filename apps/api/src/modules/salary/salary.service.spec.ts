@@ -1,5 +1,11 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import { DeliveryStatus, SalaryMode, SalaryStatementStatus } from '@prisma/client';
+import {
+  DeliveryStatus,
+  PartnerCashEntryType,
+  PartnerCashPaymentMode,
+  SalaryMode,
+  SalaryStatementStatus,
+} from '@prisma/client';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
 import type { PrismaService } from '../../common/prisma/prisma.service';
@@ -123,6 +129,199 @@ describe('SalaryService (Per-Litre + Leave Substitution)', () => {
 
     await expect(
       svc.markStatementPaid('stmt_1', undefined, actor, req, 'key_new'),
+    ).rejects.toThrow(ConflictException);
+  });
+
+  it('records cash advances and non-recoverable expenses with notes and enforces repayment cap', async () => {
+    const existingRows = [
+      {
+        entryType: PartnerCashEntryType.ADVANCE,
+        amountMinor: 150000, // ₹1,500 recoverable advance
+        isRecoverable: true,
+      },
+    ];
+
+    const createdAdvance = {
+      id: 'cash_1',
+      deliveryBoyId: 'boy_rohit',
+      entryType: PartnerCashEntryType.ADVANCE,
+      paymentMode: PartnerCashPaymentMode.CASH,
+      amountMinor: 50000, // ₹500
+      isRecoverable: true,
+      entryDate: new Date('2026-12-08T00:00:00.000Z'),
+      referenceNo: 'VCH-10',
+      notes: 'Mid-month home advance',
+      recordedByUserId: actor.userId,
+      salaryStatementId: null,
+      voidedAt: null,
+      voidedByUserId: null,
+      voidReason: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      deliveryBoy: {
+        id: 'boy_rohit',
+        employeeCode: 'DB-001',
+        user: { fullName: 'Rohit', phone: '+919000000001' },
+      },
+      recordedByUser: { id: actor.userId, fullName: 'Super Admin', role: 'SUPER_ADMIN' },
+      voidedByUser: null,
+      salaryStatement: null,
+    };
+
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'boy_rohit' }]),
+      deliveryBoyProfile: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'boy_rohit',
+          user: { fullName: 'Rohit' },
+        }),
+      },
+      deliveryPartnerCashEntry: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue(existingRows),
+        create: jest.fn().mockResolvedValue(createdAdvance),
+      },
+    };
+    const prisma = {
+      runInTransaction: jest.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
+    } as unknown as PrismaService;
+    const audit = { log: jest.fn() } as unknown as AuditService;
+    const svc = new SalaryService(prisma, audit);
+
+    const res = await svc.createCashEntry(
+      {
+        deliveryBoyId: 'boy_rohit',
+        entryType: PartnerCashEntryType.ADVANCE,
+        paymentMode: PartnerCashPaymentMode.CASH,
+        amountMinor: 50000,
+        entryDate: '2026-12-08',
+        referenceNo: 'VCH-10',
+        notes: 'Mid-month home advance',
+      },
+      actor,
+      req,
+      'idem_cash_1',
+    );
+
+    expect(res.replayed).toBe(false);
+    expect(res.outstandingAdvanceMinor).toBe(200000); // ₹1,500 + ₹500 = ₹2,000
+    expect(res.entry.entryTypeLabel).toBe('Salary Advance');
+    expect(res.entry.notes).toBe('Mid-month home advance');
+    expect(audit.log).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'PARTNER_CASH_ENTRY_CREATED' }),
+      tx,
+    );
+
+    // Non-recoverable fuel/expense cash should NOT add to outstanding advance
+    tx.deliveryPartnerCashEntry.create.mockResolvedValueOnce({
+      ...createdAdvance,
+      id: 'cash_2',
+      entryType: PartnerCashEntryType.EXPENSE_ALLOWANCE,
+      isRecoverable: false,
+      amountMinor: 30000,
+      notes: 'Petrol allowance',
+    });
+    const fuelRes = await svc.createCashEntry(
+      {
+        deliveryBoyId: 'boy_rohit',
+        entryType: PartnerCashEntryType.EXPENSE_ALLOWANCE,
+        amountMinor: 30000,
+        entryDate: '2026-12-08',
+        notes: 'Petrol allowance',
+      },
+      actor,
+      req,
+    );
+    expect(fuelRes.outstandingAdvanceMinor).toBe(150000); // unchanged
+
+    // Repayment exceeding current ₹1,500 outstanding advance is rejected
+    await expect(
+      svc.createCashEntry(
+        {
+          deliveryBoyId: 'boy_rohit',
+          entryType: PartnerCashEntryType.REPAYMENT,
+          amountMinor: 200000,
+          entryDate: '2026-12-08',
+          notes: 'Over-repayment attempt',
+        },
+        actor,
+        req,
+      ),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('auto-records SALARY_DEDUCTION cash entry when marking a salary statement with advance recovery paid', async () => {
+    const createCashMock = jest.fn().mockResolvedValue({ id: 'ded_1' });
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'stmt_adv' }]),
+      deliverySalaryStatement: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'stmt_adv',
+          deliveryBoyId: 'boy_rohit',
+          periodMonth: '2026-12',
+          grossSalaryMinor: 110000,
+          advanceRecoveryMinor: 100000,
+          status: SalaryStatementStatus.APPROVED,
+          idempotencyKey: null,
+        }),
+        update: jest.fn().mockResolvedValue({
+          id: 'stmt_adv',
+          deliveryBoyId: 'boy_rohit',
+          periodMonth: '2026-12',
+          grossSalaryMinor: 110000,
+          advanceRecoveryMinor: 100000,
+          status: SalaryStatementStatus.PAID,
+        }),
+      },
+      deliveryPartnerCashEntry: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: createCashMock,
+      },
+    };
+    const prisma = {
+      runInTransaction: jest.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
+    } as unknown as PrismaService;
+    const audit = { log: jest.fn() } as unknown as AuditService;
+    const svc = new SalaryService(prisma, audit);
+
+    await svc.markStatementPaid('stmt_adv', 'UPI Ref 9988', actor, req, 'pay_key_1');
+
+    expect(createCashMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          deliveryBoyId: 'boy_rohit',
+          entryType: PartnerCashEntryType.SALARY_DEDUCTION,
+          paymentMode: PartnerCashPaymentMode.SALARY_DEDUCTION,
+          amountMinor: 100000,
+          salaryStatementId: 'stmt_adv',
+        }),
+      }),
+    );
+  });
+
+  it('blocks voiding a cash entry linked to a PAID salary statement', async () => {
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'cash_locked' }]),
+      deliveryPartnerCashEntry: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'cash_locked',
+          voidedAt: null,
+          salaryStatement: {
+            id: 'stmt_paid',
+            status: SalaryStatementStatus.PAID,
+            periodMonth: '2026-12',
+          },
+        }),
+      },
+    };
+    const prisma = {
+      runInTransaction: jest.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
+    } as unknown as PrismaService;
+    const audit = { log: jest.fn() } as unknown as AuditService;
+    const svc = new SalaryService(prisma, audit);
+
+    await expect(
+      svc.voidCashEntry('cash_locked', 'Mistake', actor, req),
     ).rejects.toThrow(ConflictException);
   });
 });

@@ -24,6 +24,10 @@ import type {
   LedgerEntryDto,
   P2pPaymentDto,
   PaginatedResponse,
+  PartnerCashEntriesResponseDto,
+  PartnerCashEntryDto,
+  PartnerCashEntryType,
+  PartnerCashPaymentMode,
   SalarySummaryResponseDto,
   SupplyReconciliationDto,
   SupplyRecordDto,
@@ -276,6 +280,51 @@ export const salaryApi = {
     },
   ) {
     return apiRequest(`/salary/${statementId}/adjust`, {
+      method: 'PATCH',
+      body,
+    });
+  },
+  listCashEntries(
+    params: {
+      deliveryBoyId?: string;
+      entryType?: PartnerCashEntryType | '';
+      fromDate?: string;
+      toDate?: string;
+      search?: string;
+      page?: number;
+      limit?: number;
+    } = {},
+    signal?: AbortSignal,
+  ) {
+    return apiRequest<PartnerCashEntriesResponseDto>(
+      `/salary/cash-entries${buildQueryString(params)}`,
+      { signal },
+    );
+  },
+  createCashEntry(
+    body: {
+      deliveryBoyId: string;
+      entryType: Exclude<PartnerCashEntryType, 'SALARY_DEDUCTION'>;
+      paymentMode?: Exclude<PartnerCashPaymentMode, 'SALARY_DEDUCTION'>;
+      amountMinor: number;
+      entryDate?: string;
+      referenceNo?: string;
+      notes: string;
+    },
+    idempotencyKey?: string,
+  ) {
+    return apiRequest<{
+      entry: PartnerCashEntryDto;
+      outstandingAdvanceMinor: number;
+      outstandingAdvanceFormatted: string;
+    }>('/salary/cash-entries', {
+      method: 'POST',
+      body,
+      idempotencyKey: idempotencyKey ?? generateIdempotencyKey('fin_pcash'),
+    });
+  },
+  updateCashEntryNote(id: string, body: { notes: string; referenceNo?: string | null }) {
+    return apiRequest<PartnerCashEntryDto>(`/salary/cash-entries/${id}/note`, {
       method: 'PATCH',
       body,
     });

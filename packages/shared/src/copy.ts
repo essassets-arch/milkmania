@@ -6,6 +6,8 @@ import type {
   LeakageClaimStatus,
   LedgerEntryType,
   P2pPaymentStatus,
+  PartnerCashEntryType,
+  PartnerCashPaymentMode,
   SalaryMode,
   SalaryStatementStatus,
   UserRole,
@@ -56,6 +58,22 @@ export const SALARY_STATUS_LABELS: Record<SalaryStatementStatus, string> = {
 export const COD_SOURCE_LABELS: Record<CodSourceType, string> = {
   MILK_BILL: 'Milk cash collection',
   PRODUCT_ORDER: 'Order cash collection',
+};
+
+export const PARTNER_CASH_ENTRY_TYPE_LABELS: Record<PartnerCashEntryType, string> = {
+  ADVANCE: 'Salary Advance',
+  CHANGE_FLOAT: 'Change Float',
+  EXPENSE_ALLOWANCE: 'Fuel / Expense Cash',
+  BONUS_HANDOUT: 'Bonus Handout',
+  REPAYMENT: 'Advance Repaid',
+  SALARY_DEDUCTION: 'Salary Deduction',
+};
+
+export const PARTNER_CASH_PAYMENT_MODE_LABELS: Record<PartnerCashPaymentMode, string> = {
+  CASH: 'Cash',
+  UPI: 'UPI',
+  BANK_TRANSFER: 'Bank Transfer',
+  SALARY_DEDUCTION: 'Salary Deduction',
 };
 
 export const APPROVAL_STATUS_LABELS: Record<CustomerApprovalStatus, string> = {
@@ -155,6 +173,11 @@ export const PLAIN_ERROR_MESSAGES: Record<string, string> = {
   LEAKAGE_ALREADY_REVIEWED: 'This leakage report has already been reviewed.',
   COD_HANDOVER_EXCEEDS_BALANCE:
     'Cash handover amount cannot be more than the cash held by this delivery partner.',
+  REPAYMENT_EXCEEDS_ADVANCE:
+    'Repayment amount cannot be more than the partner’s current outstanding advance balance.',
+  CASH_ENTRY_ALREADY_VOIDED: 'This cash note entry has already been cancelled.',
+  CASH_ENTRY_LOCKED_BY_PAYROLL:
+    'This entry is linked to a paid salary statement and cannot be cancelled.',
   SUBSTITUTE_SAME_AS_ABSENT:
     'Please choose a different delivery partner as the leave substitute.',
   OVERLAPPING_SUBSTITUTION:

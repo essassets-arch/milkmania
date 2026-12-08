@@ -102,6 +102,9 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   SALARY_STATEMENTS_GENERATED: 'Monthly salary statements locked',
   SALARY_STATEMENT_ADJUSTED: 'Salary statement adjusted',
   SALARY_STATEMENT_PAID: 'Partner salary marked paid',
+  PARTNER_CASH_ENTRY_CREATED: 'Partner cash payout or note recorded',
+  PARTNER_CASH_ENTRY_NOTE_UPDATED: 'Partner cash note updated',
+  PARTNER_CASH_ENTRY_VOIDED: 'Partner cash entry cancelled',
   FINANCE_ADJUSTMENT_CREATED: 'Customer bill adjusted',
   FINANCE_WALLET_ADJUSTED: 'Customer wallet adjusted',
   FINANCE_REFUND_PROCESSED: 'Customer refund issued',
@@ -118,6 +121,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
 
 export const ENTITY_TYPE_LABELS: Record<string, string> = {
   User: 'Account & Team',
+  DeliveryPartnerCashEntry: 'Partner Cash & Notes',
   StaffRole: 'Team role',
   DeliveryBoyProfile: 'Delivery partner',
   DeliveryZone: 'Delivery area',

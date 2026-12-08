@@ -889,6 +889,8 @@ export interface SalarySummaryRowDto {
   bonusMinor?: number;
   advanceRecoveryMinor?: number;
   shortageDeductionMinor?: number;
+  outstandingAdvanceMinor?: number;
+  monthCashGivenMinor?: number;
   grossSalaryMinor: number;
   statementId: string | null;
   statementStatus: 'DRAFT' | 'APPROVED' | 'PAID' | null;
@@ -901,7 +903,92 @@ export interface SalarySummaryResponseDto {
   endDate: string;
   totalLitres: number;
   totalSalaryMinor: number;
+  totalOutstandingAdvanceMinor?: number;
   items: SalarySummaryRowDto[];
+}
+
+export type PartnerCashEntryType =
+  | 'ADVANCE'
+  | 'CHANGE_FLOAT'
+  | 'EXPENSE_ALLOWANCE'
+  | 'BONUS_HANDOUT'
+  | 'REPAYMENT'
+  | 'SALARY_DEDUCTION';
+
+export type PartnerCashPaymentMode =
+  | 'CASH'
+  | 'UPI'
+  | 'BANK_TRANSFER'
+  | 'SALARY_DEDUCTION';
+
+export interface PartnerCashEntryDto {
+  id: string;
+  deliveryBoyId: string;
+  deliveryBoyName: string;
+  deliveryBoyPhone: string;
+  employeeCode: string | null;
+  entryType: PartnerCashEntryType;
+  entryTypeLabel: string;
+  paymentMode: PartnerCashPaymentMode;
+  paymentModeLabel: string;
+  amountMinor: number;
+  amountFormatted: string;
+  isRecoverable: boolean;
+  entryDate: string;
+  referenceNo: string | null;
+  notes: string;
+  recordedByUserId: string;
+  recordedByName: string;
+  salaryStatementId: string | null;
+  salaryStatementMonth: string | null;
+  isVoided: boolean;
+  voidedAt: string | null;
+  voidedByName: string | null;
+  voidReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PartnerCashBalanceRowDto {
+  deliveryBoyId: string;
+  fullName: string;
+  phone: string;
+  employeeCode: string | null;
+  isActive: boolean;
+  totalGivenMinor: number;
+  totalGivenFormatted: string;
+  recoverableGivenMinor: number;
+  repaidMinor: number;
+  salaryRecoveredMinor: number;
+  outstandingAdvanceMinor: number;
+  outstandingAdvanceFormatted: string;
+  expenseMinor: number;
+  bonusMinor: number;
+  entryCount: number;
+  lastEntryDate: string | null;
+}
+
+export interface PartnerCashEntriesResponseDto {
+  summary: {
+    totalGivenMinor: number;
+    totalGivenFormatted: string;
+    totalRecoverableGivenMinor: number;
+    totalRecoverableGivenFormatted: string;
+    totalRepaidMinor: number;
+    totalRepaidFormatted: string;
+    totalSalaryRecoveredMinor: number;
+    totalSalaryRecoveredFormatted: string;
+    totalExpenseMinor: number;
+    totalExpenseFormatted: string;
+    totalBonusMinor: number;
+    totalBonusFormatted: string;
+    totalOutstandingAdvanceMinor: number;
+    totalOutstandingAdvanceFormatted: string;
+    activeEntryCount: number;
+  };
+  partnerBalances: PartnerCashBalanceRowDto[];
+  items: PartnerCashEntryDto[];
+  meta: PaginationMeta;
 }
 
 export interface CodCashBalancesResponseDto {

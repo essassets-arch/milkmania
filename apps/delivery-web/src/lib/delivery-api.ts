@@ -160,6 +160,42 @@ export interface MyCodCashResponse {
   };
 }
 
+export interface MyCashEntryItem {
+  id: string;
+  entryType:
+    | 'ADVANCE'
+    | 'CHANGE_FLOAT'
+    | 'EXPENSE_ALLOWANCE'
+    | 'BONUS_HANDOUT'
+    | 'REPAYMENT'
+    | 'SALARY_DEDUCTION';
+  entryTypeLabel: string;
+  paymentMode: 'CASH' | 'UPI' | 'BANK_TRANSFER' | 'SALARY_DEDUCTION';
+  paymentModeLabel: string;
+  amountMinor: number;
+  amountFormatted: string;
+  isRecoverable: boolean;
+  entryDate: string;
+  referenceNo: string | null;
+  notes: string;
+  recordedByName: string;
+}
+
+export interface MyCashEntriesResponse {
+  summary: {
+    totalGivenMinor: number;
+    totalGivenFormatted: string;
+    recoverableGivenMinor: number;
+    repaidMinor: number;
+    salaryRecoveredMinor: number;
+    expenseMinor: number;
+    bonusMinor: number;
+    outstandingAdvanceMinor: number;
+    outstandingAdvanceFormatted: string;
+  };
+  items: MyCashEntryItem[];
+}
+
 export interface SubmittedCustomer {
   id: string;
   fullName: string;
@@ -269,6 +305,9 @@ export const deliveryApi = {
   },
   getMyEarnings(month?: string) {
     return apiRequest<MyEarningsResponse>(`/salary/my${buildQueryString({ month })}`);
+  },
+  getMyCashEntries() {
+    return apiRequest<MyCashEntriesResponse>('/salary/cash-entries/my');
   },
   getMyCodCash() {
     return apiRequest<MyCodCashResponse>('/cod-cash/my');

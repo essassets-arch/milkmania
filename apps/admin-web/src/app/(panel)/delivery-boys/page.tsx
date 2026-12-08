@@ -1,8 +1,10 @@
 'use client';
 
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
+  Banknote,
   Droplets,
   Eye,
   EyeOff,
@@ -13,10 +15,12 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { deliveryBoysApi } from '@/lib/admin-api';
+import { formatInrFromMinor } from '@milkmania/shared';
+import { deliveryBoysApi, salaryApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import { pluralize } from '@/lib/copy';
-import type { DeliveryBoyDto } from '@/lib/types';
+import type { DeliveryBoyDto, PartnerCashEntryDto } from '@/lib/types';
+import { PartnerCashDrawer } from '@/components/salary/PartnerCashDrawer';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { DataTable, type TableColumn } from '@/components/ui/DataTable';
 import { SearchFilterBar, type ActiveFilterChip } from '@/components/ui/SearchFilterBar';
@@ -85,6 +89,16 @@ function DeliveryBoysInner() {
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<DeliveryBoyDto | null>(null);
+  const [partnerCashNotes, setPartnerCashNotes] = useState<PartnerCashEntryDto[]>([]);
+  const [partnerOutstandingMinor, setPartnerOutstandingMinor] = useState(0);
+  const [partnerCashLoading, setPartnerCashLoading] = useState(false);
+  const [cashDrawerOpen, setCashDrawerOpen] = useState(false);
+  const [cashDrawerPartner, setCashDrawerPartner] = useState<{
+    id: string;
+    fullName: string;
+    phone: string;
+    outstandingAdvanceMinor?: number;
+  } | null>(null);
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -277,8 +291,43 @@ function DeliveryBoysInner() {
     setDrawerOpen(true);
   };
 
+  const loadPartnerCash = useCallback(async (boyId: string) => {
+    setPartnerCashLoading(true);
+    try {
+      const res = await salaryApi.listCashEntries({ deliveryBoyId: boyId, limit: 5 });
+      setPartnerCashNotes(res.items);
+      const bal = res.partnerBalances.find((b) => b.deliveryBoyId === boyId);
+      setPartnerOutstandingMinor(bal?.outstandingAdvanceMinor ?? 0);
+    } catch {
+      setPartnerCashNotes([]);
+      setPartnerOutstandingMinor(0);
+    } finally {
+      setPartnerCashLoading(false);
+    }
+  }, []);
+
+  const openCashForBoy = async (boy: DeliveryBoyDto) => {
+    let outstanding = 0;
+    try {
+      const res = await salaryApi.listCashEntries({ deliveryBoyId: boy.id, limit: 1 });
+      outstanding =
+        res.partnerBalances.find((b) => b.deliveryBoyId === boy.id)
+          ?.outstandingAdvanceMinor ?? 0;
+    } catch {
+      // Fallback to 0 if fetch fails
+    }
+    setCashDrawerPartner({
+      id: boy.id,
+      fullName: boy.fullName,
+      phone: boy.phone,
+      outstandingAdvanceMinor: outstanding,
+    });
+    setCashDrawerOpen(true);
+  };
+
   const openEdit = (boy: DeliveryBoyDto) => {
     setEditing(boy);
+    void loadPartnerCash(boy.id);
     setFullName(boy.fullName);
     setPhone(toTenDigitMobile(boy.phone));
     setEmail(boy.email ?? '');
@@ -677,6 +726,17 @@ function DeliveryBoysInner() {
       align: 'right',
       render: (row) => (
         <div className="inline-flex items-center justify-end gap-1.5">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              void openCashForBoy(row);
+            }}
+            className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-brown hover:bg-hills-subtle"
+          >
+            <Banknote className="h-3.5 w-3.5" />
+            Cash
+          </button>
           <button
             type="button"
             onClick={(e) => {
@@ -1458,7 +1518,111 @@ function DeliveryBoysInner() {
             {saving ? 'Saving...' : editing ? 'Save Changes' : 'Add Delivery Partner'}
           </button>
         </form>
+
+        {/* Cash Payouts, Advances & Notes Summary inside Partner Profile */}
+        {editing ? (
+          <div className="mt-6 rounded-2xl border border-hills-border bg-hills-canvas/50 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Banknote className="h-4 w-4 text-hills-brown" />
+                <div>
+                  <p className="text-sm font-bold text-hills-text">
+                    Cash Payouts &amp; Advances
+                  </p>
+                  <p className="text-xs text-hills-secondary">
+                    Outstanding advance:{' '}
+                    <strong
+                      className={
+                        partnerOutstandingMinor > 0 ? 'text-amber-800' : 'text-hills-green'
+                      }
+                    >
+                      {formatInrFromMinor(partnerOutstandingMinor)}
+                    </strong>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setCashDrawerPartner({
+                    id: editing.id,
+                    fullName: editing.fullName,
+                    phone: editing.phone,
+                    outstandingAdvanceMinor: partnerOutstandingMinor,
+                  });
+                  setCashDrawerOpen(true);
+                }}
+                className="inline-flex items-center gap-1 rounded-lg bg-hills-brown px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Give Cash / Note
+              </button>
+            </div>
+
+            {partnerCashLoading ? (
+              <p className="text-xs text-hills-muted">Loading cash notes...</p>
+            ) : partnerCashNotes.length === 0 ? (
+              <p className="text-xs text-hills-muted">
+                No cash handouts or advance notes recorded for {editing.fullName} yet.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {partnerCashNotes.map((entry) => {
+                  const isReduction =
+                    entry.entryType === 'REPAYMENT' ||
+                    entry.entryType === 'SALARY_DEDUCTION';
+                  return (
+                    <div
+                      key={entry.id}
+                      className="rounded-xl border border-hills-border bg-white p-2.5 text-xs space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-hills-text">
+                          {entry.entryDate} · {entry.entryTypeLabel} ({entry.paymentModeLabel})
+                        </span>
+                        <span
+                          className={`font-bold tabular-nums ${
+                            isReduction ? 'text-hills-green' : 'text-hills-text'
+                          }`}
+                        >
+                          {isReduction ? '−' : '+'}
+                          {entry.amountFormatted}
+                        </span>
+                      </div>
+                      <p className="text-hills-secondary whitespace-pre-wrap">{entry.notes}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="pt-1 text-right">
+              <Link
+                href="/salaries"
+                className="text-xs font-semibold text-hills-green hover:underline"
+              >
+                View full cash ledger &amp; payroll on Salaries →
+              </Link>
+            </div>
+          </div>
+        ) : null}
       </SlideOverDrawer>
+
+      <PartnerCashDrawer
+        open={cashDrawerOpen}
+        onClose={() => setCashDrawerOpen(false)}
+        partners={
+          cashDrawerPartner
+            ? [cashDrawerPartner]
+            : rows.map((r) => ({ id: r.id, fullName: r.fullName, phone: r.phone }))
+        }
+        defaultPartnerId={cashDrawerPartner?.id}
+        onSaved={async () => {
+          if (editing) {
+            await loadPartnerCash(editing.id);
+          }
+        }}
+      />
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

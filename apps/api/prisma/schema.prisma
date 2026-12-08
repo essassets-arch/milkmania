@@ -39,6 +39,22 @@ enum SalaryStatementStatus {
   PAID
 }
 
+enum PartnerCashEntryType {
+  ADVANCE
+  CHANGE_FLOAT
+  EXPENSE_ALLOWANCE
+  BONUS_HANDOUT
+  REPAYMENT
+  SALARY_DEDUCTION
+}
+
+enum PartnerCashPaymentMode {
+  CASH
+  UPI
+  BANK_TRANSFER
+  SALARY_DEDUCTION
+}
+
 enum CustomerApprovalStatus {
   PENDING_APPROVAL
   APPROVED
@@ -167,9 +183,11 @@ model User {
   confirmedCodHandovers    CodCashHandover[]              @relation("CodHandoverConfirmedBy")
   approvedSalaryStatements DeliverySalaryStatement[]      @relation("SalaryApprovedBy")
   staffRole                StaffRole?                     @relation(fields: [staffRoleId], references: [id], onDelete: SetNull)
-  assignedTickets          SupportTicket[]                @relation("TicketAssignedTo")
-  ticketMessages           SupportTicketMessage[]
-  updatedPolicies          PolicyDocument[]               @relation("PolicyUpdatedBy")
+  assignedTickets            SupportTicket[]                @relation("TicketAssignedTo")
+  ticketMessages             SupportTicketMessage[]
+  updatedPolicies            PolicyDocument[]               @relation("PolicyUpdatedBy")
+  recordedPartnerCashEntries DeliveryPartnerCashEntry[]     @relation("PartnerCashRecordedBy")
+  voidedPartnerCashEntries   DeliveryPartnerCashEntry[]     @relation("PartnerCashVoidedBy")
 
   @@index([role, isActive, deletedAt])
   @@index([phone, deletedAt])
@@ -241,6 +259,7 @@ model DeliveryBoyProfile {
   absentSubstitutions DeliveryBoyLeaveSubstitution[] @relation("AbsentDeliveryBoy")
   coverSubstitutions  DeliveryBoyLeaveSubstitution[] @relation("SubstituteDeliveryBoy")
   salaryStatements    DeliverySalaryStatement[]
+  cashEntries         DeliveryPartnerCashEntry[]
   codCollections      CodCashCollection[]
   codHandovers        CodCashHandover[]
 
@@ -827,12 +846,43 @@ model DeliverySalaryStatement {
   createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  deliveryBoy    DeliveryBoyProfile @relation(fields: [deliveryBoyId], references: [id], onDelete: Restrict)
-  approvedByUser User?              @relation("SalaryApprovedBy", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  deliveryBoy    DeliveryBoyProfile         @relation(fields: [deliveryBoyId], references: [id], onDelete: Restrict)
+  approvedByUser User?                      @relation("SalaryApprovedBy", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  cashEntries    DeliveryPartnerCashEntry[]
 
   @@unique([deliveryBoyId, periodMonth])
   @@index([periodMonth, status])
   @@map("delivery_salary_statements")
+}
+
+model DeliveryPartnerCashEntry {
+  id                String                 @id @default(cuid())
+  deliveryBoyId     String                 @map("delivery_boy_id")
+  entryType         PartnerCashEntryType   @map("entry_type")
+  paymentMode       PartnerCashPaymentMode @default(CASH) @map("payment_mode")
+  amountMinor       Int                    @map("amount_minor")
+  isRecoverable     Boolean                @default(true) @map("is_recoverable")
+  entryDate         DateTime               @map("entry_date") @db.Date
+  referenceNo       String?                @map("reference_no")
+  notes             String
+  recordedByUserId  String                 @map("recorded_by_user_id")
+  salaryStatementId String?                @map("salary_statement_id")
+  voidedAt          DateTime?              @map("voided_at") @db.Timestamptz(6)
+  voidedByUserId    String?                @map("voided_by_user_id")
+  voidReason        String?                @map("void_reason")
+  idempotencyKey    String?                @unique @map("idempotency_key")
+  createdAt         DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  deliveryBoy     DeliveryBoyProfile       @relation(fields: [deliveryBoyId], references: [id], onDelete: Restrict)
+  recordedByUser  User                     @relation("PartnerCashRecordedBy", fields: [recordedByUserId], references: [id], onDelete: Restrict)
+  voidedByUser    User?                    @relation("PartnerCashVoidedBy", fields: [voidedByUserId], references: [id], onDelete: SetNull)
+  salaryStatement DeliverySalaryStatement? @relation(fields: [salaryStatementId], references: [id], onDelete: SetNull)
+
+  @@index([deliveryBoyId, voidedAt, entryDate(sort: Desc)])
+  @@index([entryDate(sort: Desc)])
+  @@index([salaryStatementId])
+  @@map("delivery_partner_cash_entries")
 }
 
 model CodCashCollection {
