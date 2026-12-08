@@ -25,6 +25,30 @@ export const authApi = {
       body: { identifier, password, clientType: 'mobile' },
     }),
 
+  requestOtp: (phone: string) =>
+    apiRequest<{
+      ok: boolean;
+      phone: string;
+      expiresInSeconds: number;
+      devOtp?: string;
+    }>('/public/otp/request', {
+      method: 'POST',
+      skipAuth: true,
+      body: { phone, channel: 'WHATSAPP' },
+    }),
+
+  verifyOtp: (phone: string, code: string) =>
+    apiRequest<
+      MobileAuthResponse & {
+        isNewCustomer?: boolean;
+        needsProfileOnboarding?: boolean;
+      }
+    >('/public/otp/verify', {
+      method: 'POST',
+      skipAuth: true,
+      body: { phone, code, clientType: 'mobile' },
+    }),
+
   register: (input: RegisterConsumerInput) =>
     apiRequest<MobileAuthResponse>('/auth/register', {
       method: 'POST',

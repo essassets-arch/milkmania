@@ -34,6 +34,7 @@ interface AuthContextValue {
   status: AuthStatus;
   authError: string | null;
   login: (identifier: string, password: string) => Promise<AuthUser>;
+  loginWithOtp: (phone: string, code: string) => Promise<AuthUser>;
   register: (input: RegisterConsumerInput) => Promise<MobileAuthResponse>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -149,6 +150,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  const loginWithOtp = useCallback(
+    async (phone: string, code: string): Promise<AuthUser> => {
+      const res = await authApi.verifyOtp(phone, code);
+      await setSessionTokens({
+        accessToken: res.accessToken,
+        refreshToken: res.refreshToken,
+      });
+
+      if (res.user.role !== UserRole.CONSUMER) {
+        await authApi.logout().catch(() => undefined);
+        await clearSessionTokens();
+        setUser(null);
+        setAuthError(null);
+        setStatus('unauthenticated');
+        throw new Error(CONSUMER_COPY.wrongRoleMessage);
+      }
+
+      setUser(res.user);
+      setAuthError(null);
+      setStatus('authenticated');
+      return res.user;
+    },
+    [],
+  );
+
   const register = useCallback(
     async (input: RegisterConsumerInput): Promise<MobileAuthResponse> => {
       const res = await authApi.register(input);
@@ -174,7 +200,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, status, authError, login, register, logout, refreshUser }}
+      value={{
+        user,
+        status,
+        authError,
+        login,
+        loginWithOtp,
+        register,
+        logout,
+        refreshUser,
+      }}
     >
       {children}
     </AuthContext.Provider>

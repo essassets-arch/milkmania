@@ -160,7 +160,7 @@ async function parseApiError(res: Response): Promise<ApiClientError> {
       ? payload.userMessage
       : getPlainErrorMessage(code, payload?.userMessage);
 
-  const retryHeader = res.headers.get('retry-after');
+  const retryHeader = res.headers?.get?.('retry-after') ?? null;
   const retryFromHeader = retryHeader ? Number.parseInt(retryHeader, 10) : undefined;
   const retryAfterSeconds =
     typeof payload?.retryAfterSeconds === 'number'

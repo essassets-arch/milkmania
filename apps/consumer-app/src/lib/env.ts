@@ -1,6 +1,8 @@
+const PRODUCTION_API_URL = 'https://organic.emperorsmartsolutions.com/api/v1';
+
 export const env = {
   apiUrl: (
-    process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1'
+    process.env.EXPO_PUBLIC_API_URL ?? PRODUCTION_API_URL
   ).replace(/\/+$/, ''),
 } as const;
 
