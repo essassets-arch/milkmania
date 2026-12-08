@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Req,
   Res,
   UploadedFile,
@@ -51,10 +52,12 @@ class SubmitReviewDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(64)
   addonOrderId?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(64)
   addonProductId?: string;
 }
 
@@ -63,21 +66,53 @@ class ModerateReviewDto {
   isApproved!: boolean;
 }
 
+class ReplyReviewDto {
+  @IsString()
+  @MaxLength(1000)
+  adminReply!: string;
+}
+
 @Controller('reviews')
 export class ReviewsController {
   constructor(private readonly reviewsService: ReviewsService) {}
 
   @Get('public')
   @Public()
-  listPublic() {
-    return this.reviewsService.listPublicReviews();
+  listPublic(
+    @Query('productId') productId?: string,
+    @Query('rating') rating?: string,
+    @Query('hasMedia') hasMedia?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const parsedRating = rating ? Number.parseInt(rating, 10) : undefined;
+    const parsedLimit = limit ? Number.parseInt(limit, 10) : undefined;
+    return this.reviewsService.listPublicReviews({
+      productId: productId?.trim() || undefined,
+      rating:
+        parsedRating && Number.isFinite(parsedRating) && parsedRating >= 1 && parsedRating <= 5
+          ? parsedRating
+          : undefined,
+      hasMedia: hasMedia === 'true' || hasMedia === '1',
+      limit:
+        parsedLimit && Number.isFinite(parsedLimit) && parsedLimit > 0
+          ? Math.min(parsedLimit, 100)
+          : undefined,
+    });
+  }
+
+  @Get('my')
+  @Roles(UserRole.CONSUMER)
+  listMine(@CurrentUser() user: AuthenticatedUser) {
+    return this.reviewsService.listMyReviews(user);
   }
 
   @Get()
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_REVIEWS')
-  listAdmin() {
-    return this.reviewsService.listAdminReviews();
+  listAdmin(@Query('status') status?: string) {
+    return this.reviewsService.listAdminReviews({
+      status: status?.trim().toUpperCase() || undefined,
+    });
   }
 
   @Post()
@@ -92,8 +127,9 @@ export class ReviewsController {
     @UploadedFile() file: Express.Multer.File | undefined,
     @Body() dto: SubmitReviewDto,
     @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithContext,
   ) {
-    return this.reviewsService.submitReview(file, dto, user);
+    return this.reviewsService.submitReview(file, dto, user, req);
   }
 
   @Patch(':id/moderate')
@@ -106,6 +142,18 @@ export class ReviewsController {
     @Req() req: RequestWithContext,
   ) {
     return this.reviewsService.moderate(id, dto.isApproved, user, req);
+  }
+
+  @Patch(':id/reply')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequirePermissions('MANAGE_REVIEWS')
+  reply(
+    @Param('id', ParseEntityIdPipe) id: string,
+    @Body() dto: ReplyReviewDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.reviewsService.reply(id, dto.adminReply, user, req);
   }
 
   @Delete(':id')
@@ -123,9 +171,10 @@ export class ReviewsController {
   async getMedia(
     @Param('id', ParseEntityIdPipe) id: string,
     @Headers('range') rangeHeader: string | undefined,
+    @Req() req: RequestWithContext,
     @Res() res: Response,
   ) {
-    const file = await this.reviewsService.getMediaStream(id, rangeHeader);
+    const file = await this.reviewsService.getMediaStream(id, rangeHeader, req);
     res.setHeader('Content-Type', file.mimeType);
     res.setHeader('Content-Disposition', 'inline');
     res.setHeader('X-Content-Type-Options', 'nosniff');

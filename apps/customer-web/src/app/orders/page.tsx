@@ -16,6 +16,7 @@ import {
   Receipt,
   RefreshCw,
   RotateCcw,
+  Star,
   Upload,
   Wallet,
   X,
@@ -95,6 +96,7 @@ export default function OrdersAndWalletPage() {
   const [activeTab, setActiveTab] = useState<TabKey>('ORDERS');
 
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
+  const [reviewedOrderIds, setReviewedOrderIds] = useState<string[]>([]);
   const [payments, setPayments] = useState<CustomerP2pPayment[]>([]);
   const [ledger, setLedger] = useState<CustomerLedgerEntry[]>([]);
   const [balanceSummary, setBalanceSummary] = useState<CustomerBalanceSummary | null>(null);
@@ -138,6 +140,7 @@ export default function OrdersAndWalletPage() {
   const loadAll = useCallback(async () => {
     if (!userId) {
       setOrders([]);
+      setReviewedOrderIds([]);
       setPayments([]);
       setLedger([]);
       setBalanceSummary(null);
@@ -145,13 +148,21 @@ export default function OrdersAndWalletPage() {
     }
     setLoading(true);
     try {
-      const [ordersRes, p2pRes, ledgerRes] = await Promise.all([
+      const [ordersRes, p2pRes, ledgerRes, reviewsRes] = await Promise.all([
         storeApi.getMyOrders(1, 25).catch(() => ({ items: [] })),
         storeApi.getMyP2pPayments(1, 25).catch(() => null),
         storeApi.getMyLedger(1, 30).catch(() => null),
+        storeApi.getMyReviews().catch(() => null),
       ]);
 
       setOrders(ordersRes.items);
+      if (reviewsRes) {
+        setReviewedOrderIds(
+          reviewsRes.items
+            .map((r) => r.addonOrderId)
+            .filter((id): id is string => Boolean(id)),
+        );
+      }
       const latestSummary = p2pRes?.balanceSummary ?? ledgerRes?.balanceSummary ?? null;
       if (p2pRes) {
         setPayments(p2pRes.items);
@@ -573,6 +584,11 @@ export default function OrdersAndWalletPage() {
                 {orders.map((order) => {
                   const stepIdx = getStepIndex(order.status);
                   const isCancelled = order.status === 'CANCELLED';
+                  const hasReviewedOrder = reviewedOrderIds.includes(order.id);
+                  const firstProductId = order.items[0]?.addonProductId ?? '';
+                  const reviewHref = firstProductId
+                    ? `/reviews?orderId=${encodeURIComponent(order.id)}&productId=${encodeURIComponent(firstProductId)}&compose=1`
+                    : `/reviews?orderId=${encodeURIComponent(order.id)}&compose=1`;
                   return (
                     <article
                       key={order.id}
@@ -613,6 +629,25 @@ export default function OrdersAndWalletPage() {
                             <RotateCcw className="h-3.5 w-3.5" />
                             Reorder
                           </button>
+                          {!isCancelled ? (
+                            hasReviewedOrder ? (
+                              <Link
+                                href="/reviews?tab=my"
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-hills-forest hover:bg-emerald-100"
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5 text-hills-green" />
+                                Reviewed
+                              </Link>
+                            ) : (
+                              <Link
+                                href={reviewHref}
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900 transition hover:bg-amber-100"
+                              >
+                                <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
+                                Rate &amp; Review
+                              </Link>
+                            )
+                          ) : null}
                           <button
                             type="button"
                             disabled={downloadingInvoiceId === order.id}

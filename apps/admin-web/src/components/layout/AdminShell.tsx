@@ -41,6 +41,7 @@ import {
   customersApi,
   ordersApi,
   p2pApi,
+  reviewsApi,
   settingsApi,
   ticketsApi,
   vendorOpsApi,
@@ -52,7 +53,8 @@ type BadgeKey =
   | 'pendingPayments'
   | 'placedOrders'
   | 'openTickets'
-  | 'pendingLeakages';
+  | 'pendingLeakages'
+  | 'pendingReviews';
 
 interface NavItem {
   href: string;
@@ -138,7 +140,7 @@ const TOP_GROUPS: NavGroup[] = [
       { href: '/supply', label: 'Incoming Supply', icon: Droplets, permission: 'MANAGE_VENDOR_OPS' },
       { href: '/orders', label: 'Extra Orders', icon: ShoppingBag, badgeKey: 'placedOrders', permission: 'MANAGE_ORDERS' },
       { href: '/tickets', label: 'Support Tickets', icon: LifeBuoy, badgeKey: 'openTickets', permission: 'MANAGE_TICKETS' },
-      { href: '/reviews', label: 'Customer Reviews', icon: Star, permission: 'MANAGE_REVIEWS' },
+      { href: '/reviews', label: 'Customer Reviews', icon: Star, badgeKey: 'pendingReviews', permission: 'MANAGE_REVIEWS' },
       { href: '/payments', label: 'Payment Checks', icon: CreditCard, badgeKey: 'pendingPayments', permission: 'VIEW_FINANCE' },
     ],
   },
@@ -205,6 +207,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     placedOrders: 0,
     openTickets: 0,
     pendingLeakages: 0,
+    pendingReviews: 0,
   });
   const [maintenanceMode, setMaintenanceMode] = useState(false);
 
@@ -333,6 +336,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     const canOrders = hasPermission('MANAGE_ORDERS');
     const canTickets = hasPermission('MANAGE_TICKETS');
     const canVendorOps = hasPermission('MANAGE_VENDOR_OPS');
+    const canReviews = hasPermission('MANAGE_REVIEWS');
 
     Promise.all([
       canCustomers
@@ -356,15 +360,22 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       canVendorOps
         ? vendorOpsApi.getReconciliation(todayIst, controller.signal).catch(() => null)
         : Promise.resolve(null),
+      canReviews
+        ? reviewsApi.list(controller.signal).catch(() => null)
+        : Promise.resolve(null),
       settingsApi.getOperationalRules(controller.signal).catch(() => null),
     ])
-      .then(([custRes, payRes, ordRes, ticketRes, vendorRes, rulesRes]) => {
+      .then(([custRes, payRes, ordRes, ticketRes, vendorRes, revRes, rulesRes]) => {
         const nextBadges: Record<BadgeKey, number> = {
           pendingCustomers: custRes?.meta.total ?? 0,
           pendingPayments: payRes?.meta.total ?? 0,
           placedOrders: ordRes?.meta.total ?? 0,
           openTickets: ticketRes?.items.length ?? 0,
           pendingLeakages: vendorRes?.pendingClaims.length ?? 0,
+          pendingReviews:
+            revRes?.summary?.pendingCount ??
+            revRes?.items.filter((r) => !r.isApproved).length ??
+            0,
         };
         const nextMaint = Boolean(rulesRes?.maintenanceMode);
         setBadges(nextBadges);

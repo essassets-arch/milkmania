@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
+  ArrowRight,
   Bell,
   Calendar,
   Camera,
@@ -26,6 +27,7 @@ import {
   type PrepaidPackOfferPublic,
   type PublicCatalogProduct,
   type PublicReviewItem,
+  type PublicReviewSummary,
   type StoreUser,
 } from '@/lib/store-api';
 
@@ -271,9 +273,34 @@ export function ProductDetailModal({
 }) {
   const [notifyPhone, setNotifyPhone] = useState('');
   const [notifyDone, setNotifyDone] = useState(false);
+  const [productReviews, setProductReviews] = useState<PublicReviewItem[]>([]);
+  const [productReviewSummary, setProductReviewSummary] = useState<PublicReviewSummary | null>(
+    null,
+  );
 
   useEffect(() => {
     setNotifyDone(false);
+    if (!product?.id) {
+      setProductReviews([]);
+      setProductReviewSummary(null);
+      return;
+    }
+    let cancelled = false;
+    void storeApi
+      .getPublicReviews({ productId: product.id, limit: 3 })
+      .then((res) => {
+        if (cancelled) return;
+        setProductReviews(res.items ?? []);
+        setProductReviewSummary(res.summary ?? null);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setProductReviews([]);
+        setProductReviewSummary(null);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [product?.id]);
 
   if (!product) return null;
@@ -429,6 +456,72 @@ export function ProductDetailModal({
                   </span>
                 </p>
               </div>
+
+              {/* Customer Ratings & Product Reviews */}
+              <div className="rounded-2xl border border-hills-border bg-white p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+                    <span className="text-xs font-extrabold text-hills-text">
+                      {productReviewSummary && productReviewSummary.totalCount > 0
+                        ? `${productReviewSummary.averageRating.toFixed(1)} · ${productReviewSummary.totalCount} ${productReviewSummary.totalCount === 1 ? 'review' : 'reviews'}`
+                        : 'Customer Reviews'}
+                    </span>
+                  </div>
+                  <Link
+                    href={`/reviews?productId=${encodeURIComponent(product.id)}&compose=1`}
+                    onClick={onClose}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-hills-green hover:underline"
+                  >
+                    <MessageSquarePlus className="h-3.5 w-3.5" />
+                    Write a Review
+                  </Link>
+                </div>
+
+                {productReviews.length > 0 ? (
+                  <div className="space-y-2">
+                    {productReviews.slice(0, 2).map((rev) => (
+                      <div
+                        key={rev.id}
+                        className="rounded-xl border border-hills-border/80 bg-hills-canvas/60 px-3 py-2 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-hills-text">{rev.customerName}</span>
+                          <div className="flex items-center gap-0.5">
+                            {[1, 2, 3, 4, 5].map((s) => (
+                              <Star
+                                key={s}
+                                className={`h-3 w-3 ${
+                                  s <= rev.rating
+                                    ? 'fill-amber-400 text-amber-400'
+                                    : 'text-stone-300'
+                                }`}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                        {rev.comment ? (
+                          <p className="mt-1 line-clamp-2 text-[11px] text-hills-secondary">
+                            &ldquo;{rev.comment}&rdquo;
+                          </p>
+                        ) : null}
+                      </div>
+                    ))}
+                    <Link
+                      href={`/reviews?productId=${encodeURIComponent(product.id)}`}
+                      onClick={onClose}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-hills-forest hover:underline"
+                    >
+                      View all reviews for this product
+                      <ArrowRight className="h-3 w-3" />
+                    </Link>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-hills-muted">
+                    Tried {product.name}? Be the first household to share a review.
+                  </p>
+                )}
+              </div>
             </div>
 
             {/* Action Area */}
@@ -572,7 +665,7 @@ export function CustomerReviewsSection({
     setFormErr(null);
     setFormMsg(null);
     try {
-      await storeApi.submitReview({
+      const res = await storeApi.submitReview({
         rating,
         comment: comment.trim() || undefined,
         media: mediaFile,
@@ -581,7 +674,10 @@ export function CustomerReviewsSection({
       setRating(5);
       setMediaFile(null);
       setComposerOpen(false);
-      setFormMsg('Thank you! Your family review has been shared with our community.');
+      setFormMsg(
+        res.message ||
+          'Thank you! Your review has been sent to our team for quick verification.',
+      );
       await loadReviews();
     } catch (err) {
       setFormErr(err instanceof Error ? err.message : 'Could not submit your review right now.');
@@ -624,19 +720,31 @@ export function CustomerReviewsSection({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={handleOpenComposer}
-          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl border border-hills-green bg-hills-green-soft px-5 py-2.5 text-xs font-bold text-hills-forest transition hover:bg-hills-green hover:text-white sm:text-sm"
-        >
-          <MessageSquarePlus className="h-4 w-4" />
-          {composerOpen ? 'Close Form' : 'Write a Review'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/reviews"
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-2xl border border-hills-border bg-hills-canvas px-4 py-2.5 text-xs font-bold text-hills-text transition hover:bg-hills-subtle sm:text-sm"
+          >
+            View All Reviews
+            <ArrowRight className="h-3.5 w-3.5 text-hills-green" />
+          </Link>
+          <button
+            type="button"
+            onClick={handleOpenComposer}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl border border-hills-green bg-hills-green-soft px-5 py-2.5 text-xs font-bold text-hills-forest transition hover:bg-hills-green hover:text-white sm:text-sm"
+          >
+            <MessageSquarePlus className="h-4 w-4" />
+            {composerOpen ? 'Close Form' : 'Write a Review'}
+          </button>
+        </div>
       </div>
 
       {formMsg ? (
-        <div className="rounded-2xl border border-emerald-200 bg-hills-green-soft px-4 py-3 text-xs font-semibold text-hills-forest">
-          {formMsg}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-hills-green-soft px-4 py-3 text-xs font-semibold text-hills-forest">
+          <span>{formMsg}</span>
+          <Link href="/reviews?tab=my" className="font-bold text-hills-green underline">
+            Track in My Reviews →
+          </Link>
         </div>
       ) : null}
 
@@ -751,6 +859,12 @@ export function CustomerReviewsSection({
                     </div>
                   </div>
 
+                  {rev.productName ? (
+                    <span className="inline-block rounded-full border border-hills-border bg-hills-canvas px-2.5 py-0.5 text-[10px] font-semibold text-hills-secondary">
+                      {rev.productName}
+                    </span>
+                  ) : null}
+
                   {rev.comment ? (
                     <p className="text-xs leading-relaxed text-hills-secondary sm:text-sm">
                       &ldquo;{rev.comment}&rdquo;
@@ -776,6 +890,13 @@ export function CustomerReviewsSection({
                       src={mediaSrc}
                       className="max-h-44 w-full rounded-2xl border border-hills-border bg-black"
                     />
+                  ) : null}
+
+                  {rev.adminReply ? (
+                    <div className="rounded-2xl border border-emerald-200/80 bg-hills-green-soft/60 p-3 text-xs">
+                      <p className="font-bold text-hills-forest">Reply from Organic HILLS™</p>
+                      <p className="mt-1 leading-relaxed text-hills-secondary">{rev.adminReply}</p>
+                    </div>
                   ) : null}
                 </div>
               </div>

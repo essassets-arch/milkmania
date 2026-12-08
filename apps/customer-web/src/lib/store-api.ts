@@ -106,13 +106,43 @@ export interface FaqItemPublic {
   answer: string;
 }
 
+export interface PublicReviewSummary {
+  totalCount: number;
+  averageRating: number;
+  ratingBreakdown: Record<'5' | '4' | '3' | '2' | '1', number>;
+}
+
 export interface PublicReviewItem {
   id: string;
   customerName: string;
   rating: number;
   comment: string | null;
+  addonOrderId?: string | null;
+  orderNumber?: string | null;
+  addonProductId?: string | null;
+  productName?: string | null;
+  isVerifiedPurchase?: boolean;
   mediaType: 'NONE' | 'PHOTO' | 'VIDEO';
   mediaUrl: string | null;
+  adminReply?: string | null;
+  repliedAt?: string | null;
+  createdAt: string;
+}
+
+export interface CustomerMyReviewItem {
+  id: string;
+  rating: number;
+  comment: string | null;
+  addonOrderId: string | null;
+  orderNumber: string | null;
+  addonProductId: string | null;
+  productName: string | null;
+  mediaType: 'NONE' | 'PHOTO' | 'VIDEO';
+  mediaUrl: string | null;
+  isApproved: boolean;
+  statusLabel: string;
+  adminReply: string | null;
+  repliedAt: string | null;
   createdAt: string;
 }
 
@@ -853,14 +883,42 @@ export const storeApi = {
   getPublicFaqs() {
     return storeFetch<{ items: FaqItemPublic[] }>('/policies/faqs/public');
   },
-  getPublicReviews() {
-    return storeFetch<{ items: PublicReviewItem[] }>('/reviews/public');
+  getPublicReviews(params?: {
+    productId?: string;
+    rating?: number;
+    hasMedia?: boolean;
+    limit?: number;
+  }) {
+    const qs = new URLSearchParams();
+    if (params?.productId) qs.set('productId', params.productId);
+    if (params?.rating) qs.set('rating', String(params.rating));
+    if (params?.hasMedia) qs.set('hasMedia', 'true');
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return storeFetch<{ summary?: PublicReviewSummary; items: PublicReviewItem[] }>(
+      `/reviews/public${suffix}`,
+    );
   },
-  async submitReview(params: { rating: number; comment?: string; media?: File | null }) {
+  getMyReviews() {
+    return storeFetch<{ items: CustomerMyReviewItem[] }>('/reviews/my');
+  },
+  async submitReview(params: {
+    rating: number;
+    comment?: string;
+    addonOrderId?: string;
+    addonProductId?: string;
+    media?: File | null;
+  }) {
     const form = new FormData();
     form.append('rating', String(params.rating));
     if (params.comment?.trim()) {
       form.append('comment', params.comment.trim());
+    }
+    if (params.addonOrderId?.trim()) {
+      form.append('addonOrderId', params.addonOrderId.trim());
+    }
+    if (params.addonProductId?.trim()) {
+      form.append('addonProductId', params.addonProductId.trim());
     }
     if (params.media) {
       form.append('media', params.media);
@@ -876,7 +934,14 @@ export const storeApi = {
       } | null;
       throw new Error(err?.userMessage || getPlainErrorMessage(err?.code));
     }
-    return (await res.json()) as { id: string; rating: number; mediaUrl: string | null };
+    return (await res.json()) as {
+      id: string;
+      rating: number;
+      isApproved: boolean;
+      statusLabel: string;
+      message: string;
+      mediaUrl: string | null;
+    };
   },
   redeemVoucherToWallet(code: string) {
     return storeFetch<{

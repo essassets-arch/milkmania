@@ -188,6 +188,7 @@ model User {
   updatedPolicies            PolicyDocument[]               @relation("PolicyUpdatedBy")
   recordedPartnerCashEntries DeliveryPartnerCashEntry[]     @relation("PartnerCashRecordedBy")
   voidedPartnerCashEntries   DeliveryPartnerCashEntry[]     @relation("PartnerCashVoidedBy")
+  repliedReviews             CustomerReview[]               @relation("ReviewRepliedBy")
 
   @@index([role, isActive, deletedAt])
   @@index([phone, deletedAt])
@@ -570,6 +571,7 @@ model AddonProduct {
 
   promoBanners PromoBanner[]
   orderItems   AddonOrderItem[]
+  reviews      CustomerReview[]
 
   @@index([isActive, category, sortOrder, deletedAt])
   @@map("addon_products")
@@ -620,6 +622,7 @@ model AddonOrder {
   items               AddonOrderItem[]
   ledgerEntries       LedgerEntry[]
   paymentTransactions PaymentTransaction[]
+  reviews             CustomerReview[]
 
   @@index([customerId, createdAt(sort: Desc)])
   @@index([status, createdAt(sort: Desc)])
@@ -1004,23 +1007,31 @@ model StaffRole {
 }
 
 model CustomerReview {
-  id             String          @id @default(cuid())
-  customerId     String          @map("customer_id")
-  addonOrderId   String?         @map("addon_order_id")
-  addonProductId String?         @map("addon_product_id")
-  rating         Int
-  comment        String?
-  mediaFileKey   String?         @map("media_file_key")
-  mediaMimeType  String?         @map("media_mime_type")
-  mediaType      ReviewMediaType @default(NONE) @map("media_type")
-  isApproved     Boolean         @default(true) @map("is_approved")
-  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id              String          @id @default(cuid())
+  customerId      String          @map("customer_id")
+  addonOrderId    String?         @map("addon_order_id")
+  addonProductId  String?         @map("addon_product_id")
+  rating          Int
+  comment         String?
+  mediaFileKey    String?         @map("media_file_key")
+  mediaMimeType   String?         @map("media_mime_type")
+  mediaType       ReviewMediaType @default(NONE) @map("media_type")
+  isApproved      Boolean         @default(false) @map("is_approved")
+  adminReply      String?         @map("admin_reply")
+  repliedAt       DateTime?       @map("replied_at") @db.Timestamptz(6)
+  repliedByUserId String?         @map("replied_by_user_id")
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  customer CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  customer      CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  addonOrder    AddonOrder?     @relation(fields: [addonOrderId], references: [id], onDelete: SetNull)
+  addonProduct  AddonProduct?   @relation(fields: [addonProductId], references: [id], onDelete: SetNull)
+  repliedByUser User?           @relation("ReviewRepliedBy", fields: [repliedByUserId], references: [id], onDelete: SetNull)
 
   @@index([isApproved, createdAt(sort: Desc)])
   @@index([customerId, createdAt(sort: Desc)])
+  @@index([addonProductId, isApproved, createdAt(sort: Desc)])
+  @@index([addonOrderId])
   @@map("customer_reviews")
 }
 

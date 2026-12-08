@@ -1323,26 +1323,58 @@ export const ticketsApi = {
   },
 };
 
+export interface AdminReviewSummaryDto {
+  total: number;
+  publishedCount: number;
+  pendingCount: number;
+  unrepliedCount: number;
+  averageRating: number;
+}
+
 export interface AdminReviewDto {
   id: string;
+  customerId?: string;
   customerName: string;
   customerPhone: string;
+  addonOrderId?: string | null;
+  orderNumber?: string | null;
+  addonProductId?: string | null;
+  productName?: string | null;
   rating: number;
   comment: string | null;
   mediaType: 'NONE' | 'PHOTO' | 'VIDEO';
   mediaUrl: string | null;
   isApproved: boolean;
+  statusLabel?: string;
+  adminReply?: string | null;
+  repliedAt?: string | null;
+  repliedByName?: string | null;
   createdAt: string;
 }
 
 export const reviewsApi = {
   list(signal?: AbortSignal) {
-    return apiRequest<{ items: AdminReviewDto[] }>('/reviews', { signal });
+    return apiRequest<{ summary?: AdminReviewSummaryDto; items: AdminReviewDto[] }>(
+      '/reviews',
+      { signal },
+    );
   },
   moderate(id: string, isApproved: boolean) {
     return apiRequest(`/reviews/${id}/moderate`, {
       method: 'PATCH',
       body: { isApproved },
+    });
+  },
+  reply(id: string, adminReply: string) {
+    return apiRequest<{
+      id: string;
+      adminReply: string | null;
+      repliedAt: string | null;
+      repliedByName: string | null;
+      message: string;
+    }>(`/reviews/${id}/reply`, {
+      method: 'PATCH',
+      body: { adminReply },
     });
   },
   remove(id: string) {

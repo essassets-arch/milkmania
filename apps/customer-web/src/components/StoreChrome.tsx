@@ -16,6 +16,7 @@ import {
   Package,
   ShieldCheck,
   ShoppingBag,
+  Star,
   Store,
   Truck,
   User,
@@ -75,6 +76,7 @@ export function StoreHeader() {
   const isHome = pathname === '/' || pathname === '/store';
   const isMilkPlan = pathname.includes('/milk-plan');
   const isOrders = pathname.includes('/orders');
+  const isReviews = pathname.includes('/reviews');
   const isSupport = pathname.includes('/support');
 
   const [signingOut, setSigningOut] = useState(false);
@@ -91,11 +93,14 @@ export function StoreHeader() {
 
   const ordersNavLabel =
     locale === 'gu' ? 'ઓર્ડર અને વોલેટ' : locale === 'hi' ? 'ऑर्डर और वॉलेट' : 'Orders & Wallet';
+  const reviewsNavLabel =
+    locale === 'gu' ? 'રિવ્યુ' : locale === 'hi' ? 'रिव्यू' : 'Reviews';
 
   const navItems = [
     { href: '/', label: t.farmStore, active: isHome },
     { href: '/milk-plan', label: t.milkCalendar, active: isMilkPlan },
     { href: '/orders', label: ordersNavLabel, active: isOrders },
+    { href: '/reviews', label: reviewsNavLabel, active: isReviews },
     { href: '/support', label: t.billsHelp, active: isSupport },
   ];
 
@@ -345,8 +350,8 @@ export function StoreFooter() {
                 </Link>
               </li>
               <li>
-                <Link href="/#customer-reviews" className="hover:text-white hover:underline">
-                  Verified Family Stories
+                <Link href="/reviews" className="hover:text-white hover:underline">
+                  Customer Reviews &amp; Stories
                 </Link>
               </li>
             </ul>
@@ -489,6 +494,12 @@ export function MobileBottomNav() {
       active: pathname.includes('/orders'),
     },
     {
+      href: '/reviews',
+      label: 'Reviews',
+      icon: Star,
+      active: pathname.includes('/reviews'),
+    },
+    {
       href: '/support',
       label: 'Help',
       icon: LifeBuoy,
@@ -501,7 +512,7 @@ export function MobileBottomNav() {
       aria-label="Mobile storefront navigation"
       className="fixed inset-x-0 bottom-0 z-30 border-t border-hills-border bg-white/95 backdrop-blur-md md:hidden"
     >
-      <div className="mx-auto grid max-w-md grid-cols-4 px-2 py-1.5">
+      <div className="mx-auto grid max-w-md grid-cols-5 px-1.5 py-1.5">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           return (

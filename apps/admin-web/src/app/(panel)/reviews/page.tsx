@@ -1,7 +1,20 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Eye, EyeOff, RefreshCw, Search, Star, Trash2, X } from 'lucide-react';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import {
+  CheckCircle2,
+  EyeOff,
+  MessageSquareReply,
+  Package,
+  Receipt,
+  RefreshCw,
+  Search,
+  Send,
+  Star,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { reviewsApi, type AdminReviewDto } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import { resolveAdminMediaUrl } from '@/lib/env';
@@ -11,20 +24,41 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
 
-export default function ReviewsPage() {
+type StatusTab = 'ALL' | 'PENDING' | 'PUBLISHED' | 'UNREPLIED';
+
+function ReviewsPageContent() {
+  const searchParams = useSearchParams();
   const { showToast } = useToast();
+
+  const initialFilter = (() => {
+    const raw = (searchParams.get('status') ?? '').toUpperCase();
+    if (raw === 'PENDING' || raw === 'HIDDEN') return 'PENDING';
+    if (raw === 'PUBLISHED') return 'PUBLISHED';
+    if (raw === 'UNREPLIED') return 'UNREPLIED';
+    return 'ALL';
+  })();
+
   const [items, setItems] = useState<AdminReviewDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'PUBLISHED' | 'HIDDEN'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<StatusTab>(initialFilter);
   const [ratingFilter, setRatingFilter] = useState<number>(0);
+
+  const [replyOpenId, setReplyOpenId] = useState<string | null>(null);
+  const [replyDraft, setReplyDraft] = useState<string>('');
 
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [lightboxCaption, setLightboxCaption] = useState<string>('');
   const [deleteTarget, setDeleteTarget] = useState<AdminReviewDto | null>(null);
+
+  const notifyBadgeRefresh = () => {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('oh-badges-refresh'));
+    }
+  };
 
   const loadReviews = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
@@ -58,23 +92,28 @@ export default function ReviewsPage() {
   const summary = useMemo(() => {
     const total = items.length;
     const published = items.filter((r) => r.isApproved).length;
-    const hidden = total - published;
+    const pending = total - published;
+    const unreplied = items.filter((r) => !r.adminReply?.trim()).length;
     const avg =
       total > 0 ? (items.reduce((acc, r) => acc + r.rating, 0) / total).toFixed(1) : '—';
-    return { total, published, hidden, avg };
+    return { total, published, pending, unreplied, avg };
   }, [items]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((r) => {
       if (statusFilter === 'PUBLISHED' && !r.isApproved) return false;
-      if (statusFilter === 'HIDDEN' && r.isApproved) return false;
+      if (statusFilter === 'PENDING' && r.isApproved) return false;
+      if (statusFilter === 'UNREPLIED' && Boolean(r.adminReply?.trim())) return false;
       if (ratingFilter > 0 && r.rating !== ratingFilter) return false;
       if (
         q &&
         !r.customerName.toLowerCase().includes(q) &&
         !r.customerPhone.toLowerCase().includes(q) &&
-        !(r.comment ?? '').toLowerCase().includes(q)
+        !(r.comment ?? '').toLowerCase().includes(q) &&
+        !(r.productName ?? '').toLowerCase().includes(q) &&
+        !(r.orderNumber ?? '').toLowerCase().includes(q) &&
+        !(r.adminReply ?? '').toLowerCase().includes(q)
       ) {
         return false;
       }
@@ -87,11 +126,36 @@ export default function ReviewsPage() {
     setBusyId(review.id);
     try {
       await reviewsApi.moderate(review.id, !review.isApproved);
-      showToast(review.isApproved ? 'Review hidden from storefront.' : 'Review published.');
+      showToast(
+        review.isApproved
+          ? 'Review hidden from storefront.'
+          : 'Review approved and published to the storefront.',
+      );
       await loadReviews();
+      notifyBadgeRefresh();
     } catch (err) {
       showToast(
         err instanceof ApiClientError ? err.userMessage : 'Could not update review.',
+        'error',
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleSaveReply = async (review: AdminReviewDto, nextText: string) => {
+    if (busyId) return;
+    setBusyId(review.id);
+    try {
+      const res = await reviewsApi.reply(review.id, nextText);
+      showToast(res.message || 'Official reply saved.');
+      setReplyOpenId(null);
+      setReplyDraft('');
+      await loadReviews();
+      notifyBadgeRefresh();
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError ? err.userMessage : 'Could not save reply right now.',
         'error',
       );
     } finally {
@@ -107,6 +171,7 @@ export default function ReviewsPage() {
       showToast('Review permanently deleted.');
       setDeleteTarget(null);
       await loadReviews();
+      notifyBadgeRefresh();
     } catch (err) {
       showToast(
         err instanceof ApiClientError ? err.userMessage : 'Could not delete review.',
@@ -122,10 +187,11 @@ export default function ReviewsPage() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-hills-text">
-            Customer Photo &amp; Video Reviews
+            Customer Reviews &amp; Replies
           </h1>
           <p className="mt-0.5 text-sm text-hills-secondary">
-            Preview customer photos &amp; videos, publish to storefront, or remove spam
+            Approve customer ratings, inspect linked orders &amp; photos/videos, and post official
+            Organic HILLS™ replies
           </p>
         </div>
         <button
@@ -144,13 +210,15 @@ export default function ReviewsPage() {
           <p className="text-xs text-hills-secondary">Total Reviews</p>
           <p className="mt-1 text-2xl font-bold tabular-nums text-hills-text">{summary.total}</p>
         </div>
-        <div className="rounded-2xl border border-hills-border bg-hills-surface p-4">
-          <p className="text-xs text-hills-secondary">Published on Store</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums text-hills-green">{summary.published}</p>
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
+          <p className="text-xs font-medium text-amber-900">Waiting for Approval</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-amber-800">{summary.pending}</p>
         </div>
         <div className="rounded-2xl border border-hills-border bg-hills-surface p-4">
-          <p className="text-xs text-hills-secondary">Hidden</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums text-hills-muted">{summary.hidden}</p>
+          <p className="text-xs text-hills-secondary">Published on Store</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-hills-green">
+            {summary.published}
+          </p>
         </div>
         <div className="rounded-2xl border border-hills-border bg-hills-surface p-4">
           <p className="text-xs text-hills-secondary">Average Rating</p>
@@ -169,23 +237,30 @@ export default function ReviewsPage() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by customer name, phone, or comment..."
+            placeholder="Search customer, phone, product, order #, or comment..."
             className="w-full rounded-xl border border-hills-border bg-white py-2 pl-9 pr-3 text-sm"
           />
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {(['ALL', 'PUBLISHED', 'HIDDEN'] as const).map((tab) => (
+          {(
+            [
+              { key: 'ALL', label: `All (${summary.total})` },
+              { key: 'PENDING', label: `Waiting Approval (${summary.pending})` },
+              { key: 'PUBLISHED', label: `Published (${summary.published})` },
+              { key: 'UNREPLIED', label: `Needs Reply (${summary.unreplied})` },
+            ] as const
+          ).map((tab) => (
             <button
-              key={tab}
+              key={tab.key}
               type="button"
-              onClick={() => setStatusFilter(tab)}
+              onClick={() => setStatusFilter(tab.key)}
               className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
-                statusFilter === tab
+                statusFilter === tab.key
                   ? 'bg-hills-green text-white'
                   : 'border border-hills-border bg-white text-hills-secondary hover:bg-hills-subtle'
               }`}
             >
-              {tab === 'ALL' ? 'All' : tab === 'PUBLISHED' ? 'Published' : 'Hidden'}
+              {tab.label}
             </button>
           ))}
           <select
@@ -213,7 +288,7 @@ export default function ReviewsPage() {
           title={items.length === 0 ? 'No customer reviews yet' : 'No matching reviews'}
           description={
             items.length === 0
-              ? 'Photo and video reviews submitted by customers on the storefront appear here for moderation.'
+              ? 'Reviews submitted by customers on the storefront appear here for approval and replies.'
               : 'Try adjusting your search or filter selections.'
           }
         />
@@ -222,10 +297,15 @@ export default function ReviewsPage() {
           {filtered.map((r) => {
             const mediaSrc = resolveAdminMediaUrl(r.mediaUrl);
             const isBusy = busyId === r.id;
+            const isReplying = replyOpenId === r.id;
             return (
               <div
                 key={r.id}
-                className="flex flex-col justify-between rounded-2xl border border-hills-border bg-hills-surface p-5 space-y-3"
+                className={`flex flex-col justify-between rounded-2xl border p-5 space-y-3 ${
+                  r.isApproved
+                    ? 'border-hills-border bg-hills-surface'
+                    : 'border-amber-200 bg-amber-50/30'
+                }`}
               >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-2">
@@ -236,31 +316,48 @@ export default function ReviewsPage() {
                       </p>
                     </div>
                     <StatusBadge
-                      label={r.isApproved ? 'Published' : 'Hidden'}
-                      tone={r.isApproved ? 'green' : 'neutral'}
+                      label={r.isApproved ? 'Published' : 'Waiting for approval'}
+                      tone={r.isApproved ? 'green' : 'amber'}
                     />
                   </div>
 
-                  <div className="flex items-center gap-1 text-amber-500">
-                    {Array.from({ length: 5 }).map((_, idx) => (
-                      <Star
-                        key={idx}
-                        className={`h-4 w-4 ${
-                          idx < r.rating ? 'fill-amber-400 text-amber-400' : 'text-stone-300'
-                        }`}
-                      />
-                    ))}
-                    <span className="ml-1 text-xs font-bold text-hills-text">{r.rating} / 5</span>
+                  {/* Rating + Linked Product/Order chips */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex items-center gap-0.5 text-amber-500">
+                      {Array.from({ length: 5 }).map((_, idx) => (
+                        <Star
+                          key={idx}
+                          className={`h-4 w-4 ${
+                            idx < r.rating ? 'fill-amber-400 text-amber-400' : 'text-stone-300'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <span className="text-xs font-bold text-hills-text">{r.rating} / 5</span>
                     {r.mediaType !== 'NONE' ? (
-                      <span className="ml-2 rounded-full bg-hills-green-soft px-2 py-0.5 text-[10px] font-semibold text-hills-green">
+                      <span className="rounded-full bg-hills-green-soft px-2 py-0.5 text-[10px] font-semibold text-hills-green">
                         {r.mediaType === 'VIDEO' ? 'Video' : 'Photo'}
+                      </span>
+                    ) : null}
+                    {r.productName ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-hills-border bg-white px-2.5 py-0.5 text-[10px] font-semibold text-hills-secondary">
+                        <Package className="h-3 w-3 text-hills-green" />
+                        {r.productName}
+                      </span>
+                    ) : null}
+                    {r.orderNumber ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-hills-border bg-white px-2.5 py-0.5 text-[10px] font-semibold text-hills-secondary">
+                        <Receipt className="h-3 w-3 text-hills-green" />
+                        Order #{r.orderNumber}
                       </span>
                     ) : null}
                   </div>
 
                   {r.comment ? (
                     <p className="text-sm leading-relaxed text-hills-secondary">{r.comment}</p>
-                  ) : null}
+                  ) : (
+                    <p className="text-xs italic text-hills-muted">No written comment added.</p>
+                  )}
 
                   {mediaSrc && r.mediaType === 'PHOTO' ? (
                     <button
@@ -290,27 +387,120 @@ export default function ReviewsPage() {
                       />
                     </div>
                   ) : null}
+
+                  {/* Existing Official Reply */}
+                  {r.adminReply && !isReplying ? (
+                    <div className="rounded-xl border border-emerald-200 bg-hills-green-soft/60 p-3 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-semibold text-hills-forest">
+                          Official Organic HILLS™ Reply
+                          {r.repliedByName ? ` · ${r.repliedByName}` : ''}
+                        </p>
+                        {r.repliedAt ? (
+                          <span className="text-[10px] text-hills-muted">
+                            {formatIstDateTime(r.repliedAt)}
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="mt-1 leading-relaxed text-hills-secondary">{r.adminReply}</p>
+                    </div>
+                  ) : null}
+
+                  {/* Inline Reply Editor */}
+                  {isReplying ? (
+                    <div className="rounded-xl border border-emerald-200 bg-white p-3 space-y-2.5">
+                      <label className="block text-xs font-semibold text-hills-text">
+                        Official Reply (visible to the customer and on published reviews)
+                      </label>
+                      <textarea
+                        rows={3}
+                        maxLength={1000}
+                        value={replyDraft}
+                        onChange={(e) => setReplyDraft(e.target.value)}
+                        placeholder="Thank the customer or address their feedback..."
+                        className="w-full rounded-xl border border-hills-border bg-hills-canvas/40 px-3 py-2 text-xs text-hills-text focus:border-hills-green focus:bg-white focus:outline-none"
+                      />
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={isBusy || !replyDraft.trim()}
+                            onClick={() => void handleSaveReply(r, replyDraft)}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-hills-green px-3 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-50"
+                          >
+                            <Send className="h-3.5 w-3.5" />
+                            Save Reply
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => {
+                              setReplyOpenId(null);
+                              setReplyDraft('');
+                            }}
+                            className="rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs font-medium text-hills-secondary hover:bg-hills-subtle"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                        {r.adminReply ? (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleSaveReply(r, '')}
+                            className="text-xs font-medium text-hills-danger hover:underline"
+                          >
+                            Clear reply
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
 
-                <div className="flex items-center justify-between gap-2 border-t border-hills-border pt-3">
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => void handleModerate(r)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle disabled:opacity-50"
-                  >
-                    {r.isApproved ? (
-                      <>
-                        <EyeOff className="h-3.5 w-3.5" />
-                        Hide from Store
-                      </>
-                    ) : (
-                      <>
-                        <Eye className="h-3.5 w-3.5 text-hills-green" />
-                        Publish to Store
-                      </>
-                    )}
-                  </button>
+                {/* Action Footer */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hills-border pt-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void handleModerate(r)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-50 ${
+                        r.isApproved
+                          ? 'border border-hills-border bg-white text-hills-text hover:bg-hills-subtle'
+                          : 'bg-hills-green text-white hover:bg-hills-green-hover'
+                      }`}
+                    >
+                      {r.isApproved ? (
+                        <>
+                          <EyeOff className="h-3.5 w-3.5" />
+                          Hide from Store
+                        </>
+                      ) : (
+                        <>
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          Approve &amp; Publish
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => {
+                        if (isReplying) {
+                          setReplyOpenId(null);
+                          setReplyDraft('');
+                        } else {
+                          setReplyOpenId(r.id);
+                          setReplyDraft(r.adminReply ?? '');
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle disabled:opacity-50"
+                    >
+                      <MessageSquareReply className="h-3.5 w-3.5 text-hills-green" />
+                      {r.adminReply ? 'Edit Reply' : 'Reply'}
+                    </button>
+                  </div>
                   <button
                     type="button"
                     disabled={isBusy}
@@ -374,5 +564,13 @@ export default function ReviewsPage() {
         onConfirm={() => void handleDelete()}
       />
     </div>
+  );
+}
+
+export default function ReviewsPage() {
+  return (
+    <Suspense fallback={<TableSkeleton rows={4} cols={4} />}>
+      <ReviewsPageContent />
+    </Suspense>
   );
 }

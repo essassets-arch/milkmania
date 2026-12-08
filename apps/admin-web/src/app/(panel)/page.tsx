@@ -14,6 +14,7 @@ import {
   RefreshCw,
   ShoppingBag,
   Sparkles,
+  Star,
   Users,
 } from 'lucide-react';
 import {
@@ -22,9 +23,11 @@ import {
   financeApi,
   ordersApi,
   p2pApi,
+  reviewsApi,
   supplyApi,
   ticketsApi,
   vendorOpsApi,
+  type AdminReviewDto,
   type SupportTicketDto,
 } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
@@ -86,6 +89,7 @@ export default function AdminOverviewPage() {
     items: AddonOrderDto[];
   }>({ total: 0, items: [] });
   const [openTickets, setOpenTickets] = useState<SupportTicketDto[]>([]);
+  const [pendingReviews, setPendingReviews] = useState<AdminReviewDto[]>([]);
   const [recentActivity, setRecentActivity] = useState<AuditLogDto[]>([]);
 
   const loadData = useCallback(
@@ -103,6 +107,7 @@ export default function AdminOverviewPage() {
           ticketRes,
           vendorRes,
           tomorrowDemandRes,
+          reviewsRes,
         ] = await Promise.all([
           financeApi.getSummary(dateBounds, signal).catch(() => null),
           supplyApi.getReconciliation(todayIst, signal).catch(() => null),
@@ -119,6 +124,7 @@ export default function AdminOverviewPage() {
           ticketsApi.list('OPEN', signal).catch(() => null),
           vendorOpsApi.getReconciliation(todayIst, signal).catch(() => null),
           vendorOpsApi.getDemand(tomorrowIst, signal).catch(() => null),
+          reviewsApi.list(signal).catch(() => null),
         ]);
 
         setSummary(sumRes);
@@ -141,6 +147,7 @@ export default function AdminOverviewPage() {
             : { total: 0, items: [] },
         );
         setOpenTickets(ticketRes?.items ?? []);
+        setPendingReviews((reviewsRes?.items ?? []).filter((r) => !r.isApproved));
         setRecentActivity(actRes?.items ?? []);
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -173,6 +180,7 @@ export default function AdminOverviewPage() {
     placedOrders.total +
     openTickets.length +
     pendingLeakages.length +
+    pendingReviews.length +
     tomorrowExtraChanges.length +
     (tomorrowUnassignedCount > 0 ? 1 : 0);
 
@@ -599,6 +607,28 @@ export default function AdminOverviewPage() {
                 </div>
                 <span className="shrink-0 text-xs font-semibold text-hills-green">
                   Reply →
+                </span>
+              </Link>
+            ))}
+
+            {pendingReviews.slice(0, 3).map((rev) => (
+              <Link
+                key={rev.id}
+                href="/reviews?status=PENDING"
+                className="flex items-center justify-between gap-3 rounded-xl border border-amber-200/80 bg-amber-50/50 px-3.5 py-2.5 transition hover:bg-amber-50"
+              >
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 truncate text-sm font-medium text-hills-text">
+                    <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-500" />
+                    Approve review ({rev.rating}★): {rev.customerName}
+                  </p>
+                  <p className="truncate text-xs text-hills-secondary">
+                    {rev.productName ? `${rev.productName} · ` : ''}
+                    {rev.comment || 'Customer submitted a star rating'}
+                  </p>
+                </div>
+                <span className="shrink-0 text-xs font-semibold text-hills-green">
+                  Moderate →
                 </span>
               </Link>
             ))}
