@@ -108,6 +108,10 @@ export interface EffectiveCustomerDay {
   totalPouches: number;
   totalLitresMl: number;
   estimatedAmountMinor: number;
+  baselinePouches: number;
+  baselineLitresMl: number;
+  deltaPouches: number;
+  deltaLitresMl: number;
 }
 
 export interface ResolveDayInput {
@@ -149,8 +153,34 @@ export function resolveEffectiveDayFromData(
       totalPouches: 0,
       totalLitresMl: 0,
       estimatedAmountMinor: 0,
+      baselinePouches: 0,
+      baselineLitresMl: 0,
+      deltaPouches: 0,
+      deltaLitresMl: 0,
     };
   }
+
+  const baselineScheduledRows = defaultPlan.filter((row) =>
+    isDeliveryScheduledByFrequency(
+      date,
+      ((row.frequency as SubscriptionFrequency | null | undefined) ?? 'DAILY'),
+      (row.frequencyConfigJson as FrequencyConfig | null | undefined) ?? null,
+    ),
+  );
+  const baselineActiveRows = baselineScheduledRows.filter(
+    (row) =>
+      row.quantity > 0 &&
+      row.milkPouch.deletedAt === null &&
+      row.milkPouch.isActive === true,
+  );
+  const baselinePouches = baselineActiveRows.reduce(
+    (acc, row) => acc + row.quantity,
+    0,
+  );
+  const baselineLitresMl = baselineActiveRows.reduce(
+    (acc, row) => acc + row.milkPouch.volumeMl * row.quantity,
+    0,
+  );
 
   const activeLeave = leaves.find(
     (leave) =>
@@ -171,19 +201,15 @@ export function resolveEffectiveDayFromData(
       totalPouches: 0,
       totalLitresMl: 0,
       estimatedAmountMinor: 0,
+      baselinePouches,
+      baselineLitresMl,
+      deltaPouches: -baselinePouches,
+      deltaLitresMl: -baselineLitresMl,
     };
   }
 
   const hasOverride = dateOverrides.length > 0;
-  const rawRows = hasOverride
-    ? dateOverrides
-    : defaultPlan.filter((row) =>
-        isDeliveryScheduledByFrequency(
-          date,
-          ((row.frequency as SubscriptionFrequency | null | undefined) ?? 'DAILY'),
-          (row.frequencyConfigJson as FrequencyConfig | null | undefined) ?? null,
-        ),
-      );
+  const rawRows = hasOverride ? dateOverrides : baselineScheduledRows;
   const source: EffectiveMilkSource = hasOverride ? 'OVERRIDE' : 'DEFAULT_PLAN';
 
   const activeItems = rawRows
@@ -235,6 +261,10 @@ export function resolveEffectiveDayFromData(
     totalPouches,
     totalLitresMl,
     estimatedAmountMinor,
+    baselinePouches,
+    baselineLitresMl,
+    deltaPouches: totalPouches - baselinePouches,
+    deltaLitresMl: totalLitresMl - baselineLitresMl,
   };
 }
 

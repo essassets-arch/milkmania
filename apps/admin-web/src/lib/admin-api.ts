@@ -42,6 +42,7 @@ import type {
   SupplyReconciliationDto,
   SupplyRecordDto,
   TestPointResultDto,
+  VendorDemandDto,
   VendorProfileDto,
   VendorReconciliationDto,
 } from './types';
@@ -970,6 +971,42 @@ export const vendorOpsApi = {
   deleteVendor(id: string) {
     return apiRequest<{ deleted: true; id: string }>(`/vendor/vendors/${id}`, {
       method: 'DELETE',
+    });
+  },
+  getDemand(date?: string, signal?: AbortSignal) {
+    return apiRequest<VendorDemandDto>(
+      `/vendor/demand${buildQueryString({ date })}`,
+      { signal },
+    );
+  },
+  upsertBatch(body: {
+    supplyDate: string;
+    totalImportedPouches: number;
+    totalImportedVolumeMl?: number;
+    vendorId?: string;
+    notes?: string;
+  }) {
+    return apiRequest<{
+      id: string;
+      vendorId: string;
+      supplyDate: string;
+      totalImportedPouches: number;
+      totalImportedVolumeMl: number;
+      notes: string | null;
+    }>('/vendor/batches', { method: 'POST', body });
+  },
+  setAllocations(
+    batchId: string,
+    allocations: Array<{
+      deliveryBoyId: string;
+      allocatedPouches: number;
+      allocatedVolumeMl?: number;
+      notes?: string;
+    }>,
+  ) {
+    return apiRequest(`/vendor/batches/${batchId}/allocations`, {
+      method: 'POST',
+      body: { allocations },
     });
   },
   getReconciliation(date?: string, signal?: AbortSignal) {

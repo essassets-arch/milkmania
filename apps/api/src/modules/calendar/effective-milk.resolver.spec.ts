@@ -311,6 +311,58 @@ describe('resolveEffectiveDayFromData', () => {
     expect(day10.items[0]?.priceMinor).toBe(8000);
     expect(day10.estimatedAmountMinor).toBe(16000);
   });
+
+  it('computes baseline and delta pouches/litres accurately for bulk extra, reduced, zero, and leave days', () => {
+    const defaultPlan = [{ milkPouchId: 'pouch_1l', quantity: 1, milkPouch: pouch1L }];
+
+    const extraDay = resolveEffectiveDayFromData({
+      date: '2026-12-09',
+      approvalStatus: CustomerApprovalStatus.APPROVED,
+      deletedAt: null,
+      defaultPlan,
+      dateOverrides: [{ milkPouchId: 'pouch_1l', quantity: 6, milkPouch: pouch1L }],
+      leaves: [],
+    });
+    expect(extraDay.source).toBe('OVERRIDE');
+    expect(extraDay.baselinePouches).toBe(1);
+    expect(extraDay.baselineLitresMl).toBe(1000);
+    expect(extraDay.totalPouches).toBe(6);
+    expect(extraDay.totalLitresMl).toBe(6000);
+    expect(extraDay.deltaPouches).toBe(5);
+    expect(extraDay.deltaLitresMl).toBe(5000);
+
+    const zeroDay = resolveEffectiveDayFromData({
+      date: '2026-12-10',
+      approvalStatus: CustomerApprovalStatus.APPROVED,
+      deletedAt: null,
+      defaultPlan,
+      dateOverrides: [{ milkPouchId: 'pouch_1l', quantity: 0, milkPouch: pouch1L }],
+      leaves: [],
+    });
+    expect(zeroDay.baselineLitresMl).toBe(1000);
+    expect(zeroDay.totalLitresMl).toBe(0);
+    expect(zeroDay.deltaLitresMl).toBe(-1000);
+
+    const leaveDay = resolveEffectiveDayFromData({
+      date: '2026-12-11',
+      approvalStatus: CustomerApprovalStatus.APPROVED,
+      deletedAt: null,
+      defaultPlan,
+      dateOverrides: [],
+      leaves: [
+        {
+          id: 'lv_1',
+          startDate: '2026-12-11',
+          endDate: '2026-12-11',
+          reason: 'Trip',
+          isCancelled: false,
+        },
+      ],
+    });
+    expect(leaveDay.onLeave).toBe(true);
+    expect(leaveDay.baselineLitresMl).toBe(1000);
+    expect(leaveDay.deltaLitresMl).toBe(-1000);
+  });
 });
 
 describe('EffectiveMilkResolver.resolveForCustomersInDateRange', () => {

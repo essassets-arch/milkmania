@@ -371,6 +371,35 @@ export class SupplyService {
           id: true,
           approvalStatus: true,
           deletedAt: true,
+          addressLine: true,
+          pincode: true,
+          assignedDeliveryBoyId: true,
+          user: { select: { fullName: true, phone: true } },
+          zone: {
+            select: {
+              id: true,
+              name: true,
+              assignedDeliveryBoyId: true,
+              isActive: true,
+              deletedAt: true,
+              assignedDeliveryBoy: {
+                select: {
+                  id: true,
+                  isActive: true,
+                  deletedAt: true,
+                  user: { select: { fullName: true, isActive: true, deletedAt: true } },
+                },
+              },
+            },
+          },
+          assignedDeliveryBoy: {
+            select: {
+              id: true,
+              isActive: true,
+              deletedAt: true,
+              user: { select: { fullName: true, isActive: true, deletedAt: true } },
+            },
+          },
         },
       }),
       this.prisma.dailyDeliveryRecord.findMany({
@@ -402,21 +431,129 @@ export class SupplyService {
     >();
 
     let scheduledDemandMl = 0;
+    let baselineDemandMl = 0;
+    let extraDemandCount = 0;
+    let extraDemandVolumeMl = 0;
+    let unassignedCustomerCount = 0;
+    let unassignedDemandMl = 0;
     let activeCustomerCount = 0;
     let onLeaveCustomerCount = 0;
     const customerAmounts: number[] = [];
+    const customDemandChanges: Array<{
+      customerId: string;
+      fullName: string;
+      phone: string;
+      addressLine: string;
+      pincode: string | null;
+      zoneName: string | null;
+      deliveryBoyId: string | null;
+      deliveryBoyName: string | null;
+      changeType: 'EXTRA' | 'REDUCED' | 'SKIPPED';
+      baselinePouches: number;
+      baselineVolumeMl: number;
+      requestedPouches: number;
+      requestedVolumeMl: number;
+      deltaPouches: number;
+      deltaVolumeMl: number;
+      estimatedAmountMinor: number;
+      estimatedAmountFormatted: string;
+      pouchBreakdown: Array<{
+        milkPouchId: string;
+        pouchName: string;
+        volumeMl: number;
+        quantity: number;
+      }>;
+    }> = [];
 
     for (const customer of approvedCustomers) {
       const resolved = resolvedMap.get(customer.id);
       if (!resolved) continue;
+
+      const baselinePouches = resolved.baselinePouches ?? 0;
+      const baselineLitresMl = resolved.baselineLitresMl ?? 0;
+      const deltaPouches =
+        resolved.deltaPouches ?? resolved.totalPouches - baselinePouches;
+      const deltaLitresMl =
+        resolved.deltaLitresMl ?? resolved.totalLitresMl - baselineLitresMl;
+
+      baselineDemandMl += baselineLitresMl;
 
       if (resolved.onLeave) {
         onLeaveCustomerCount += 1;
         continue;
       }
 
+      const activeZone =
+        customer.zone && customer.zone.isActive && customer.zone.deletedAt === null
+          ? customer.zone
+          : null;
+      const directBoy =
+        customer.assignedDeliveryBoy &&
+        customer.assignedDeliveryBoy.isActive &&
+        customer.assignedDeliveryBoy.deletedAt === null &&
+        customer.assignedDeliveryBoy.user.isActive &&
+        customer.assignedDeliveryBoy.user.deletedAt === null
+          ? customer.assignedDeliveryBoy
+          : null;
+      const zoneBoy =
+        activeZone?.assignedDeliveryBoy &&
+        activeZone.assignedDeliveryBoy.isActive &&
+        activeZone.assignedDeliveryBoy.deletedAt === null &&
+        activeZone.assignedDeliveryBoy.user.isActive &&
+        activeZone.assignedDeliveryBoy.user.deletedAt === null
+          ? activeZone.assignedDeliveryBoy
+          : null;
+      const effectiveBoy = directBoy ?? zoneBoy;
+
+      if (
+        resolved.source === 'OVERRIDE' &&
+        (deltaLitresMl !== 0 || deltaPouches !== 0)
+      ) {
+        const changeType: 'EXTRA' | 'REDUCED' | 'SKIPPED' =
+          deltaLitresMl > 0 || (deltaLitresMl === 0 && deltaPouches > 0)
+            ? 'EXTRA'
+            : resolved.totalLitresMl === 0
+              ? 'SKIPPED'
+              : 'REDUCED';
+        if (changeType === 'EXTRA') {
+          extraDemandCount += 1;
+          extraDemandVolumeMl += Math.max(0, deltaLitresMl);
+        }
+        customDemandChanges.push({
+          customerId: customer.id,
+          fullName: customer.user.fullName,
+          phone: customer.user.phone,
+          addressLine: customer.addressLine,
+          pincode: customer.pincode ?? null,
+          zoneName: activeZone?.name ?? null,
+          deliveryBoyId: effectiveBoy?.id ?? null,
+          deliveryBoyName: effectiveBoy?.user.fullName ?? null,
+          changeType,
+          baselinePouches,
+          baselineVolumeMl: baselineLitresMl,
+          requestedPouches: resolved.totalPouches,
+          requestedVolumeMl: resolved.totalLitresMl,
+          deltaPouches,
+          deltaVolumeMl: deltaLitresMl,
+          estimatedAmountMinor: resolved.estimatedAmountMinor,
+          estimatedAmountFormatted: formatInrFromMinor(resolved.estimatedAmountMinor),
+          pouchBreakdown: resolved.items
+            .filter((item) => item.quantity > 0)
+            .map((item) => ({
+              milkPouchId: item.milkPouchId,
+              pouchName: item.pouchName,
+              volumeMl: item.volumeMl,
+              quantity: item.quantity,
+            })),
+        });
+      }
+
       if (resolved.isDeliverable) {
         activeCustomerCount += 1;
+        if (!effectiveBoy && resolved.totalLitresMl > 0) {
+          unassignedCustomerCount += 1;
+          unassignedDemandMl += resolved.totalLitresMl;
+        }
       }
 
       scheduledDemandMl += resolved.totalLitresMl;
@@ -439,6 +576,13 @@ export class SupplyService {
       }
     }
 
+    customDemandChanges.sort((a, b) => {
+      if (b.deltaVolumeMl !== a.deltaVolumeMl) {
+        return b.deltaVolumeMl - a.deltaVolumeMl;
+      }
+      return a.fullName.localeCompare(b.fullName);
+    });
+
     const totalSupplyVolumeMl = supplies.reduce(
       (acc, s) => acc + s.volumeMl,
       0,
@@ -446,6 +590,7 @@ export class SupplyService {
     const totalSupplyCostMinor = sumMinor(supplies.map((s) => s.costMinor));
     const estimatedRevenueMinor = sumMinor(customerAmounts);
     const varianceMl = totalSupplyVolumeMl - scheduledDemandMl;
+    const deltaDemandMl = scheduledDemandMl - baselineDemandMl;
 
     const demandByPouch = Array.from(demandByPouchMap.values()).sort((a, b) => {
       if (a.volumeMl !== b.volumeMl) return a.volumeMl - b.volumeMl;
@@ -468,6 +613,12 @@ export class SupplyService {
       totalLitresMl: totalSupplyVolumeMl,
       scheduledDemandMl,
       totalDemandLitresMl: scheduledDemandMl,
+      baselineDemandMl,
+      deltaDemandMl,
+      extraDemandCount,
+      extraDemandVolumeMl,
+      unassignedCustomerCount,
+      unassignedDemandMl,
       varianceMl,
       costMinor: totalSupplyCostMinor,
       totalSupplyCostMinor,
@@ -481,6 +632,7 @@ export class SupplyService {
       deliveredPouchesCount,
       totalScheduledPouches,
       demandByPouch,
+      customDemandChanges,
       supplies: supplies.map((s) => this.toDto(s)),
     };
   }

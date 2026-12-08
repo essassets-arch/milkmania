@@ -326,6 +326,12 @@ export interface SupplyReconciliationDto {
   deliveredCustomerCount?: number;
   deliveredPouchesCount?: number;
   totalScheduledPouches?: number;
+  baselineDemandMl?: number;
+  deltaDemandMl?: number;
+  extraDemandCount?: number;
+  extraDemandVolumeMl?: number;
+  unassignedCustomerCount?: number;
+  unassignedDemandMl?: number;
   demandByPouch: Array<{
     milkPouchId: string;
     name: string;
@@ -333,6 +339,7 @@ export interface SupplyReconciliationDto {
     totalQuantity: number;
     totalVolumeMl: number;
   }>;
+  customDemandChanges?: CustomMilkDemandChangeDto[];
   supplies: SupplyRecordDto[];
 }
 
@@ -690,6 +697,107 @@ export interface VendorProfileDto {
   email: string | null;
   phone: string;
   createdAt: string;
+}
+
+export interface DemandPouchBreakdownDto {
+  milkPouchId?: string;
+  pouchName: string;
+  volumeMl: number;
+  quantity: number;
+  totalVolumeMl?: number;
+}
+
+export interface CustomMilkDemandChangeDto {
+  customerId: string;
+  fullName: string;
+  phone: string;
+  addressLine: string;
+  pincode: string | null;
+  zoneName: string | null;
+  deliveryBoyId: string | null;
+  deliveryBoyName: string | null;
+  changeType: 'EXTRA' | 'REDUCED' | 'SKIPPED';
+  baselinePouches: number;
+  baselineVolumeMl: number;
+  requestedPouches: number;
+  requestedVolumeMl: number;
+  deltaPouches: number;
+  deltaVolumeMl: number;
+  estimatedAmountMinor: number;
+  estimatedAmountFormatted: string;
+  pouchBreakdown: DemandPouchBreakdownDto[];
+}
+
+export interface UnassignedDemandCustomerDto {
+  customerId: string;
+  fullName: string;
+  phone: string;
+  addressLine: string;
+  pincode: string | null;
+  zoneName: string | null;
+  requiredPouches: number;
+  requiredVolumeMl: number;
+  baselinePouches: number;
+  baselineVolumeMl: number;
+  deltaPouches: number;
+  deltaVolumeMl: number;
+  source: string;
+  pouchBreakdown: DemandPouchBreakdownDto[];
+}
+
+export interface VendorDemandBoyRowDto {
+  deliveryBoyId: string;
+  fullName: string;
+  phone: string;
+  employeeCode: string | null;
+  activeCustomerCount: number;
+  requiredPouches: number;
+  requiredVolumeMl: number;
+  requiredLitres: number;
+  baselinePouches?: number;
+  baselineVolumeMl?: number;
+  deltaPouches?: number;
+  deltaVolumeMl?: number;
+  extraRequestCount?: number;
+  extraVolumeMl?: number;
+  pouchBreakdown: DemandPouchBreakdownDto[];
+  coveringForAbsentBoy: boolean;
+}
+
+export interface VendorDemandDto {
+  date: string;
+  cutoff?: {
+    cutoffHourIst: number;
+    cutoffMinuteIst: number;
+    cutoffEnabled: boolean;
+    cutoffLabel: string;
+    isLockedForDate: boolean;
+  };
+  activeCustomerCount?: number;
+  pausedCount?: number;
+  totalPouches: number;
+  totalVolumeMl: number;
+  totalLitres: number;
+  baselinePouches?: number;
+  baselineVolumeMl?: number;
+  baselineLitres?: number;
+  deltaPouches?: number;
+  deltaVolumeMl?: number;
+  deltaLitres?: number;
+  extraRequestCount?: number;
+  extraVolumeMl?: number;
+  extraLitres?: number;
+  pouchBreakdown?: DemandPouchBreakdownDto[];
+  unassignedDemand?: {
+    customerCount: number;
+    requiredPouches: number;
+    requiredVolumeMl: number;
+    requiredLitres: number;
+    pouchBreakdown: DemandPouchBreakdownDto[];
+    customers: UnassignedDemandCustomerDto[];
+  };
+  customDemandChanges?: CustomMilkDemandChangeDto[];
+  deliveryBoys: VendorDemandBoyRowDto[];
 }
 
 export interface VendorReconciliationDto {

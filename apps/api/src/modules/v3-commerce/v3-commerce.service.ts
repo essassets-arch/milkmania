@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { LedgerDirection, LedgerEntryType, Prisma } from '@prisma/client';
 import {
@@ -18,12 +19,14 @@ import type { RequestWithContext } from '../../common/middleware/request-id.midd
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { getTrustedClientIp } from '../../common/utils/ip.util';
 import { AuditService } from '../audit/audit.service';
+import { VendorService } from '../vendor/vendor.service';
 
 @Injectable()
 export class V3CommerceService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    @Optional() private readonly vendorService?: VendorService,
   ) {}
 
   // =========================================================================
@@ -1011,6 +1014,8 @@ export class V3CommerceService {
       heldLeavesTomorrow,
       openTicketsCount,
       rule,
+      todayDemand,
+      tomorrowDemand,
     ] = await Promise.all([
       this.prisma.customerProfile.count({ where: { deletedAt: null, approvalStatus: 'APPROVED' } }),
       this.prisma.customerMilkPlan.count({ where: { quantity: { gt: 0 } } }),
@@ -1065,6 +1070,12 @@ export class V3CommerceService {
       }),
       this.prisma.supportTicket.count({ where: { status: { in: ['OPEN', 'IN_PROGRESS'] } } }),
       this.prisma.operationalRule.findUnique({ where: { id: 'default' } }),
+      this.vendorService
+        ? this.vendorService.getDemandForDate(todayYmd)
+        : Promise.resolve(null),
+      this.vendorService
+        ? this.vendorService.getDemandForDate(tomorrowYmd)
+        : Promise.resolve(null),
     ]);
 
     const totalSalesMinor = recentOrders
@@ -1073,7 +1084,10 @@ export class V3CommerceService {
 
     const deliveredCount =
       todayDeliveries.find((d) => d.status === 'DELIVERED')?._count._all ?? 0;
-    const totalTodayDeliveries = todayDeliveries.reduce((s, d) => s + d._count._all, 0);
+    const totalTodayDeliveries = Math.max(
+      todayDemand?.activeCustomerCount ?? 0,
+      todayDeliveries.reduce((s, d) => s + d._count._all, 0),
+    );
 
     return {
       todayYmd,
@@ -1092,6 +1106,35 @@ export class V3CommerceService {
         todayDeliveredCount: deliveredCount,
         todayTotalScheduled: totalTodayDeliveries,
       },
+      tomorrowDemand: tomorrowDemand
+        ? {
+            date: tomorrowDemand.date,
+            totalLitres: tomorrowDemand.totalLitres,
+            totalPouches: tomorrowDemand.totalPouches,
+            totalVolumeMl: tomorrowDemand.totalVolumeMl,
+            baselineLitres: tomorrowDemand.baselineLitres,
+            deltaLitres: tomorrowDemand.deltaLitres,
+            extraRequestCount: tomorrowDemand.extraRequestCount,
+            extraLitres: tomorrowDemand.extraLitres,
+            unassignedCustomerCount: tomorrowDemand.unassignedDemand.customerCount,
+            unassignedLitres: tomorrowDemand.unassignedDemand.requiredLitres,
+            pouchBreakdown: tomorrowDemand.pouchBreakdown,
+          }
+        : null,
+      extraMilkRequestsTomorrow: (tomorrowDemand?.customDemandChanges ?? []).map((item) => ({
+        customerId: item.customerId,
+        customerName: item.fullName,
+        phone: item.phone,
+        zoneName: item.zoneName,
+        deliveryBoyName: item.deliveryBoyName,
+        changeType: item.changeType,
+        baselineVolumeMl: item.baselineVolumeMl,
+        requestedVolumeMl: item.requestedVolumeMl,
+        deltaVolumeMl: item.deltaVolumeMl,
+        requestedPouches: item.requestedPouches,
+        estimatedAmountFormatted: item.estimatedAmountFormatted,
+        pouchBreakdown: item.pouchBreakdown,
+      })),
       lowStockProducts: lowStockProducts.map((p) => ({
         id: p.id,
         name: p.name,

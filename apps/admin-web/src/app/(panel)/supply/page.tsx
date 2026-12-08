@@ -1,7 +1,9 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { AlertTriangle, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { addDaysIst } from '@milkmania/shared';
 import { supplyApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import {
@@ -21,7 +23,17 @@ import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates
 
 export default function SupplyPage() {
   const { showToast } = useToast();
+  const todayIst = useMemo(() => getTodayIst(), []);
+  const tomorrowIst = useMemo(() => addDaysIst(todayIst, 1), [todayIst]);
   const [selectedDate, setSelectedDate] = useState(() => getTodayIst());
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const paramDate = new URLSearchParams(window.location.search).get('date');
+    if (paramDate && /^\d{4}-\d{2}-\d{2}$/.test(paramDate)) {
+      setSelectedDate(paramDate);
+    }
+  }, []);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
 
@@ -280,6 +292,34 @@ export default function SupplyPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
+          <div
+            role="group"
+            aria-label="Quick supply date"
+            className="inline-flex rounded-xl border border-hills-border bg-white p-1"
+          >
+            <button
+              type="button"
+              onClick={() => setSelectedDate(todayIst)}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                selectedDate === todayIst
+                  ? 'bg-hills-green text-white shadow-sm'
+                  : 'text-hills-secondary hover:bg-hills-subtle hover:text-hills-text'
+              }`}
+            >
+              Today
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedDate(tomorrowIst)}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                selectedDate === tomorrowIst
+                  ? 'bg-hills-green text-white shadow-sm'
+                  : 'text-hills-secondary hover:bg-hills-subtle hover:text-hills-text'
+              }`}
+            >
+              Tomorrow
+            </button>
+          </div>
           <label className="inline-flex items-center gap-2 rounded-xl border border-hills-border bg-white px-3 py-2 text-xs font-medium text-hills-secondary">
             <span>Check date:</span>
             <input
@@ -321,6 +361,11 @@ export default function SupplyPage() {
               </p>
               <p className="mt-1 text-xs text-hills-secondary">
                 Est. value: {recon.estimatedRevenueFormatted}
+                {(recon.extraDemandCount ?? 0) > 0 ? (
+                  <span className="ml-1 font-semibold text-sky-700">
+                    · +{formatLitresFromMl(recon.extraDemandVolumeMl ?? 0)} extra
+                  </span>
+                ) : null}
               </p>
             </div>
             <div className="rounded-2xl border border-hills-border bg-hills-surface p-4 shadow-sm">
@@ -365,6 +410,124 @@ export default function SupplyPage() {
                   </span>
                 </span>
               ))}
+            </div>
+          ) : null}
+
+          {(recon.unassignedCustomerCount ?? 0) > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs">
+              <div className="flex items-center gap-2 text-amber-950">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" />
+                <span className="font-semibold">
+                  {recon.unassignedCustomerCount}{' '}
+                  {recon.unassignedCustomerCount === 1 ? 'customer' : 'customers'} (
+                  {formatLitresFromMl(recon.unassignedDemandMl ?? 0)}) have scheduled milk for{' '}
+                  {formatIstDateLabel(recon.date)} without a delivery partner assigned yet.
+                </span>
+              </div>
+              <Link
+                href={`/vendor-ops?date=${recon.date}`}
+                className="font-bold text-amber-900 underline hover:text-amber-950"
+              >
+                Assign on Vendor &amp; 0-0 Sheet →
+              </Link>
+            </div>
+          ) : null}
+
+          {recon.customDemandChanges && recon.customDemandChanges.length > 0 ? (
+            <div className="rounded-2xl border border-sky-200 bg-hills-surface p-4 space-y-3 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-sky-700" />
+                  <h2 className="text-sm font-bold text-hills-text">
+                    Extra / Bulk Milk &amp; Custom Requests ({recon.customDemandChanges.length})
+                  </h2>
+                </div>
+                {(recon.extraDemandVolumeMl ?? 0) > 0 ? (
+                  <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-bold text-sky-900">
+                    +{formatLitresFromMl(recon.extraDemandVolumeMl ?? 0)} extra requested
+                  </span>
+                ) : null}
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-hills-border text-[11px] uppercase text-hills-muted">
+                      <th className="py-2 pr-3">Customer</th>
+                      <th className="py-2 pr-3">Delivery Partner</th>
+                      <th className="py-2 pr-3">Regular → Requested</th>
+                      <th className="py-2 pr-3">Pouches</th>
+                      <th className="py-2 text-right">Est. Value</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-hills-border/60">
+                    {recon.customDemandChanges.map((item) => {
+                      const isExtra = item.changeType === 'EXTRA';
+                      const isSkipped = item.changeType === 'SKIPPED';
+                      return (
+                        <tr key={item.customerId}>
+                          <td className="py-2 pr-3">
+                            <p className="font-semibold text-hills-text">{item.fullName}</p>
+                            <p className="text-[11px] text-hills-muted">{item.phone}</p>
+                          </td>
+                          <td className="py-2 pr-3">
+                            {item.deliveryBoyName ? (
+                              <span className="font-medium text-hills-text">
+                                {item.deliveryBoyName}
+                              </span>
+                            ) : (
+                              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                                Needs Delivery Partner
+                              </span>
+                            )}
+                            {item.zoneName ? (
+                              <p className="text-[11px] text-hills-muted">{item.zoneName}</p>
+                            ) : null}
+                          </td>
+                          <td className="py-2 pr-3 whitespace-nowrap">
+                            <span className="text-hills-secondary">
+                              {formatLitresFromMl(item.baselineVolumeMl)}
+                            </span>
+                            <span className="mx-1 text-hills-muted">→</span>
+                            <span className="font-bold text-hills-text">
+                              {formatLitresFromMl(item.requestedVolumeMl)}
+                            </span>
+                            <span
+                              className={`ml-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                isExtra
+                                  ? 'bg-sky-100 text-sky-900'
+                                  : isSkipped
+                                    ? 'bg-stone-200 text-stone-700'
+                                    : 'bg-amber-100 text-amber-900'
+                              }`}
+                            >
+                              {isExtra
+                                ? `+${formatLitresFromMl(item.deltaVolumeMl)} Extra`
+                                : isSkipped
+                                  ? 'Skipped'
+                                  : `-${formatLitresFromMl(Math.abs(item.deltaVolumeMl))}`}
+                            </span>
+                          </td>
+                          <td className="py-2 pr-3">
+                            <div className="flex flex-wrap gap-1">
+                              {item.pouchBreakdown.map((pb) => (
+                                <span
+                                  key={`${item.customerId}-${pb.pouchName}`}
+                                  className="rounded-full bg-hills-green-soft px-2 py-0.5 text-[11px] font-semibold text-hills-green"
+                                >
+                                  {pb.quantity}× {pb.pouchName}
+                                </span>
+                              ))}
+                            </div>
+                          </td>
+                          <td className="py-2 text-right font-bold tabular-nums text-hills-text">
+                            {item.estimatedAmountFormatted}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           ) : null}
         </div>

@@ -396,6 +396,10 @@ export class CalendarService {
         totalPouches: 0,
         totalLitresMl: 0,
         estimatedAmountMinor: 0,
+        baselinePouches: 0,
+        baselineLitresMl: 0,
+        deltaPouches: 0,
+        deltaLitresMl: 0,
       }),
     };
   }

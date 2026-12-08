@@ -35,6 +35,7 @@ import {
   type AuthenticatedUser,
 } from '../../common/decorators/current-user.decorator';
 import { IsIstDateString } from '../../common/decorators/is-ist-date.decorator';
+import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
 import { ParseEntityIdPipe } from '../../common/pipes/parse-entity-id.pipe';
@@ -260,13 +261,15 @@ export class VendorController {
   constructor(private readonly vendorService: VendorService) {}
 
   @Get('vendors')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
+  @RequirePermissions('MANAGE_VENDOR_OPS')
   listVendors() {
     return this.vendorService.listVendors();
   }
 
   @Post('vendors')
-  @Roles(UserRole.SUPER_ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequirePermissions('MANAGE_VENDOR_OPS')
   createVendor(
     @Body() dto: CreateVendorDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -276,7 +279,8 @@ export class VendorController {
   }
 
   @Patch('vendors/:id')
-  @Roles(UserRole.SUPER_ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequirePermissions('MANAGE_VENDOR_OPS')
   updateVendor(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: UpdateVendorDto,
@@ -297,13 +301,15 @@ export class VendorController {
   }
 
   @Get('demand')
-  @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN, UserRole.FINANCE)
+  @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
+  @RequirePermissions('MANAGE_VENDOR_OPS')
   getDemand(@Query() query: DateQueryDto) {
     return this.vendorService.getDemandForDate(query.date);
   }
 
   @Post('batches')
-  @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN)
+  @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequirePermissions('MANAGE_VENDOR_OPS')
   upsertBatch(
     @Body() dto: UpsertVendorBatchDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -313,7 +319,8 @@ export class VendorController {
   }
 
   @Post('batches/:id/allocations')
-  @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN)
+  @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequirePermissions('MANAGE_VENDOR_OPS')
   setBatchAllocations(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: SetBatchAllocationsDto,
@@ -324,7 +331,8 @@ export class VendorController {
   }
 
   @Patch('allocations/:id/returns')
-  @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN)
+  @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequirePermissions('MANAGE_VENDOR_OPS')
   updateReturns(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: UpdateReturnsDto,
@@ -341,7 +349,8 @@ export class VendorController {
   }
 
   @Get('reconciliation')
-  @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN, UserRole.FINANCE)
+  @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
+  @RequirePermissions('MANAGE_VENDOR_OPS')
   getReconciliation(
     @Query() query: DateQueryDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -350,7 +359,8 @@ export class VendorController {
   }
 
   @Post('leakage/:id/review')
-  @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN)
+  @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequirePermissions('MANAGE_VENDOR_OPS')
   reviewLeakage(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: ReviewLeakageDto,
@@ -372,7 +382,9 @@ export class VendorController {
     UserRole.SUPER_ADMIN,
     UserRole.FINANCE,
     UserRole.DELIVERY_BOY,
+    UserRole.STAFF,
   )
+  @RequirePermissions('MANAGE_VENDOR_OPS')
   async getLeakagePhoto(
     @Param('id', ParseEntityIdPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,

@@ -4,10 +4,12 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Clock,
+  Droplets,
   MessageCircle,
   Phone,
   Search,
   Share2,
+  Sparkles,
   TrendingUp,
 } from 'lucide-react';
 import { ORDER_STATUS_LABELS, PAYMENT_METHOD_LABELS } from '@milkmania/shared';
@@ -37,6 +39,13 @@ export default function OwnerCommandCenterPage() {
 
   const handleShareWhatsApp = () => {
     if (!data) return;
+    const tomorrowSummary = data.tomorrowDemand
+      ? `• Tomorrow's Milk Demand (${data.tomorrowYmd}): ${data.tomorrowDemand.totalLitres.toFixed(1)} L (${data.tomorrowDemand.totalPouches} pouches${
+          data.tomorrowDemand.extraRequestCount > 0
+            ? `, +${data.tomorrowDemand.extraLitres.toFixed(1)} L extra from ${data.tomorrowDemand.extraRequestCount} request${data.tomorrowDemand.extraRequestCount === 1 ? '' : 's'}`
+            : ''
+        })`
+      : null;
     const text = [
       `Organic HILLS Daily Owner Summary (${data.todayYmd})`,
       `• Approved Customers: ${data.kpis.approvedCustomers}`,
@@ -44,6 +53,7 @@ export default function OwnerCommandCenterPage() {
       `• Recent Sales: ${data.kpis.recentSalesFormatted}`,
       `• Customer Wallet Pool: ${data.kpis.totalWalletBalanceFormatted}`,
       `• Delivered Today: ${data.kpis.todayDeliveredCount}/${data.kpis.todayTotalScheduled}`,
+      ...(tomorrowSummary ? [tomorrowSummary] : []),
       `• Paused Tomorrow: ${data.heldCustomersTomorrow.length} customers`,
       `• Low Stock Alerts: ${data.kpis.lowStockCount}`,
     ].join('\n');
@@ -78,7 +88,7 @@ export default function OwnerCommandCenterPage() {
       ) : data ? (
         <>
           {/* KPI Strip */}
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
             <div className="rounded-2xl border border-hills-border bg-white p-4">
               <p className="text-xs font-semibold text-hills-muted">Approved Customers</p>
               <p className="mt-1 text-2xl font-black text-hills-text tabular-nums">
@@ -86,6 +96,21 @@ export default function OwnerCommandCenterPage() {
               </p>
               <p className="text-[11px] text-hills-green font-semibold">
                 {data.kpis.activeMilkSubscriptions} active milk plans
+              </p>
+            </div>
+            <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-4">
+              <p className="flex items-center gap-1 text-xs font-bold text-sky-900">
+                <Droplets className="h-3.5 w-3.5" />
+                Tomorrow&apos;s Milk ({data.tomorrowYmd})
+              </p>
+              <p className="mt-1 text-2xl font-black text-sky-950 tabular-nums">
+                {(data.tomorrowDemand?.totalLitres ?? 0).toFixed(1)} L
+              </p>
+              <p className="text-[11px] font-semibold text-sky-800">
+                {data.tomorrowDemand?.totalPouches ?? 0} pouches
+                {(data.tomorrowDemand?.extraRequestCount ?? 0) > 0
+                  ? ` · +${(data.tomorrowDemand?.extraLitres ?? 0).toFixed(1)} L extra`
+                  : ''}
               </p>
             </div>
             <div className="rounded-2xl border border-hills-border bg-white p-4">
@@ -120,6 +145,90 @@ export default function OwnerCommandCenterPage() {
               </p>
             </div>
           </div>
+
+          {/* Extra / Bulk Milk Requests Tomorrow */}
+          <section className="rounded-2xl border border-sky-200 bg-white p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-5 w-5 text-sky-700" />
+                <h2 className="text-base font-bold text-hills-text">
+                  Extra / Bulk Milk Requests Tomorrow ({data.tomorrowYmd})
+                </h2>
+              </div>
+              {data.tomorrowDemand && data.tomorrowDemand.pouchBreakdown.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {data.tomorrowDemand.pouchBreakdown.map((pb) => (
+                    <span
+                      key={pb.milkPouchId ?? pb.pouchName}
+                      className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-hills-green"
+                    >
+                      {pb.quantity}× {pb.pouchName}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+            {!data.extraMilkRequestsTomorrow || data.extraMilkRequestsTomorrow.length === 0 ? (
+              <p className="text-sm text-hills-muted">
+                No extra or custom milk quantity requests for tomorrow yet.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                {data.extraMilkRequestsTomorrow.map((reqItem) => {
+                  const isExtra = reqItem.changeType === 'EXTRA';
+                  const deltaLitres = (reqItem.deltaVolumeMl / 1000).toFixed(1).replace(/\.0$/, '');
+                  const reqLitres = (reqItem.requestedVolumeMl / 1000).toFixed(1).replace(/\.0$/, '');
+                  const baseLitres = (reqItem.baselineVolumeMl / 1000).toFixed(1).replace(/\.0$/, '');
+                  return (
+                    <div
+                      key={reqItem.customerId}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50/50 p-3 text-xs"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="font-bold text-hills-text">{reqItem.customerName}</p>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              isExtra
+                                ? 'bg-sky-100 text-sky-900'
+                                : 'bg-amber-100 text-amber-900'
+                            }`}
+                          >
+                            {isExtra ? `+${deltaLitres} L Extra` : `${deltaLitres} L`}
+                          </span>
+                        </div>
+                        <p className="text-hills-secondary">
+                          Regular {baseLitres} L → <strong>{reqLitres} L</strong> ({reqItem.estimatedAmountFormatted})
+                        </p>
+                        <p className="text-[11px] text-hills-muted">
+                          {reqItem.phone} · {reqItem.deliveryBoyName ?? 'Needs Delivery Partner'}
+                          {reqItem.zoneName ? ` (${reqItem.zoneName})` : ''}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <a
+                          href={`tel:${reqItem.phone}`}
+                          className="rounded-lg border border-hills-border bg-white p-1.5 text-hills-text"
+                          aria-label="Call customer"
+                        >
+                          <Phone className="h-3.5 w-3.5" />
+                        </a>
+                        <a
+                          href={`https://wa.me/${reqItem.phone.replace(/[^\d]/g, '')}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="rounded-lg bg-hills-green p-1.5 text-white"
+                          aria-label="WhatsApp customer"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" />
+                        </a>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
 
           {/* Search Orders by ID / Phone */}
           <section className="rounded-2xl border border-hills-border bg-white p-5 space-y-4">

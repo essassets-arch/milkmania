@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Camera,
@@ -11,9 +11,15 @@ import {
   Phone,
   RefreshCw,
   ShoppingBag,
+  Sparkles,
   Users,
 } from 'lucide-react';
-import { formatInrFromMinor, getTodayIst, rupeesToPaise } from '@milkmania/shared';
+import {
+  formatInrFromMinor,
+  getTodayIst,
+  getTomorrowIst,
+  rupeesToPaise,
+} from '@milkmania/shared';
 import { ApiClientError } from '@/lib/api-client';
 import { deliveryApi, type DeliveryRouteResponse, type DeliveryStop } from '@/lib/delivery-api';
 
@@ -24,6 +30,8 @@ function formatLitres(ml: number): string {
 }
 
 export default function TodayRoutePage() {
+  const todayIst = useMemo(() => getTodayIst(), []);
+  const tomorrowIst = useMemo(() => getTomorrowIst(), []);
   const [date, setDate] = useState(() => getTodayIst());
   const [route, setRoute] = useState<DeliveryRouteResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -193,6 +201,34 @@ export default function TodayRoutePage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="group"
+            aria-label="Quick route date"
+            className="inline-flex rounded-xl border border-hills-border bg-white p-0.5"
+          >
+            <button
+              type="button"
+              onClick={() => setDate(todayIst)}
+              className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                date === todayIst
+                  ? 'bg-hills-green text-white shadow-sm'
+                  : 'text-hills-secondary hover:bg-hills-subtle hover:text-hills-text'
+              }`}
+            >
+              Today
+            </button>
+            <button
+              type="button"
+              onClick={() => setDate(tomorrowIst)}
+              className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                date === tomorrowIst
+                  ? 'bg-hills-green text-white shadow-sm'
+                  : 'text-hills-secondary hover:bg-hills-subtle hover:text-hills-text'
+              }`}
+            >
+              Tomorrow
+            </button>
+          </div>
           <input
             type="date"
             value={date}
@@ -495,6 +531,17 @@ export default function TodayRoutePage() {
                       {stop.isSubstituteStop ? (
                         <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
                           Cover Stop
+                        </span>
+                      ) : null}
+                      {stop.source === 'OVERRIDE' ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-900">
+                          <Sparkles className="h-3 w-3" />
+                          {(stop.deltaLitresMl ?? 0) > 0
+                            ? `Extra Milk (+${formatLitres(stop.deltaLitresMl ?? 0)})`
+                            : 'Custom Qty'}
+                          {(stop.baselineLitresMl ?? 0) > 0
+                            ? ` · usual ${formatLitres(stop.baselineLitresMl ?? 0)}`
+                            : ''}
                         </span>
                       ) : null}
                     </div>

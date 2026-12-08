@@ -10,7 +10,7 @@
     - REST API: `https://organic.emperorsmartsolutions.com/api/v1` (health: `/api/v1/health/ready`)
   - **Local Dev:** Docker Compose (`postgres:5433`, `redis:6379`, `api:4000`, `admin-web:3000`, `finance-web:3001`, `vendor-web:3002`)
   - **Mobile Apps:** Direct Android APKs (`OrganicHILLS-DeliveryBoy.apk`, `OrganicHILLS-Consumer.apk`) + EAS Cloud Builds (iOS App Store without MacBook & Google Play)
-- **Last Updated:** `2026-12-05`
+- **Last Updated:** `2026-12-08`
 
 ## 1. Authoritative Directory Ownership
 | Directory | Owns | Strictly Forbidden Here |
@@ -75,7 +75,7 @@
   - `GET /api/v1/settings/operational-rules` (`@Authenticated()`), `PATCH /api/v1/settings/operational-rules` (`@Roles('SUPER_ADMIN')`, default `19:00 IST` enforced in `CalendarService`)
   - `GET/POST/DELETE /api/v1/settings/pincodes` & `GET /api/v1/settings/waitlist` (`SUPER_ADMIN` / `STAFF` with `MANAGE_CATALOG`)
 - **Vendor & 0-0 Reconciliation (`/api/v1/vendor`):**
-  - `GET/POST /api/v1/vendor/vendors` (`SUPER_ADMIN` / `FINANCE` read), `PATCH/DELETE /api/v1/vendor/vendors/:id` (`SUPER_ADMIN`, edit details/location/password/status & soft-delete revoking active sessions while preserving batch history), `GET /api/v1/vendor/demand`, `POST /api/v1/vendor/batches`, `POST /api/v1/vendor/batches/:id/allocations` (`FOR UPDATE`), `PATCH /api/v1/vendor/allocations/:id/returns`, `GET /api/v1/vendor/reconciliation`, `POST /api/v1/vendor/leakage/:id/review` (`FOR UPDATE`), `GET /api/v1/vendor/leakage/:id/photo` (IDOR-safe stream)
+  - `GET/POST /api/v1/vendor/vendors` (`SUPER_ADMIN` / `FINANCE` / `STAFF` `MANAGE_VENDOR_OPS`), `PATCH/DELETE /api/v1/vendor/vendors/:id`, `GET /api/v1/vendor/demand?date=YYYY-MM-DD` (all approved active customers including zone-linked fallback & unassigned demand, baseline-vs-override bulk deltas, `customDemandChanges`, dairy-wide `pouchBreakdown`, `unassignedDemand`, `cutoff` status), `GET /api/v1/vendor/owner-overview` (includes `tomorrowDemand` + `extraMilkRequestsTomorrow`), `POST /api/v1/vendor/batches`, `POST /api/v1/vendor/batches/:id/allocations` (`FOR UPDATE`), `PATCH /api/v1/vendor/allocations/:id/returns`, `GET /api/v1/vendor/reconciliation`, `POST /api/v1/vendor/leakage/:id/review` (`FOR UPDATE`), `GET /api/v1/vendor/leakage/:id/photo` (IDOR-safe stream)
 - **Partner Salaries & Leave Substitutions (`/api/v1/salary`):**
   - `GET/POST /api/v1/salary/substitutions`, `DELETE /api/v1/salary/substitutions/:id`
   - `GET /api/v1/salary/summary`, `GET /api/v1/salary/my`, `POST /api/v1/salary/generate`, `POST /api/v1/salary/:id/mark-paid` (`FOR UPDATE` + `Idempotency-Key`)

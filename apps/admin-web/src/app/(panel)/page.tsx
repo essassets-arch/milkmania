@@ -13,6 +13,7 @@ import {
   LifeBuoy,
   RefreshCw,
   ShoppingBag,
+  Sparkles,
   Users,
 } from 'lucide-react';
 import {
@@ -42,6 +43,7 @@ import type {
   FinanceSummaryDto,
   P2pPaymentDto,
   SupplyReconciliationDto,
+  VendorDemandDto,
   VendorReconciliationDto,
 } from '@/lib/types';
 import { CardGridSkeleton, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
@@ -50,6 +52,7 @@ type RangePreset = 'today' | 'last7' | 'month';
 
 export default function AdminOverviewPage() {
   const todayIst = useMemo(() => getTodayIst(), []);
+  const tomorrowIst = useMemo(() => addDaysIst(todayIst, 1), [todayIst]);
   const [preset, setPreset] = useState<RangePreset>('month');
 
   const dateBounds = useMemo(() => {
@@ -69,6 +72,7 @@ export default function AdminOverviewPage() {
   const [summary, setSummary] = useState<FinanceSummaryDto | null>(null);
   const [recon, setRecon] = useState<SupplyReconciliationDto | null>(null);
   const [vendorRecon, setVendorRecon] = useState<VendorReconciliationDto | null>(null);
+  const [tomorrowDemand, setTomorrowDemand] = useState<VendorDemandDto | null>(null);
   const [pendingCustomers, setPendingCustomers] = useState<{
     total: number;
     items: CustomerDto[];
@@ -98,6 +102,7 @@ export default function AdminOverviewPage() {
           actRes,
           ticketRes,
           vendorRes,
+          tomorrowDemandRes,
         ] = await Promise.all([
           financeApi.getSummary(dateBounds, signal).catch(() => null),
           supplyApi.getReconciliation(todayIst, signal).catch(() => null),
@@ -113,11 +118,13 @@ export default function AdminOverviewPage() {
             .catch(() => null),
           ticketsApi.list('OPEN', signal).catch(() => null),
           vendorOpsApi.getReconciliation(todayIst, signal).catch(() => null),
+          vendorOpsApi.getDemand(tomorrowIst, signal).catch(() => null),
         ]);
 
         setSummary(sumRes);
         setRecon(recRes);
         setVendorRecon(vendorRes);
+        setTomorrowDemand(tomorrowDemandRes);
         setPendingCustomers(
           custRes
             ? { total: custRes.meta.total, items: custRes.items }
@@ -146,7 +153,7 @@ export default function AdminOverviewPage() {
         setLoading(false);
       }
     },
-    [dateBounds, todayIst],
+    [dateBounds, todayIst, tomorrowIst],
   );
 
   useEffect(() => {
@@ -156,12 +163,18 @@ export default function AdminOverviewPage() {
   }, [loadData]);
 
   const pendingLeakages = vendorRecon?.pendingClaims ?? [];
+  const tomorrowExtraChanges = (tomorrowDemand?.customDemandChanges ?? []).filter(
+    (item) => item.changeType === 'EXTRA',
+  );
+  const tomorrowUnassignedCount = tomorrowDemand?.unassignedDemand?.customerCount ?? 0;
   const urgentCount =
     pendingCustomers.total +
     pendingPayments.total +
     placedOrders.total +
     openTickets.length +
-    pendingLeakages.length;
+    pendingLeakages.length +
+    tomorrowExtraChanges.length +
+    (tomorrowUnassignedCount > 0 ? 1 : 0);
 
   const activeCustomersToday = recon?.activeCustomerCount ?? 0;
   const deliveredCustomersToday = recon?.deliveredCustomerCount ?? 0;
@@ -371,7 +384,7 @@ export default function AdminOverviewPage() {
             </Link>
           </div>
 
-          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <div className="rounded-xl border border-hills-border bg-hills-canvas/70 p-3.5">
               <div className="flex items-center justify-between text-xs text-hills-muted">
                 <span>Today&apos;s Milk Demand</span>
@@ -385,6 +398,24 @@ export default function AdminOverviewPage() {
                 {recon?.onLeaveCustomerCount ?? 0} on leave
               </p>
             </div>
+            <Link
+              href={`/vendor-ops?date=${tomorrowIst}`}
+              className="group rounded-xl border border-sky-200 bg-sky-50/70 p-3.5 transition hover:border-sky-400"
+            >
+              <div className="flex items-center justify-between text-xs font-semibold text-sky-900">
+                <span>Tomorrow&apos;s Forecast</span>
+                <Sparkles className="h-3.5 w-3.5 text-sky-700" />
+              </div>
+              <p className="mt-1 text-xl font-bold tabular-nums text-sky-950">
+                {tomorrowDemand ? formatLitresFromMl(tomorrowDemand.totalVolumeMl) : '0 L'}
+              </p>
+              <p className="mt-1 text-xs text-sky-800">
+                {tomorrowDemand?.totalPouches ?? 0} pouches
+                {(tomorrowDemand?.extraRequestCount ?? 0) > 0
+                  ? ` · +${formatLitresFromMl(tomorrowDemand?.extraVolumeMl ?? 0)} extra`
+                  : ' · Regular schedule'}
+              </p>
+            </Link>
             <div className="rounded-xl border border-hills-border bg-hills-canvas/70 p-3.5">
               <p className="text-xs text-hills-muted">Milk Billing (Period)</p>
               <p className="mt-1 text-xl font-bold tabular-nums text-hills-text">
@@ -404,6 +435,30 @@ export default function AdminOverviewPage() {
               </p>
             </div>
           </div>
+
+          {tomorrowDemand && tomorrowDemand.pouchBreakdown && tomorrowDemand.pouchBreakdown.length > 0 ? (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200/80 bg-sky-50/40 px-3.5 py-2.5 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-semibold text-sky-950">
+                  Tomorrow ({tomorrowIst}) Packing:
+                </span>
+                {tomorrowDemand.pouchBreakdown.map((pb) => (
+                  <span
+                    key={pb.milkPouchId ?? pb.pouchName}
+                    className="rounded-full border border-sky-200 bg-white px-2.5 py-0.5 font-semibold text-sky-900"
+                  >
+                    {pb.quantity}× {pb.pouchName}
+                  </span>
+                ))}
+              </div>
+              <Link
+                href={`/vendor-ops?date=${tomorrowIst}`}
+                className="font-semibold text-sky-800 hover:underline"
+              >
+                Plan dispatch →
+              </Link>
+            </div>
+          ) : null}
 
           <div className="mt-5">
             <p className="text-xs font-semibold uppercase tracking-wide text-hills-muted">
@@ -460,6 +515,52 @@ export default function AdminOverviewPage() {
           </div>
 
           <div className="mt-4 space-y-2.5">
+            {tomorrowUnassignedCount > 0 && tomorrowDemand?.unassignedDemand ? (
+              <Link
+                href={`/vendor-ops?date=${tomorrowIst}`}
+                className="flex items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 transition hover:bg-amber-100/70"
+              >
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 truncate text-sm font-semibold text-amber-950">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+                    Tomorrow needs partner: {tomorrowUnassignedCount}{' '}
+                    {tomorrowUnassignedCount === 1 ? 'customer' : 'customers'}
+                  </p>
+                  <p className="truncate text-xs text-amber-900">
+                    {formatLitresFromMl(tomorrowDemand.unassignedDemand.requiredVolumeMl)} scheduled for{' '}
+                    {tomorrowIst} without an assigned delivery partner
+                  </p>
+                </div>
+                <span className="shrink-0 text-xs font-bold text-amber-900">
+                  Assign →
+                </span>
+              </Link>
+            ) : null}
+
+            {tomorrowExtraChanges.slice(0, 3).map((reqItem) => (
+              <Link
+                key={`tmw-bulk-${reqItem.customerId}`}
+                href={`/vendor-ops?date=${tomorrowIst}`}
+                className="flex items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50/70 px-3.5 py-2.5 transition hover:bg-sky-50"
+              >
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 truncate text-sm font-semibold text-sky-950">
+                    <Sparkles className="h-3.5 w-3.5 shrink-0 text-sky-700" />
+                    Tomorrow bulk milk: {reqItem.fullName}
+                  </p>
+                  <p className="truncate text-xs text-sky-900">
+                    {formatLitresFromMl(reqItem.baselineVolumeMl)} →{' '}
+                    <strong>{formatLitresFromMl(reqItem.requestedVolumeMl)}</strong> (+
+                    {formatLitresFromMl(reqItem.deltaVolumeMl)} extra) ·{' '}
+                    {reqItem.deliveryBoyName ?? 'Needs partner'}
+                  </p>
+                </div>
+                <span className="shrink-0 text-xs font-bold text-sky-800">
+                  View →
+                </span>
+              </Link>
+            ))}
+
             {pendingLeakages.slice(0, 3).map((claim) => (
               <Link
                 key={claim.id}

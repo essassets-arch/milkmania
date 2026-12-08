@@ -14,10 +14,13 @@ import {
 } from '@prisma/client';
 import * as argon2 from 'argon2';
 import {
+  compareIstDates,
   computeZeroZeroReconciliation,
   dbDateToIstString,
+  formatInrFromMinor,
   getPlainErrorMessage,
   getTodayIst,
+  isBeforeCutoffForDeliveryDate,
   istDateToDbDate,
 } from '@milkmania/shared';
 import { ARGON2_OPTIONS } from '../../common/constants/auth.constants';
@@ -465,14 +468,15 @@ export class VendorService {
   }
 
   /**
-   * Computes exact morning route demand per active delivery boy for `dateYmd`
-   * (reflecting consumer calendar overrides, leaves, and admin leave substitutions).
+   * Computes exact morning route demand per active delivery boy AND dairy-wide totals for `dateYmd`
+   * (reflecting consumer calendar overrides, leaves, zone-linked fallback, unassigned customers,
+   * custom/bulk demand deltas, and admin leave substitutions).
    */
   async getDemandForDate(dateYmd?: string) {
     const targetDate = dateYmd ?? getTodayIst();
     const dbDate = istDateToDbDate(targetDate);
 
-    const [boys, substitutions, customers] = await Promise.all([
+    const [boys, substitutions, customers, operationalRule] = await Promise.all([
       this.prisma.deliveryBoyProfile.findMany({
         where: { isActive: true, deletedAt: null, user: { isActive: true, deletedAt: null } },
         orderBy: { user: { fullName: 'asc' } },
@@ -498,18 +502,47 @@ export class VendorService {
         where: {
           approvalStatus: CustomerApprovalStatus.APPROVED,
           deletedAt: null,
-          assignedDeliveryBoyId: { not: null },
           user: { isActive: true, deletedAt: null },
         },
         select: {
           id: true,
           zoneId: true,
           assignedDeliveryBoyId: true,
+          addressLine: true,
+          pincode: true,
           approvalStatus: true,
           deletedAt: true,
+          user: { select: { fullName: true, phone: true } },
+          zone: {
+            select: {
+              id: true,
+              name: true,
+              assignedDeliveryBoyId: true,
+              isActive: true,
+              deletedAt: true,
+            },
+          },
         },
       }),
+      typeof this.prisma.operationalRule?.findUnique === 'function'
+        ? this.prisma.operationalRule.findUnique({
+            where: { id: 'default' },
+            select: {
+              cutoffHourIst: true,
+              cutoffMinuteIst: true,
+              cutoffEnabled: true,
+            },
+          })
+        : Promise.resolve(null),
     ]);
+
+    const cutoffHourIst = operationalRule?.cutoffHourIst ?? 19;
+    const cutoffMinuteIst = operationalRule?.cutoffMinuteIst ?? 0;
+    const cutoffEnabled = operationalRule?.cutoffEnabled ?? true;
+    const cutoffLabel = `${String(cutoffHourIst).padStart(2, '0')}:${String(cutoffMinuteIst).padStart(2, '0')} IST`;
+    const isLockedForDate = cutoffEnabled
+      ? !isBeforeCutoffForDeliveryDate(targetDate, cutoffHourIst, cutoffMinuteIst)
+      : compareIstDates(targetDate, getTodayIst()) <= 0;
 
     const fullSubMap = new Map<string, string>();
     const zoneSubMap = new Map<string, string>();
@@ -540,8 +573,12 @@ export class VendorService {
         activeCustomerCount: number;
         requiredPouches: number;
         requiredVolumeMl: number;
+        baselinePouches: number;
+        baselineVolumeMl: number;
+        extraRequestCount: number;
+        extraVolumeMl: number;
         coveringForAbsentBoy: boolean;
-        pouchMap: Map<string, { pouchName: string; volumeMl: number; quantity: number }>;
+        pouchMap: Map<string, { milkPouchId: string; pouchName: string; volumeMl: number; quantity: number }>;
       }
     >();
 
@@ -554,6 +591,10 @@ export class VendorService {
         activeCustomerCount: 0,
         requiredPouches: 0,
         requiredVolumeMl: 0,
+        baselinePouches: 0,
+        baselineVolumeMl: 0,
+        extraRequestCount: 0,
+        extraVolumeMl: 0,
         coveringForAbsentBoy: substitutions.some(
           (s) => s.substituteDeliveryBoyId === b.id,
         ),
@@ -561,51 +602,295 @@ export class VendorService {
       });
     }
 
+    const totalPouchMap = new Map<
+      string,
+      { milkPouchId: string; pouchName: string; volumeMl: number; quantity: number; totalVolumeMl: number }
+    >();
+    const unassignedPouchMap = new Map<
+      string,
+      { milkPouchId: string; pouchName: string; volumeMl: number; quantity: number }
+    >();
+    const unassignedCustomers: Array<{
+      customerId: string;
+      fullName: string;
+      phone: string;
+      addressLine: string;
+      pincode: string | null;
+      zoneName: string | null;
+      requiredPouches: number;
+      requiredVolumeMl: number;
+      baselinePouches: number;
+      baselineVolumeMl: number;
+      deltaPouches: number;
+      deltaVolumeMl: number;
+      source: string;
+      pouchBreakdown: Array<{ milkPouchId: string; pouchName: string; volumeMl: number; quantity: number }>;
+    }> = [];
+    const customDemandChanges: Array<{
+      customerId: string;
+      fullName: string;
+      phone: string;
+      addressLine: string;
+      pincode: string | null;
+      zoneName: string | null;
+      deliveryBoyId: string | null;
+      deliveryBoyName: string | null;
+      changeType: 'EXTRA' | 'REDUCED' | 'SKIPPED';
+      baselinePouches: number;
+      baselineVolumeMl: number;
+      requestedPouches: number;
+      requestedVolumeMl: number;
+      deltaPouches: number;
+      deltaVolumeMl: number;
+      estimatedAmountMinor: number;
+      estimatedAmountFormatted: string;
+      pouchBreakdown: Array<{ milkPouchId: string; pouchName: string; volumeMl: number; quantity: number }>;
+    }> = [];
+
+    let totalPouches = 0;
+    let totalVolumeMl = 0;
+    let totalBaselinePouches = 0;
+    let totalBaselineVolumeMl = 0;
+    let extraRequestCount = 0;
+    let extraVolumeMl = 0;
+    let pausedCount = 0;
+    let activeCustomerCount = 0;
+    let unassignedPouches = 0;
+    let unassignedVolumeMl = 0;
+
     for (const c of customers) {
       const resolved = resolvedMap.get(c.id);
-      if (!resolved || resolved.onLeave || !resolved.isDeliverable || resolved.totalLitresMl <= 0) {
+      if (!resolved) continue;
+
+      const activeZone =
+        c.zone && c.zone.isActive && c.zone.deletedAt === null ? c.zone : null;
+      const primaryBoyId =
+        c.assignedDeliveryBoyId ?? activeZone?.assignedDeliveryBoyId ?? null;
+      const effectiveZoneId = c.zoneId ?? activeZone?.id ?? null;
+      const effectiveBoyId = primaryBoyId
+        ? ((effectiveZoneId
+            ? zoneSubMap.get(`${primaryBoyId}::${effectiveZoneId}`)
+            : undefined) ??
+            fullSubMap.get(primaryBoyId) ??
+            primaryBoyId)
+        : null;
+      const bucket = effectiveBoyId ? perBoy.get(effectiveBoyId) : undefined;
+
+      const baselinePouches = resolved.baselinePouches ?? 0;
+      const baselineLitresMl = resolved.baselineLitresMl ?? 0;
+      const deltaPouches = resolved.deltaPouches ?? resolved.totalPouches - baselinePouches;
+      const deltaLitresMl = resolved.deltaLitresMl ?? resolved.totalLitresMl - baselineLitresMl;
+
+      totalBaselinePouches += baselinePouches;
+      totalBaselineVolumeMl += baselineLitresMl;
+      if (bucket) {
+        bucket.baselinePouches += baselinePouches;
+        bucket.baselineVolumeMl += baselineLitresMl;
+      }
+
+      if (resolved.onLeave) {
+        pausedCount += 1;
         continue;
       }
-      const primaryBoyId = c.assignedDeliveryBoyId!;
-      const effectiveBoyId =
-        (c.zoneId ? zoneSubMap.get(`${primaryBoyId}::${c.zoneId}`) : undefined) ??
-        fullSubMap.get(primaryBoyId) ??
-        primaryBoyId;
-      const bucket = perBoy.get(effectiveBoyId);
-      if (!bucket) continue;
-      bucket.activeCustomerCount += 1;
-      bucket.requiredPouches += resolved.totalPouches;
-      bucket.requiredVolumeMl += resolved.totalLitresMl;
+
+      const isCustomOverride =
+        resolved.source === 'OVERRIDE' && (deltaLitresMl !== 0 || deltaPouches !== 0);
+      if (isCustomOverride) {
+        const changeType: 'EXTRA' | 'REDUCED' | 'SKIPPED' =
+          deltaLitresMl > 0 || (deltaLitresMl === 0 && deltaPouches > 0)
+            ? 'EXTRA'
+            : resolved.totalLitresMl === 0
+              ? 'SKIPPED'
+              : 'REDUCED';
+
+        if (changeType === 'EXTRA') {
+          extraRequestCount += 1;
+          extraVolumeMl += Math.max(0, deltaLitresMl);
+          if (bucket) {
+            bucket.extraRequestCount += 1;
+            bucket.extraVolumeMl += Math.max(0, deltaLitresMl);
+          }
+        }
+
+        customDemandChanges.push({
+          customerId: c.id,
+          fullName: c.user.fullName,
+          phone: c.user.phone,
+          addressLine: c.addressLine,
+          pincode: c.pincode ?? null,
+          zoneName: activeZone?.name ?? null,
+          deliveryBoyId: bucket?.deliveryBoyId ?? null,
+          deliveryBoyName: bucket?.fullName ?? null,
+          changeType,
+          baselinePouches,
+          baselineVolumeMl: baselineLitresMl,
+          requestedPouches: resolved.totalPouches,
+          requestedVolumeMl: resolved.totalLitresMl,
+          deltaPouches,
+          deltaVolumeMl: deltaLitresMl,
+          estimatedAmountMinor: resolved.estimatedAmountMinor,
+          estimatedAmountFormatted: formatInrFromMinor(resolved.estimatedAmountMinor),
+          pouchBreakdown: resolved.items
+            .filter((item) => item.quantity > 0)
+            .map((item) => ({
+              milkPouchId: item.milkPouchId,
+              pouchName: item.pouchName,
+              volumeMl: item.volumeMl,
+              quantity: item.quantity,
+            })),
+        });
+      }
+
+      if (!resolved.isDeliverable || resolved.totalLitresMl <= 0) {
+        continue;
+      }
+
+      activeCustomerCount += 1;
+      totalPouches += resolved.totalPouches;
+      totalVolumeMl += resolved.totalLitresMl;
+
       for (const item of resolved.items) {
         if (item.quantity <= 0) continue;
-        const prev = bucket.pouchMap.get(item.milkPouchId);
-        if (prev) {
-          prev.quantity += item.quantity;
+        const agg = totalPouchMap.get(item.milkPouchId);
+        if (agg) {
+          agg.quantity += item.quantity;
+          agg.totalVolumeMl += item.totalVolumeMl;
         } else {
-          bucket.pouchMap.set(item.milkPouchId, {
+          totalPouchMap.set(item.milkPouchId, {
+            milkPouchId: item.milkPouchId,
             pouchName: item.pouchName,
             volumeMl: item.volumeMl,
             quantity: item.quantity,
+            totalVolumeMl: item.totalVolumeMl,
           });
         }
       }
+
+      if (bucket) {
+        bucket.activeCustomerCount += 1;
+        bucket.requiredPouches += resolved.totalPouches;
+        bucket.requiredVolumeMl += resolved.totalLitresMl;
+        for (const item of resolved.items) {
+          if (item.quantity <= 0) continue;
+          const prev = bucket.pouchMap.get(item.milkPouchId);
+          if (prev) {
+            prev.quantity += item.quantity;
+          } else {
+            bucket.pouchMap.set(item.milkPouchId, {
+              milkPouchId: item.milkPouchId,
+              pouchName: item.pouchName,
+              volumeMl: item.volumeMl,
+              quantity: item.quantity,
+            });
+          }
+        }
+      } else {
+        unassignedPouches += resolved.totalPouches;
+        unassignedVolumeMl += resolved.totalLitresMl;
+        for (const item of resolved.items) {
+          if (item.quantity <= 0) continue;
+          const prev = unassignedPouchMap.get(item.milkPouchId);
+          if (prev) {
+            prev.quantity += item.quantity;
+          } else {
+            unassignedPouchMap.set(item.milkPouchId, {
+              milkPouchId: item.milkPouchId,
+              pouchName: item.pouchName,
+              volumeMl: item.volumeMl,
+              quantity: item.quantity,
+            });
+          }
+        }
+        unassignedCustomers.push({
+          customerId: c.id,
+          fullName: c.user.fullName,
+          phone: c.user.phone,
+          addressLine: c.addressLine,
+          pincode: c.pincode ?? null,
+          zoneName: activeZone?.name ?? null,
+          requiredPouches: resolved.totalPouches,
+          requiredVolumeMl: resolved.totalLitresMl,
+          baselinePouches,
+          baselineVolumeMl: baselineLitresMl,
+          deltaPouches,
+          deltaVolumeMl: deltaLitresMl,
+          source: resolved.source,
+          pouchBreakdown: resolved.items
+            .filter((item) => item.quantity > 0)
+            .map((item) => ({
+              milkPouchId: item.milkPouchId,
+              pouchName: item.pouchName,
+              volumeMl: item.volumeMl,
+              quantity: item.quantity,
+            })),
+        });
+      }
     }
+
+    customDemandChanges.sort((a, b) => {
+      if (b.deltaVolumeMl !== a.deltaVolumeMl) {
+        return b.deltaVolumeMl - a.deltaVolumeMl;
+      }
+      return a.fullName.localeCompare(b.fullName);
+    });
+    unassignedCustomers.sort((a, b) => {
+      if (b.requiredVolumeMl !== a.requiredVolumeMl) {
+        return b.requiredVolumeMl - a.requiredVolumeMl;
+      }
+      return a.fullName.localeCompare(b.fullName);
+    });
 
     const items = Array.from(perBoy.values()).map(({ pouchMap, ...rest }) => ({
       ...rest,
       requiredLitres: Number((rest.requiredVolumeMl / 1000).toFixed(2)),
+      deltaPouches: rest.requiredPouches - rest.baselinePouches,
+      deltaVolumeMl: rest.requiredVolumeMl - rest.baselineVolumeMl,
       pouchBreakdown: Array.from(pouchMap.values()).sort(
         (a, b) => a.volumeMl - b.volumeMl,
       ),
     }));
-    const totalPouches = items.reduce((s, i) => s + i.requiredPouches, 0);
-    const totalVolumeMl = items.reduce((s, i) => s + i.requiredVolumeMl, 0);
+
+    const deltaPouches = totalPouches - totalBaselinePouches;
+    const deltaVolumeMl = totalVolumeMl - totalBaselineVolumeMl;
+    const pouchBreakdown = Array.from(totalPouchMap.values()).sort(
+      (a, b) => a.volumeMl - b.volumeMl || a.pouchName.localeCompare(b.pouchName),
+    );
 
     return {
       date: targetDate,
+      cutoff: {
+        cutoffHourIst,
+        cutoffMinuteIst,
+        cutoffEnabled,
+        cutoffLabel,
+        isLockedForDate,
+      },
+      activeCustomerCount,
+      pausedCount,
       totalPouches,
       totalVolumeMl,
       totalLitres: Number((totalVolumeMl / 1000).toFixed(2)),
+      baselinePouches: totalBaselinePouches,
+      baselineVolumeMl: totalBaselineVolumeMl,
+      baselineLitres: Number((totalBaselineVolumeMl / 1000).toFixed(2)),
+      deltaPouches,
+      deltaVolumeMl,
+      deltaLitres: Number((deltaVolumeMl / 1000).toFixed(2)),
+      extraRequestCount,
+      extraVolumeMl,
+      extraLitres: Number((extraVolumeMl / 1000).toFixed(2)),
+      pouchBreakdown,
+      unassignedDemand: {
+        customerCount: unassignedCustomers.length,
+        requiredPouches: unassignedPouches,
+        requiredVolumeMl: unassignedVolumeMl,
+        requiredLitres: Number((unassignedVolumeMl / 1000).toFixed(2)),
+        pouchBreakdown: Array.from(unassignedPouchMap.values()).sort(
+          (a, b) => a.volumeMl - b.volumeMl,
+        ),
+        customers: unassignedCustomers,
+      },
+      customDemandChanges,
       deliveryBoys: items,
     };
   }

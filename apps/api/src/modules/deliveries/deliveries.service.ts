@@ -420,6 +420,10 @@ export class DeliveriesService {
       }>;
       totalPouches: number;
       totalLitresMl: number;
+      baselinePouches: number;
+      baselineLitresMl: number;
+      deltaPouches: number;
+      deltaLitresMl: number;
     }> = [];
 
     const unscheduledCustomers: Array<{
@@ -555,6 +559,10 @@ export class DeliveriesService {
         items: resolved.items,
         totalPouches: resolved.totalPouches,
         totalLitresMl: resolved.totalLitresMl,
+        baselinePouches: resolved.baselinePouches ?? 0,
+        baselineLitresMl: resolved.baselineLitresMl ?? 0,
+        deltaPouches: resolved.deltaPouches ?? 0,
+        deltaLitresMl: resolved.deltaLitresMl ?? 0,
       });
     }
 

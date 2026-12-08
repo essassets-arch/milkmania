@@ -49,6 +49,10 @@ export interface DeliveryStop {
   items: RouteItem[];
   totalPouches: number;
   totalLitresMl: number;
+  baselinePouches?: number;
+  baselineLitresMl?: number;
+  deltaPouches?: number;
+  deltaLitresMl?: number;
 }
 
 export interface AssignedRouteZone {

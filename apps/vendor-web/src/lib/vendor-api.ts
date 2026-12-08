@@ -16,6 +16,52 @@ export interface VendorAuthUser {
   } | null;
 }
 
+export interface DemandPouchItem {
+  milkPouchId?: string;
+  pouchName: string;
+  volumeMl: number;
+  quantity: number;
+  totalVolumeMl?: number;
+}
+
+export interface CustomMilkDemandChange {
+  customerId: string;
+  fullName: string;
+  phone: string;
+  addressLine: string;
+  pincode: string | null;
+  zoneName: string | null;
+  deliveryBoyId: string | null;
+  deliveryBoyName: string | null;
+  changeType: 'EXTRA' | 'REDUCED' | 'SKIPPED';
+  baselinePouches: number;
+  baselineVolumeMl: number;
+  requestedPouches: number;
+  requestedVolumeMl: number;
+  deltaPouches: number;
+  deltaVolumeMl: number;
+  estimatedAmountMinor: number;
+  estimatedAmountFormatted: string;
+  pouchBreakdown: DemandPouchItem[];
+}
+
+export interface UnassignedDemandCustomer {
+  customerId: string;
+  fullName: string;
+  phone: string;
+  addressLine: string;
+  pincode: string | null;
+  zoneName: string | null;
+  requiredPouches: number;
+  requiredVolumeMl: number;
+  baselinePouches: number;
+  baselineVolumeMl: number;
+  deltaPouches: number;
+  deltaVolumeMl: number;
+  source: string;
+  pouchBreakdown: DemandPouchItem[];
+}
+
 export interface DemandBoyRow {
   deliveryBoyId: string;
   fullName: string;
@@ -25,19 +71,49 @@ export interface DemandBoyRow {
   requiredPouches: number;
   requiredVolumeMl: number;
   requiredLitres?: number;
-  pouchBreakdown?: Array<{
-    pouchName: string;
-    volumeMl: number;
-    quantity: number;
-  }>;
+  baselinePouches?: number;
+  baselineVolumeMl?: number;
+  deltaPouches?: number;
+  deltaVolumeMl?: number;
+  extraRequestCount?: number;
+  extraVolumeMl?: number;
+  pouchBreakdown?: DemandPouchItem[];
   coveringForAbsentBoy: boolean;
 }
 
 export interface VendorDemandResponse {
   date: string;
+  cutoff?: {
+    cutoffHourIst: number;
+    cutoffMinuteIst: number;
+    cutoffEnabled: boolean;
+    cutoffLabel: string;
+    isLockedForDate: boolean;
+  };
+  activeCustomerCount?: number;
+  pausedCount?: number;
   totalPouches: number;
   totalVolumeMl: number;
   totalLitres: number;
+  baselinePouches?: number;
+  baselineVolumeMl?: number;
+  baselineLitres?: number;
+  deltaPouches?: number;
+  deltaVolumeMl?: number;
+  deltaLitres?: number;
+  extraRequestCount?: number;
+  extraVolumeMl?: number;
+  extraLitres?: number;
+  pouchBreakdown?: DemandPouchItem[];
+  unassignedDemand?: {
+    customerCount: number;
+    requiredPouches: number;
+    requiredVolumeMl: number;
+    requiredLitres: number;
+    pouchBreakdown: DemandPouchItem[];
+    customers: UnassignedDemandCustomer[];
+  };
+  customDemandChanges?: CustomMilkDemandChange[];
   deliveryBoys: DemandBoyRow[];
 }
 
@@ -212,6 +288,33 @@ export const vendorOpsApi = {
         todayDeliveredCount: number;
         todayTotalScheduled: number;
       };
+      tomorrowDemand?: {
+        date: string;
+        totalLitres: number;
+        totalPouches: number;
+        totalVolumeMl: number;
+        baselineLitres: number;
+        deltaLitres: number;
+        extraRequestCount: number;
+        extraLitres: number;
+        unassignedCustomerCount: number;
+        unassignedLitres: number;
+        pouchBreakdown: DemandPouchItem[];
+      } | null;
+      extraMilkRequestsTomorrow?: Array<{
+        customerId: string;
+        customerName: string;
+        phone: string;
+        zoneName: string | null;
+        deliveryBoyName: string | null;
+        changeType: 'EXTRA' | 'REDUCED' | 'SKIPPED';
+        baselineVolumeMl: number;
+        requestedVolumeMl: number;
+        deltaVolumeMl: number;
+        requestedPouches: number;
+        estimatedAmountFormatted: string;
+        pouchBreakdown: DemandPouchItem[];
+      }>;
       lowStockProducts: Array<{ id: string; name: string; stockQty: number; unitLabel: string }>;
       productMargins: Array<{
         id: string;

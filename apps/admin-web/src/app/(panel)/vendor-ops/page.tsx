@@ -1,24 +1,41 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
+  AlertTriangle,
+  ArrowRight,
   Camera,
   CheckCircle2,
+  Clock,
+  Droplets,
   ExternalLink,
   Eye,
   EyeOff,
+  Lock,
   MapPin,
   Pencil,
   Plus,
   RefreshCw,
+  Save,
   Scale,
+  Sparkles,
+  UserCheck,
   XCircle,
 } from 'lucide-react';
-import { formatInrFromMinor as formatPaise, getTodayIst } from '@milkmania/shared';
-import { vendorOpsApi } from '@/lib/admin-api';
+import {
+  addDaysIst,
+  formatInrFromMinor as formatPaise,
+  getTodayIst,
+} from '@milkmania/shared';
+import { customersApi, vendorOpsApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
-import { formatIstDateTime, rupeesToPaise } from '@/lib/format';
-import type { VendorProfileDto, VendorReconciliationDto } from '@/lib/types';
+import { formatIstDateTime, formatLitresFromMl, rupeesToPaise } from '@/lib/format';
+import type {
+  VendorDemandDto,
+  VendorProfileDto,
+  VendorReconciliationDto,
+} from '@/lib/types';
 import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
@@ -39,13 +56,41 @@ function buildGoogleMapsUrl(
   return null;
 }
 
+function mlToLitresInput(ml: number): string {
+  const litres = ml / 1000;
+  return Number.isInteger(litres) ? String(litres) : litres.toFixed(2).replace(/0$/, '');
+}
+
 export default function VendorOpsPage() {
   const { showToast } = useToast();
+  const todayIst = useMemo(() => getTodayIst(), []);
+  const tomorrowIst = useMemo(() => addDaysIst(todayIst, 1), [todayIst]);
   const [date, setDate] = useState(() => getTodayIst());
   const [vendors, setVendors] = useState<VendorProfileDto[]>([]);
+  const [demand, setDemand] = useState<VendorDemandDto | null>(null);
+  const [tomorrowPreview, setTomorrowPreview] = useState<VendorDemandDto | null>(null);
   const [recon, setRecon] = useState<VendorReconciliationDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [autoAssigningId, setAutoAssigningId] = useState<string | null>(null);
+
+  // Direct batch & partner dispatch controls (Super Admin override/fallback)
+  const [dispatchOpen, setDispatchOpen] = useState(false);
+  const [batchVendorId, setBatchVendorId] = useState('');
+  const [importLitres, setImportLitres] = useState('0');
+  const [importPouches, setImportPouches] = useState('0');
+  const [batchNotes, setBatchNotes] = useState('');
+  const [allocLitres, setAllocLitres] = useState<Record<string, string>>({});
+  const [allocPouches, setAllocPouches] = useState<Record<string, string>>({});
+  const [savingDispatch, setSavingDispatch] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const paramDate = new URLSearchParams(window.location.search).get('date');
+    if (paramDate && /^\d{4}-\d{2}-\d{2}$/.test(paramDate)) {
+      setDate(paramDate);
+    }
+  }, []);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingVendor, setEditingVendor] = useState<VendorProfileDto | null>(null);
@@ -73,24 +118,62 @@ export default function VendorOpsPage() {
       setLoading(true);
       setErrorMsg(null);
       try {
-        const [vRes, rRes] = await Promise.all([
+        const [vRes, dRes, rRes, tmwRes] = await Promise.all([
           vendorOpsApi.listVendors(signal),
+          vendorOpsApi.getDemand(date, signal),
           vendorOpsApi.getReconciliation(date, signal),
+          date === tomorrowIst
+            ? Promise.resolve<VendorDemandDto | null>(null)
+            : vendorOpsApi.getDemand(tomorrowIst, signal).catch(() => null),
         ]);
         setVendors(vRes.items);
+        setDemand(dRes);
         setRecon(rRes);
+        setTomorrowPreview(date === tomorrowIst ? dRes : tmwRes);
+
+        const activeVendors = vRes.items.filter((v) => v.isActive);
+        const existingBatch = rRes.batches[0];
+        if (existingBatch) {
+          setBatchVendorId(existingBatch.vendorId);
+          setImportPouches(String(existingBatch.totalImportedPouches));
+          setImportLitres(mlToLitresInput(existingBatch.totalImportedVolumeMl));
+          setBatchNotes(existingBatch.notes ?? '');
+        } else {
+          setBatchVendorId((prev) => prev || activeVendors[0]?.id || vRes.items[0]?.id || '');
+          setImportPouches(String(dRes.totalPouches));
+          setImportLitres(mlToLitresInput(dRes.totalVolumeMl));
+          setBatchNotes('');
+        }
+
+        const nextL: Record<string, string> = {};
+        const nextP: Record<string, string> = {};
+        for (const boy of dRes.deliveryBoys) {
+          const sheet = rRes.boySheets.find((s) => s.deliveryBoyId === boy.deliveryBoyId);
+          if (sheet) {
+            const allocMl =
+              (sheet as { allocatedVolumeMl?: number }).allocatedVolumeMl ??
+              sheet.allocatedPouches * 1000;
+            nextL[boy.deliveryBoyId] = mlToLitresInput(allocMl);
+            nextP[boy.deliveryBoyId] = String(sheet.allocatedPouches);
+          } else {
+            nextL[boy.deliveryBoyId] = mlToLitresInput(boy.requiredVolumeMl);
+            nextP[boy.deliveryBoyId] = String(boy.requiredPouches);
+          }
+        }
+        setAllocLitres(nextL);
+        setAllocPouches(nextP);
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
         setErrorMsg(
           err instanceof ApiClientError
             ? err.userMessage
-            : 'Could not load vendor reconciliation sheet.',
+            : 'Could not load vendor demand and reconciliation sheet.',
         );
       } finally {
         setLoading(false);
       }
     },
-    [date],
+    [date, tomorrowIst],
   );
 
   useEffect(() => {
@@ -327,18 +410,172 @@ export default function VendorOpsPage() {
     }
   };
 
+  const handleAutoAssignPartner = async (customerId: string, customerName: string) => {
+    if (autoAssigningId) return;
+    setAutoAssigningId(customerId);
+    try {
+      const res = await customersApi.autoAssignPartner(customerId);
+      if (res.assignedDeliveryBoyId) {
+        showToast(
+          `Assigned ${res.assignedDeliveryBoyName ?? 'delivery partner'} to ${customerName}.`,
+        );
+      } else {
+        showToast(
+          res.message ??
+            'No matching delivery area or partner found yet — assign manually on Customers.',
+          'error',
+        );
+      }
+      await loadData();
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError
+          ? err.userMessage
+          : 'Could not auto-assign delivery partner right now.',
+        'error',
+      );
+    } finally {
+      setAutoAssigningId(null);
+    }
+  };
+
+  const handleSaveBatchAndDispatch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingDispatch || !demand) return;
+    setSavingDispatch(true);
+    try {
+      const totalImportedPouches = Math.max(0, Math.trunc(Number(importPouches) || 0));
+      const totalImportedVolumeMl = Math.max(0, Math.round((Number(importLitres) || 0) * 1000));
+      const savedBatch = await vendorOpsApi.upsertBatch({
+        supplyDate: date,
+        totalImportedPouches,
+        totalImportedVolumeMl,
+        vendorId: batchVendorId || undefined,
+        notes: batchNotes.trim() || undefined,
+      });
+      const allocations = demand.deliveryBoys.map((boy) => ({
+        deliveryBoyId: boy.deliveryBoyId,
+        allocatedPouches: Math.max(
+          0,
+          Math.trunc(Number(allocPouches[boy.deliveryBoyId]) || 0),
+        ),
+        allocatedVolumeMl: Math.max(
+          0,
+          Math.round((Number(allocLitres[boy.deliveryBoyId]) || 0) * 1000),
+        ),
+      }));
+      await vendorOpsApi.setAllocations(savedBatch.id, allocations);
+      showToast(`Saved milk batch & partner dispatch for ${date}.`);
+      setDispatchOpen(false);
+      await loadData();
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError ? err.userMessage : 'Could not save milk batch & dispatch.',
+        'error',
+      );
+    } finally {
+      setSavingDispatch(false);
+    }
+  };
+
+  const customChanges = demand?.customDemandChanges ?? [];
+  const unassigned = demand?.unassignedDemand;
+  const totalPouchBreakdown = demand?.pouchBreakdown ?? [];
+  const tomorrowHasAlert =
+    date !== tomorrowIst &&
+    tomorrowPreview !== null &&
+    ((tomorrowPreview.extraRequestCount ?? 0) > 0 ||
+      (tomorrowPreview.unassignedDemand?.customerCount ?? 0) > 0 ||
+      tomorrowPreview.totalVolumeMl > (demand?.totalVolumeMl ?? 0));
+
+  const totalAssignedLitres = Object.values(allocLitres).reduce(
+    (sum, val) => sum + Math.max(0, Number(val) || 0),
+    0,
+  );
+  const totalAssignedPouches = Object.values(allocPouches).reduce(
+    (sum, val) => sum + Math.max(0, Math.trunc(Number(val) || 0)),
+    0,
+  );
+  const importedLitresNum = Math.max(0, Number(importLitres) || 0);
+  const importedPouchesNum = Math.max(0, Math.trunc(Number(importPouches) || 0));
+  const dispatchExceedsBatch =
+    totalAssignedLitres > importedLitresNum + 0.001 ||
+    totalAssignedPouches > importedPouchesNum;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-hills-text">
-            Vendor & 0-0 Reconciliation
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight text-hills-text">
+              Vendor Demand &amp; 0-0 Reconciliation
+            </h1>
+            {demand?.cutoff ? (
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                  demand.cutoff.isLockedForDate
+                    ? 'bg-stone-200 text-stone-800'
+                    : 'bg-sky-100 text-sky-900'
+                }`}
+              >
+                {demand.cutoff.isLockedForDate ? (
+                  <>
+                    <Lock className="h-3 w-3" />
+                    Finalized for dispatch
+                  </>
+                ) : (
+                  <>
+                    <Clock className="h-3 w-3" />
+                    Open until {demand.cutoff.cutoffLabel}
+                  </>
+                )}
+              </span>
+            ) : null}
+          </div>
           <p className="mt-0.5 text-sm text-hills-secondary">
-            Daily bulk milk batches, partner distribution, camera leakage checks, and 0-0 balance
+            Live customer bulk &amp; regular milk demand, partner dispatch, camera leakage checks, and 0-0 balance
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="group"
+            aria-label="Quick date switcher"
+            className="inline-flex rounded-xl border border-hills-border bg-white p-1"
+          >
+            <button
+              type="button"
+              onClick={() => setDate(todayIst)}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                date === todayIst
+                  ? 'bg-hills-green text-white shadow-sm'
+                  : 'text-hills-secondary hover:bg-hills-subtle hover:text-hills-text'
+              }`}
+            >
+              Today
+            </button>
+            <button
+              type="button"
+              onClick={() => setDate(tomorrowIst)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                date === tomorrowIst
+                  ? 'bg-hills-green text-white shadow-sm'
+                  : 'text-hills-secondary hover:bg-hills-subtle hover:text-hills-text'
+              }`}
+            >
+              <span>Tomorrow</span>
+              {(tomorrowPreview?.extraRequestCount ?? 0) > 0 ? (
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                    date === tomorrowIst
+                      ? 'bg-white/20 text-white'
+                      : 'bg-sky-100 text-sky-900'
+                  }`}
+                >
+                  +{formatLitresFromMl(tomorrowPreview?.extraVolumeMl ?? 0)}
+                </span>
+              ) : null}
+            </button>
+          </div>
           <input
             type="date"
             aria-label="Reconciliation date"
@@ -351,7 +588,7 @@ export default function VendorOpsPage() {
             onClick={() => void loadData()}
             className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-white px-3 py-2 text-sm font-medium text-hills-text hover:bg-hills-subtle"
           >
-            <RefreshCw className="h-4 w-4" />
+            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
           <button
@@ -365,7 +602,527 @@ export default function VendorOpsPage() {
         </div>
       </div>
 
+      {/* Tomorrow Bulk Milk Alert Banner when currently viewing Today */}
+      {tomorrowHasAlert && tomorrowPreview ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-300 bg-sky-50 px-4 py-3.5">
+          <div className="flex items-start gap-2.5">
+            <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-sky-700" />
+            <div>
+              <p className="text-sm font-bold text-sky-950">
+                Tomorrow ({tomorrowIst}) Demand: {formatLitresFromMl(tomorrowPreview.totalVolumeMl)} (
+                {tomorrowPreview.totalPouches} pouches)
+                {(tomorrowPreview.extraRequestCount ?? 0) > 0
+                  ? ` · +${formatLitresFromMl(tomorrowPreview.extraVolumeMl ?? 0)} Extra / Bulk from ${tomorrowPreview.extraRequestCount} ${tomorrowPreview.extraRequestCount === 1 ? 'customer' : 'customers'}`
+                  : ''}
+              </p>
+              <p className="text-xs text-sky-800">
+                {(tomorrowPreview.unassignedDemand?.customerCount ?? 0) > 0
+                  ? `${tomorrowPreview.unassignedDemand!.customerCount} customer (${formatLitresFromMl(tomorrowPreview.unassignedDemand!.requiredVolumeMl)}) still needs a delivery partner assigned.`
+                  : 'Switch to Tomorrow to inspect customer bulk requests, packing totals, and partner dispatch.'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDate(tomorrowIst)}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-sky-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-sky-800"
+          >
+            Switch to Tomorrow
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      ) : null}
+
       {errorMsg ? <ErrorBanner message={errorMsg} onRetry={() => void loadData()} /> : null}
+
+      {/* Live Customer Milk Demand & Packing Summary */}
+      {demand ? (
+        <div className="rounded-2xl border border-hills-border bg-hills-surface p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Droplets className="h-5 w-5 text-hills-green" />
+              <div>
+                <h2 className="text-base font-bold text-hills-text">
+                  Live Customer Milk Demand ({date})
+                </h2>
+                <p className="text-xs text-hills-secondary">
+                  Synced directly with customer daily milk plans, custom bulk quantities, and leaves
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDispatchOpen((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-white px-3.5 py-2 text-xs font-semibold text-hills-text hover:bg-hills-subtle"
+            >
+              <Save className="h-3.5 w-3.5 text-hills-green" />
+              {dispatchOpen ? 'Hide Batch & Dispatch Form' : 'Record / Update Batch & Dispatch'}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="rounded-xl border border-hills-border bg-hills-canvas/60 p-3.5">
+              <p className="text-xs font-medium text-hills-muted">Total Milk Demand</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-hills-green">
+                {formatLitresFromMl(demand.totalVolumeMl)}
+              </p>
+              <p className="text-xs text-hills-secondary">
+                {demand.totalPouches} pouches · Regular {formatLitresFromMl(demand.baselineVolumeMl ?? 0)}
+              </p>
+            </div>
+            <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-3.5">
+              <p className="text-xs font-semibold text-sky-900">Extra / Bulk Requests</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-sky-900">
+                {(demand.extraVolumeMl ?? 0) > 0
+                  ? `+${formatLitresFromMl(demand.extraVolumeMl ?? 0)}`
+                  : '0 L'}
+              </p>
+              <p className="text-xs text-sky-800">
+                {demand.extraRequestCount ?? 0}{' '}
+                {(demand.extraRequestCount ?? 0) === 1 ? 'extra request' : 'extra requests'} ·{' '}
+                {demand.pausedCount ?? 0} paused
+              </p>
+            </div>
+            <div className="rounded-xl border border-hills-border bg-hills-canvas/60 p-3.5">
+              <p className="text-xs font-medium text-hills-muted">Active Customers</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-hills-text">
+                {demand.activeCustomerCount ?? 0}
+              </p>
+              <p className="text-xs text-hills-secondary">
+                {demand.deliveryBoys.filter((b) => b.activeCustomerCount > 0).length} active routes
+              </p>
+            </div>
+            <div
+              className={`rounded-xl border p-3.5 ${
+                (unassigned?.customerCount ?? 0) > 0
+                  ? 'border-amber-300 bg-amber-50'
+                  : 'border-hills-border bg-hills-canvas/60'
+              }`}
+            >
+              <p className="text-xs font-medium text-hills-muted">Needs Partner Assignment</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-hills-text">
+                {unassigned?.customerCount ?? 0}
+              </p>
+              <p className="text-xs text-hills-secondary">
+                {(unassigned?.customerCount ?? 0) > 0
+                  ? `${formatLitresFromMl(unassigned?.requiredVolumeMl ?? 0)} unassigned`
+                  : 'All stops assigned'}
+              </p>
+            </div>
+          </div>
+
+          {/* Dairy-wide Pouch Packing Chips */}
+          {totalPouchBreakdown.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-hills-border bg-hills-canvas/40 px-3.5 py-2.5 text-xs">
+              <span className="font-bold text-hills-text">Total Pouches to Pack:</span>
+              {totalPouchBreakdown.map((pb) => (
+                <span
+                  key={pb.milkPouchId ?? pb.pouchName}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 font-semibold text-hills-green"
+                >
+                  <span>{pb.pouchName}</span>
+                  <span className="font-extrabold">× {pb.quantity}</span>
+                  <span className="text-hills-secondary">
+                    ({formatLitresFromMl(pb.totalVolumeMl ?? pb.volumeMl * pb.quantity)})
+                  </span>
+                </span>
+              ))}
+            </div>
+          ) : null}
+
+          {/* Unassigned Customer Demand Alert with 1-Click Auto-Assign */}
+          {unassigned && unassigned.customerCount > 0 ? (
+            <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                  <div>
+                    <p className="text-sm font-bold text-amber-950">
+                      Unassigned Customer Milk Demand ({formatLitresFromMl(unassigned.requiredVolumeMl)} ·{' '}
+                      {unassigned.requiredPouches} pouches)
+                    </p>
+                    <p className="text-xs text-amber-900">
+                      These customers are included in the supplier&apos;s total milk demand, but still need a delivery partner assigned to appear on a morning delivery route.
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  href="/customers"
+                  className="text-xs font-bold text-amber-950 underline hover:text-amber-800"
+                >
+                  Open Customers →
+                </Link>
+              </div>
+              <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                {unassigned.customers.map((c) => (
+                  <div
+                    key={c.customerId}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-white px-3 py-2.5 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-bold text-hills-text">
+                        {c.fullName}{' '}
+                        <span className="text-hills-green">
+                          · {formatLitresFromMl(c.requiredVolumeMl)} ({c.requiredPouches} pcs)
+                        </span>
+                      </p>
+                      <p className="truncate text-hills-secondary">
+                        {c.phone}
+                        {c.zoneName ? ` · ${c.zoneName}` : ''}
+                        {c.pincode ? ` · ${c.pincode}` : ''}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={autoAssigningId === c.customerId}
+                      onClick={() => void handleAutoAssignPartner(c.customerId, c.fullName)}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-hills-green px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-50"
+                    >
+                      <UserCheck className="h-3.5 w-3.5" />
+                      {autoAssigningId === c.customerId ? 'Assigning...' : 'Auto-Assign Partner'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {/* Extra / Bulk Milk & Custom Requests Table */}
+          {customChanges.length > 0 ? (
+            <div className="rounded-xl border border-sky-200 bg-sky-50/30 p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Sparkles className="h-4 w-4 text-sky-700" />
+                  <h3 className="text-sm font-bold text-hills-text">
+                    Extra / Bulk Milk &amp; Custom Requests ({customChanges.length})
+                  </h3>
+                </div>
+                {(demand.extraVolumeMl ?? 0) > 0 ? (
+                  <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-bold text-sky-900">
+                    +{formatLitresFromMl(demand.extraVolumeMl ?? 0)} extra requested
+                  </span>
+                ) : null}
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-sky-200/80 text-[11px] uppercase text-hills-muted">
+                      <th className="py-2 pr-3">Customer</th>
+                      <th className="py-2 pr-3">Area &amp; Partner</th>
+                      <th className="py-2 pr-3">Regular → Requested</th>
+                      <th className="py-2 pr-3">Pouches</th>
+                      <th className="py-2 text-right">Est. Value</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-sky-200/60">
+                    {customChanges.map((item) => {
+                      const isExtra = item.changeType === 'EXTRA';
+                      const isSkipped = item.changeType === 'SKIPPED';
+                      return (
+                        <tr key={item.customerId}>
+                          <td className="py-2 pr-3">
+                            <p className="font-semibold text-hills-text">{item.fullName}</p>
+                            <p className="text-[11px] text-hills-secondary">
+                              {item.phone}
+                              {item.pincode ? ` · ${item.pincode}` : ''}
+                            </p>
+                          </td>
+                          <td className="py-2 pr-3">
+                            {item.deliveryBoyName ? (
+                              <span className="font-medium text-hills-text">
+                                {item.deliveryBoyName}
+                              </span>
+                            ) : (
+                              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                                Needs Delivery Partner
+                              </span>
+                            )}
+                            {item.zoneName ? (
+                              <p className="text-[11px] text-hills-muted">{item.zoneName}</p>
+                            ) : null}
+                          </td>
+                          <td className="py-2 pr-3 whitespace-nowrap">
+                            <span className="text-hills-secondary">
+                              {formatLitresFromMl(item.baselineVolumeMl)}
+                            </span>
+                            <span className="mx-1 text-hills-muted">→</span>
+                            <span className="font-bold text-hills-text">
+                              {formatLitresFromMl(item.requestedVolumeMl)}
+                            </span>
+                            <span
+                              className={`ml-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                isExtra
+                                  ? 'bg-sky-100 text-sky-900'
+                                  : isSkipped
+                                    ? 'bg-stone-200 text-stone-700'
+                                    : 'bg-amber-100 text-amber-900'
+                              }`}
+                            >
+                              {isExtra
+                                ? `+${formatLitresFromMl(item.deltaVolumeMl)} Extra`
+                                : isSkipped
+                                  ? 'Skipped'
+                                  : `-${formatLitresFromMl(Math.abs(item.deltaVolumeMl))}`}
+                            </span>
+                          </td>
+                          <td className="py-2 pr-3">
+                            <div className="flex flex-wrap gap-1">
+                              {item.pouchBreakdown.map((pb) => (
+                                <span
+                                  key={`${item.customerId}-${pb.pouchName}`}
+                                  className="rounded-full bg-white border border-emerald-200 px-2 py-0.5 text-[11px] font-semibold text-hills-green"
+                                >
+                                  {pb.quantity}× {pb.pouchName}
+                                </span>
+                              ))}
+                            </div>
+                          </td>
+                          <td className="py-2 text-right font-bold tabular-nums text-hills-text">
+                            {item.estimatedAmountFormatted}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : null}
+
+          {/* Partner-Wise Scheduled Demand */}
+          {demand.deliveryBoys.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs sm:text-sm">
+                <thead>
+                  <tr className="border-b border-hills-border text-xs uppercase text-hills-muted">
+                    <th className="py-2 pr-3">Delivery Partner</th>
+                    <th className="py-2 px-3 text-right">Stops</th>
+                    <th className="py-2 px-3">Customer Demand</th>
+                    <th className="py-2 pl-3">Pouches Needed</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-hills-border/70">
+                  {demand.deliveryBoys.map((boy) => (
+                    <tr key={boy.deliveryBoyId}>
+                      <td className="py-2.5 pr-3">
+                        <p className="font-semibold text-hills-text">
+                          {boy.fullName}
+                          {boy.coveringForAbsentBoy ? (
+                            <span className="ml-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                              Cover route
+                            </span>
+                          ) : null}
+                          {(boy.extraRequestCount ?? 0) > 0 ? (
+                            <span className="ml-1.5 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-900">
+                              +{formatLitresFromMl(boy.extraVolumeMl ?? 0)} Extra
+                            </span>
+                          ) : null}
+                        </p>
+                        <p className="text-xs text-hills-muted">
+                          {boy.phone}
+                          {boy.employeeCode ? ` · ${boy.employeeCode}` : ''}
+                        </p>
+                      </td>
+                      <td className="py-2.5 px-3 text-right tabular-nums text-hills-secondary">
+                        {boy.activeCustomerCount}
+                      </td>
+                      <td className="py-2.5 px-3 font-semibold text-hills-green tabular-nums">
+                        {formatLitresFromMl(boy.requiredVolumeMl)} · {boy.requiredPouches}{' '}
+                        {boy.requiredPouches === 1 ? 'pouch' : 'pouches'}
+                      </td>
+                      <td className="py-2.5 pl-3">
+                        {boy.pouchBreakdown.length > 0 ? (
+                          <div className="flex flex-wrap gap-1">
+                            {boy.pouchBreakdown.map((pb) => (
+                              <span
+                                key={`${boy.deliveryBoyId}-${pb.pouchName}`}
+                                className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-hills-green"
+                              >
+                                {pb.quantity}× {pb.pouchName}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-hills-muted">No scheduled stops</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+
+          {/* Optional Direct Batch & Partner Dispatch Form (Super Admin) */}
+          {dispatchOpen ? (
+            <form
+              onSubmit={handleSaveBatchAndDispatch}
+              className="rounded-xl border border-emerald-200 bg-hills-green-soft/30 p-4 space-y-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-hills-text">
+                    Save Vendor Milk Batch &amp; Partner Dispatch ({date})
+                  </h3>
+                  <p className="text-xs text-hills-secondary">
+                    Log the bulk milk batch and distribute to delivery partners directly from Super Admin
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setImportLitres(mlToLitresInput(demand.totalVolumeMl));
+                    setImportPouches(String(demand.totalPouches));
+                    const nextL: Record<string, string> = {};
+                    const nextP: Record<string, string> = {};
+                    for (const b of demand.deliveryBoys) {
+                      nextL[b.deliveryBoyId] = mlToLitresInput(b.requiredVolumeMl);
+                      nextP[b.deliveryBoyId] = String(b.requiredPouches);
+                    }
+                    setAllocLitres(nextL);
+                    setAllocPouches(nextP);
+                  }}
+                  className="rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-semibold text-hills-text hover:bg-hills-subtle"
+                >
+                  Auto-fill All from Demand
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                <div>
+                  <label htmlFor="adm-batch-vendor" className="block text-xs font-semibold text-hills-text">
+                    Milk Vendor
+                  </label>
+                  <select
+                    id="adm-batch-vendor"
+                    value={batchVendorId}
+                    onChange={(e) => setBatchVendorId(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-hills-border bg-white px-2.5 py-2 text-xs font-medium"
+                  >
+                    {vendors.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.companyName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="adm-batch-litres" className="block text-xs font-semibold text-hills-text">
+                    Imported Litres (L)
+                  </label>
+                  <input
+                    id="adm-batch-litres"
+                    type="number"
+                    min={0}
+                    step="0.5"
+                    value={importLitres}
+                    onChange={(e) => setImportLitres(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-hills-border bg-white px-2.5 py-2 text-xs font-semibold"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="adm-batch-pouches" className="block text-xs font-semibold text-hills-text">
+                    Imported Pouches
+                  </label>
+                  <input
+                    id="adm-batch-pouches"
+                    type="number"
+                    min={0}
+                    value={importPouches}
+                    onChange={(e) => setImportPouches(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-hills-border bg-white px-2.5 py-2 text-xs font-semibold"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="adm-batch-notes" className="block text-xs font-semibold text-hills-text">
+                    Notes
+                  </label>
+                  <input
+                    id="adm-batch-notes"
+                    type="text"
+                    value={batchNotes}
+                    onChange={(e) => setBatchNotes(e.target.value)}
+                    placeholder="Morning tanker batch"
+                    className="mt-1 w-full rounded-lg border border-hills-border bg-white px-2.5 py-2 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {demand.deliveryBoys.map((boy) => (
+                  <div
+                    key={`alloc-${boy.deliveryBoyId}`}
+                    className="rounded-xl border border-hills-border bg-white p-3 space-y-2 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-hills-text">{boy.fullName}</span>
+                      <span className="text-[11px] font-semibold text-hills-green">
+                        Need: {formatLitresFromMl(boy.requiredVolumeMl)} ({boy.requiredPouches} pcs)
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="block">
+                        <span className="text-[11px] text-hills-muted">Litres (L)</span>
+                        <input
+                          type="number"
+                          min={0}
+                          step="0.5"
+                          value={allocLitres[boy.deliveryBoyId] ?? '0'}
+                          onChange={(e) =>
+                            setAllocLitres((prev) => ({
+                              ...prev,
+                              [boy.deliveryBoyId]: e.target.value,
+                            }))
+                          }
+                          className="mt-0.5 w-full rounded-lg border border-hills-border px-2 py-1 text-xs font-semibold"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-[11px] text-hills-muted">Pouches</span>
+                        <input
+                          type="number"
+                          min={0}
+                          value={allocPouches[boy.deliveryBoyId] ?? '0'}
+                          onChange={(e) =>
+                            setAllocPouches((prev) => ({
+                              ...prev,
+                              [boy.deliveryBoyId]: e.target.value,
+                            }))
+                          }
+                          className="mt-0.5 w-full rounded-lg border border-hills-border px-2 py-1 text-xs font-semibold"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {dispatchExceedsBatch ? (
+                <p className="text-xs font-semibold text-hills-danger">
+                  Assigned litres ({totalAssignedLitres.toFixed(1)} L) or pouches ({totalAssignedPouches}) exceed the imported batch ({importedLitresNum.toFixed(1)} L / {importedPouchesNum} pcs).
+                </p>
+              ) : null}
+
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDispatchOpen(false)}
+                  className="rounded-lg border border-hills-border bg-white px-3.5 py-2 text-xs font-semibold text-hills-text"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingDispatch || dispatchExceedsBatch || vendors.length === 0}
+                  className="rounded-lg bg-hills-green px-4 py-2 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-50"
+                >
+                  {savingDispatch ? 'Saving...' : 'Save Batch & Dispatch'}
+                </button>
+              </div>
+            </form>
+          ) : null}
+        </div>
+      ) : null}
 
       {recon ? (
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
