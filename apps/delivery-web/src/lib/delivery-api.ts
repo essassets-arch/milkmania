@@ -1,5 +1,12 @@
 import type { CustomerApprovalStatus, UserRole } from '@milkmania/shared';
-import { apiRequest, buildQueryString, setCsrfToken } from './api-client';
+import {
+  apiRequest,
+  attemptSessionRefresh,
+  buildQueryString,
+  hasDeliverySessionHint,
+  setCsrfToken,
+  setDeliverySessionHint,
+} from './api-client';
 
 export interface DeliveryBoyProfile {
   id: string;
@@ -118,6 +125,15 @@ export interface DeliveryRouteResponse {
       notes: string | null;
     }>;
   } | null;
+  leakageClaims?: Array<{
+    id: string;
+    allocationId?: string | null;
+    wastedPouches: number;
+    status: 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
+    capturedAt: string;
+    notes: string | null;
+    reviewNote?: string | null;
+  }>;
   deliveries: DeliveryStop[];
   unscheduledCustomers?: UnscheduledRouteCustomer[];
   extraOrders?: RouteExtraOrder[];
@@ -221,10 +237,25 @@ export const deliveryAuthApi = {
       },
     );
     if (res.csrfToken) setCsrfToken(res.csrfToken);
+    setDeliverySessionHint(true);
     return res;
   },
-  me() {
-    return apiRequest<{ user: DeliveryAuthUser }>('/auth/me');
+  async me(): Promise<{ user: DeliveryAuthUser | null }> {
+    const res = await apiRequest<{ user: DeliveryAuthUser | null }>('/auth/session', {
+      skipAutoRefresh: true,
+    });
+    if (res.user) {
+      setDeliverySessionHint(true);
+      return res;
+    }
+    if (hasDeliverySessionHint()) {
+      const refreshed = await attemptSessionRefresh();
+      if (refreshed) {
+        return { user: refreshed };
+      }
+      setDeliverySessionHint(false);
+    }
+    return { user: null };
   },
   async logout() {
     try {
@@ -235,6 +266,7 @@ export const deliveryAuthApi = {
       });
     } finally {
       setCsrfToken(null);
+      setDeliverySessionHint(false);
     }
   },
 };

@@ -56,11 +56,34 @@ export class ApiClientError extends Error {
 }
 
 const PORTAL_HEADER = { 'X-OH-Portal': 'delivery' } as const;
+const DELIVERY_SESSION_HINT_KEY = 'oh_delivery_session_hint_v1';
 
 let inMemoryCsrfToken: string | null = null;
 let csrfInFlight: Promise<string> | null = null;
 let refreshInFlight: Promise<DeliveryAuthUser | null> | null = null;
 let unauthorizedHandler: (() => void) | null = null;
+
+export function setDeliverySessionHint(present: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (present) {
+      window.localStorage.setItem(DELIVERY_SESSION_HINT_KEY, '1');
+    } else {
+      window.localStorage.removeItem(DELIVERY_SESSION_HINT_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function hasDeliverySessionHint(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(DELIVERY_SESSION_HINT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 export function setCsrfToken(token: string | null): void {
   inMemoryCsrfToken = token;
@@ -165,7 +188,7 @@ async function parseApiError(res: Response): Promise<ApiClientError> {
   });
 }
 
-async function attemptSessionRefresh(): Promise<DeliveryAuthUser | null> {
+export async function attemptSessionRefresh(): Promise<DeliveryAuthUser | null> {
   if (refreshInFlight) return refreshInFlight;
 
   refreshInFlight = (async () => {
@@ -182,12 +205,16 @@ async function attemptSessionRefresh(): Promise<DeliveryAuthUser | null> {
         body: JSON.stringify({}),
         cache: 'no-store',
       });
-      if (!res.ok) return null;
+      if (!res.ok) {
+        setDeliverySessionHint(false);
+        return null;
+      }
       const json = (await res.json()) as {
         user?: DeliveryAuthUser;
         csrfToken?: string;
       };
       if (json.csrfToken) inMemoryCsrfToken = json.csrfToken;
+      if (json.user) setDeliverySessionHint(true);
       return json.user ?? null;
     } catch {
       return null;
@@ -260,6 +287,7 @@ export async function apiRequest<T>(
       res = await execute(false);
     } else {
       setCsrfToken(null);
+      setDeliverySessionHint(false);
       unauthorizedHandler?.();
       throw await parseApiError(res);
     }

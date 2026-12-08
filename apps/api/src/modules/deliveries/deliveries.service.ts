@@ -288,8 +288,14 @@ export class DeliveriesService {
 
     const assignedCustomerIds = assignedCustomers.map((c) => c.id);
 
-    const [resolvedByCustomer, existingRecords, societyGroups, allocation, activeExtraOrders] =
-      await Promise.all([
+    const [
+      resolvedByCustomer,
+      existingRecords,
+      societyGroups,
+      allocation,
+      dayLeakageClaims,
+      activeExtraOrders,
+    ] = await Promise.all([
         this.resolver.resolveForCustomersOnDate(
           targetDate,
           assignedCustomers.map((c) => ({
@@ -336,6 +342,21 @@ export class DeliveriesService {
               },
             })
           : Promise.resolve(null),
+        typeof this.prisma.leakageClaim?.findMany === 'function'
+          ? this.prisma.leakageClaim.findMany({
+              where: { deliveryBoyId: deliveryBoy.id, supplyDate: dbDate },
+              orderBy: { createdAt: 'desc' },
+              select: {
+                id: true,
+                allocationId: true,
+                wastedPouches: true,
+                status: true,
+                capturedAt: true,
+                notes: true,
+                reviewNote: true,
+              },
+            })
+          : Promise.resolve([]),
         typeof this.prisma.addonOrder?.findMany === 'function' &&
         assignedCustomerIds.length > 0
           ? this.prisma.addonOrder.findMany({
@@ -634,6 +655,7 @@ export class DeliveriesService {
             leakageClaims: allocation.leakageClaims,
           }
         : null,
+      leakageClaims: dayLeakageClaims,
       deliveries: activeCustomers,
       customers: activeCustomers,
       unscheduledCustomers,
@@ -1067,24 +1089,44 @@ export class DeliveriesService {
         },
       },
     });
-    if (!allocation) {
-      throw new BadRequestException({
-        code: 'NOT_FOUND',
-        message: 'No vendor milk dispatch found for you on this date yet.',
-        userMessage: 'No vendor milk dispatch found for you on this date yet.',
-      });
-    }
 
-    const existingWasted = allocation.leakageClaims.reduce(
-      (s, c) => s + c.wastedPouches,
-      0,
-    );
-    if (existingWasted + dto.wastedPouches > allocation.allocatedPouches) {
-      throw new BadRequestException({
-        code: 'LEAKAGE_EXCEEDS_ALLOCATION',
-        message: getPlainErrorMessage('LEAKAGE_EXCEEDS_ALLOCATION'),
-        userMessage: getPlainErrorMessage('LEAKAGE_EXCEEDS_ALLOCATION'),
+    if (allocation) {
+      const existingWasted = allocation.leakageClaims.reduce(
+        (s, c) => s + c.wastedPouches,
+        0,
+      );
+      if (
+        allocation.allocatedPouches > 0 &&
+        existingWasted + dto.wastedPouches > allocation.allocatedPouches
+      ) {
+        throw new BadRequestException({
+          code: 'LEAKAGE_EXCEEDS_ALLOCATION',
+          message: getPlainErrorMessage('LEAKAGE_EXCEEDS_ALLOCATION'),
+          userMessage: getPlainErrorMessage('LEAKAGE_EXCEEDS_ALLOCATION'),
+        });
+      }
+    } else {
+      const existingDayClaims = await this.prisma.leakageClaim.findMany({
+        where: {
+          deliveryBoyId: boy.id,
+          supplyDate: dbDate,
+          status: {
+            in: [LeakageClaimStatus.PENDING_REVIEW, LeakageClaimStatus.APPROVED],
+          },
+        },
+        select: { wastedPouches: true },
       });
+      const existingDayWasted = existingDayClaims.reduce(
+        (s, c) => s + c.wastedPouches,
+        0,
+      );
+      if (existingDayWasted + dto.wastedPouches > 200) {
+        throw new BadRequestException({
+          code: 'VALIDATION_ERROR',
+          message: 'Leaked pouches count looks too high for a single day. Please double-check the number.',
+          userMessage: 'Leaked pouches count looks too high for a single day. Please double-check the number.',
+        });
+      }
     }
 
     const stored = await this.storage.saveValidatedReceipt(file);
@@ -1096,7 +1138,7 @@ export class DeliveriesService {
     const claim = await this.prisma.runInTransaction(async (tx) => {
       const created = await tx.leakageClaim.create({
         data: {
-          allocationId: allocation.id,
+          allocationId: allocation?.id ?? null,
           deliveryBoyId: boy.id,
           supplyDate: dbDate,
           wastedPouches: dto.wastedPouches,
@@ -1122,7 +1164,8 @@ export class DeliveriesService {
             after: {
               supplyDate: targetDate,
               wastedPouches: dto.wastedPouches,
-              allocationId: allocation.id,
+              allocationId: allocation?.id ?? null,
+              standaloneWithoutDispatch: !allocation,
             },
             ipAddress: getTrustedClientIp(req),
             userAgent: req.header('user-agent') ?? null,

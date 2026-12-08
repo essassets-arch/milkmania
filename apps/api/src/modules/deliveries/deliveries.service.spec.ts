@@ -1,5 +1,10 @@
+import { BadRequestException } from '@nestjs/common';
+import { LeakageClaimStatus } from '@prisma/client';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
+import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
 import type { PrismaService } from '../../common/prisma/prisma.service';
+import type { ReceiptStorageService } from '../../common/uploads/receipt-storage.service';
+import type { AuditService } from '../audit/audit.service';
 import type { EffectiveMilkResolver } from '../calendar/effective-milk.resolver';
 import { DeliveriesService } from './deliveries.service';
 
@@ -241,5 +246,120 @@ describe('DeliveriesService', () => {
     expect(route.unscheduledCustomers).toHaveLength(1);
     expect(route.unscheduledCustomers[0]!.customerId).toBe('cust_no_plan');
     expect(route.unscheduledCustomers[0]!.reason).toBe('NO_MILK_PLAN');
+  });
+
+  it('allows submitting leakage photo proof even before a vendor dispatch allocation exists', async () => {
+    const createClaim = jest.fn().mockResolvedValue({
+      id: 'claim_standalone_1',
+      allocationId: null,
+      deliveryBoyId: 'db_macos',
+      supplyDate: new Date('2026-12-08T00:00:00Z'),
+      wastedPouches: 2,
+      status: LeakageClaimStatus.PENDING_REVIEW,
+      capturedAt: new Date('2026-12-08T05:45:00Z'),
+    });
+    const prisma = {
+      deliveryBoyProfile: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'db_macos' }),
+      },
+      vendorBoyAllocation: {
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
+      leakageClaim: {
+        findMany: jest.fn().mockResolvedValue([]),
+        create: createClaim,
+      },
+      runInTransaction: jest.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
+        fn({ leakageClaim: { create: createClaim } }),
+      ),
+    } as unknown as PrismaService;
+    const resolver = {} as unknown as EffectiveMilkResolver;
+    const audit = { log: jest.fn().mockResolvedValue(undefined) } as unknown as AuditService;
+    const storage = {
+      saveValidatedReceipt: jest.fn().mockResolvedValue({
+        fileKey: 'rcpt_leak_1.jpg',
+        mimeType: 'image/jpeg',
+        sizeBytes: 1024,
+      }),
+    } as unknown as ReceiptStorageService;
+
+    const service = new DeliveriesService(prisma, resolver, audit, storage);
+    const user: AuthenticatedUser = {
+      userId: 'usr_macos',
+      role: 'DELIVERY_BOY',
+      sessionId: 'sess_macos',
+      deliveryBoyProfileId: 'db_macos',
+      customerProfileId: null,
+    };
+    const req = {
+      header: () => null,
+      ip: '127.0.0.1',
+      requestId: 'req_leak_test',
+    } as unknown as RequestWithContext;
+    const fakeFile = {
+      buffer: Buffer.from([0xff, 0xd8, 0xff]),
+      size: 1024,
+      originalname: 'leak.jpg',
+      mimetype: 'image/jpeg',
+    } as unknown as Express.Multer.File;
+
+    const result = await service.submitLeakageClaim(
+      fakeFile,
+      { date: '2026-12-08', wastedPouches: 2, notes: 'Burst in crate' },
+      user,
+      req,
+    );
+
+    expect(createClaim).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          allocationId: null,
+          deliveryBoyId: 'db_macos',
+          wastedPouches: 2,
+        }),
+      }),
+    );
+    expect(result.id).toBe('claim_standalone_1');
+    expect(result.allocationId).toBeNull();
+    expect(result.status).toBe(LeakageClaimStatus.PENDING_REVIEW);
+  });
+
+  it('rejects leakage claim exceeding allocated pouches when a vendor allocation exists', async () => {
+    const prisma = {
+      deliveryBoyProfile: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'db_macos' }),
+      },
+      vendorBoyAllocation: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'alloc_1',
+          allocatedPouches: 5,
+          leakageClaims: [{ wastedPouches: 3 }],
+        }),
+      },
+    } as unknown as PrismaService;
+    const service = new DeliveriesService(
+      prisma,
+      {} as unknown as EffectiveMilkResolver,
+      undefined,
+      { saveValidatedReceipt: jest.fn() } as unknown as ReceiptStorageService,
+    );
+    const user: AuthenticatedUser = {
+      userId: 'usr_macos',
+      role: 'DELIVERY_BOY',
+      sessionId: 'sess_macos',
+      deliveryBoyProfileId: 'db_macos',
+      customerProfileId: null,
+    };
+    const req = { header: () => null, ip: '127.0.0.1', requestId: 'req_2' } as unknown as RequestWithContext;
+    const fakeFile = { buffer: Buffer.from([1, 2, 3]), size: 3 } as unknown as Express.Multer.File;
+
+    await expect(
+      service.submitLeakageClaim(
+        fakeFile,
+        { date: '2026-12-08', wastedPouches: 3 },
+        user,
+        req,
+      ),
+    ).rejects.toThrow(BadRequestException);
   });
 });

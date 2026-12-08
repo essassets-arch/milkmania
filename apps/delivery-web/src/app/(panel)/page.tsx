@@ -29,6 +29,80 @@ function formatLitres(ml: number): string {
   return Number.isInteger(l) ? `${l} L` : `${l.toFixed(1)} L`;
 }
 
+const DIRECT_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_UPLOAD_BYTES = 4.5 * 1024 * 1024;
+
+async function prepareLeakagePhoto(file: File): Promise<File> {
+  if (DIRECT_IMAGE_MIMES.has(file.type) && file.size <= MAX_UPLOAD_BYTES) {
+    return file;
+  }
+
+  return new Promise<File>((resolve, reject) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      const maxDim = 1600;
+      const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+      const width = Math.max(1, Math.round((img.width || 1) * scale));
+      const height = Math.max(1, Math.round((img.height || 1) * scale));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        reject(new Error('Please upload a JPG, PNG, or WebP photo under 5 MB.'));
+        return;
+      }
+      ctx.drawImage(img, 0, 0, width, height);
+      canvas.toBlob(
+        (blob) => {
+          if (!blob) {
+            reject(new Error('Could not process that photo. Please upload a JPG, PNG, or WebP image.'));
+            return;
+          }
+          if (blob.size > 5 * 1024 * 1024) {
+            reject(new Error('Photo is still larger than 5 MB. Please take a closer photo.'));
+            return;
+          }
+          const baseName = file.name.replace(/\.[^.]+$/, '') || 'leakage-proof';
+          resolve(new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' }));
+        },
+        'image/jpeg',
+        0.84,
+      );
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error('Unsupported photo format. Please upload a JPG, PNG, or WebP image.'));
+    };
+    img.src = objectUrl;
+  });
+}
+
+function formatLeakageStatus(status: 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED'): {
+  label: string;
+  cls: string;
+} {
+  if (status === 'APPROVED') {
+    return {
+      label: 'Approved',
+      cls: 'border-emerald-200 bg-hills-green-soft text-hills-green',
+    };
+  }
+  if (status === 'REJECTED') {
+    return {
+      label: 'Not approved',
+      cls: 'border-red-200 bg-red-50 text-hills-danger',
+    };
+  }
+  return {
+    label: 'Waiting for check',
+    cls: 'border-amber-200 bg-amber-50 text-amber-800',
+  };
+}
+
 export default function TodayRoutePage() {
   const todayIst = useMemo(() => getTodayIst(), []);
   const tomorrowIst = useMemo(() => getTomorrowIst(), []);
@@ -45,7 +119,18 @@ export default function TodayRoutePage() {
   const [leakPouches, setLeakPouches] = useState('1');
   const [leakNotes, setLeakNotes] = useState('');
   const [leakPhoto, setLeakPhoto] = useState<File | null>(null);
+  const [leakPhotoPreview, setLeakPhotoPreview] = useState<string | null>(null);
   const [submittingLeak, setSubmittingLeak] = useState(false);
+
+  useEffect(() => {
+    if (!leakPhoto) {
+      setLeakPhotoPreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(leakPhoto);
+    setLeakPhotoPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [leakPhoto]);
 
   const loadRoute = useCallback(async (targetDate: string) => {
     setLoading(true);
@@ -158,13 +243,14 @@ export default function TodayRoutePage() {
     setError(null);
     setNotice(null);
     try {
+      const preparedPhoto = await prepareLeakagePhoto(leakPhoto);
       await deliveryApi.submitLeakageClaim({
         date,
         wastedPouches: wasted,
-        photo: leakPhoto,
+        photo: preparedPhoto,
         notes: leakNotes.trim() || undefined,
       });
-      setNotice('Leakage proof submitted for vendor verification.');
+      setNotice('Leakage proof submitted for verification.');
       setLeakOpen(false);
       setLeakPouches('1');
       setLeakNotes('');
@@ -174,7 +260,9 @@ export default function TodayRoutePage() {
       setError(
         err instanceof ApiClientError
           ? err.userMessage
-          : 'Could not submit leakage claim.',
+          : err instanceof Error
+            ? err.message
+            : 'Could not submit leakage claim.',
       );
     } finally {
       setSubmittingLeak(false);
@@ -185,6 +273,14 @@ export default function TodayRoutePage() {
   const assignedZones = route?.assignedZones ?? [];
   const unscheduledCustomers = route?.unscheduledCustomers ?? [];
   const extraOrders = route?.extraOrders ?? [];
+  const dayLeakageClaims = route?.leakageClaims ?? route?.allocation?.leakageClaims ?? [];
+  const existingReportedPouches = dayLeakageClaims
+    .filter((c) => c.status !== 'REJECTED')
+    .reduce((sum, c) => sum + c.wastedPouches, 0);
+  const remainingLeakablePouches =
+    route?.allocation && route.allocation.allocatedPouches > 0
+      ? Math.max(0, route.allocation.allocatedPouches - existingReportedPouches)
+      : null;
   const totalAssignedCustomers =
     route?.assignedCustomersCount ?? stops.length + unscheduledCustomers.length;
 
@@ -273,9 +369,21 @@ export default function TodayRoutePage() {
           onSubmit={handleLeakageSubmit}
           className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 space-y-3"
         >
-          <div className="flex items-center gap-2 text-sm font-bold text-amber-950">
-            <AlertTriangle className="h-4 w-4 text-amber-700" />
-            <span>Submit Pouch Leakage Proof ({date})</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-bold text-amber-950">
+              <AlertTriangle className="h-4 w-4 text-amber-700" />
+              <span>Submit Pouch Leakage Proof ({date})</span>
+            </div>
+            {route?.allocation ? (
+              <span className="rounded-full border border-amber-300 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">
+                Dispatched: {route.allocation.allocatedPouches} pouches · Reported:{' '}
+                {existingReportedPouches}
+              </span>
+            ) : (
+              <span className="text-[11px] font-medium text-amber-900">
+                No vendor dispatch logged yet — proof will link automatically once dispatched
+              </span>
+            )}
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
@@ -286,7 +394,7 @@ export default function TodayRoutePage() {
                 id="leak-qty"
                 type="number"
                 min={1}
-                max={100}
+                max={remainingLeakablePouches !== null && remainingLeakablePouches > 0 ? remainingLeakablePouches : 100}
                 required
                 value={leakPouches}
                 onChange={(e) => setLeakPouches(e.target.value)}
@@ -295,19 +403,28 @@ export default function TodayRoutePage() {
             </div>
             <div>
               <label htmlFor="leak-photo" className="block text-xs font-semibold text-hills-text">
-                Camera / Photo Proof *
+                Camera / Photo Proof (JPG, PNG, WebP) *
               </label>
               <input
                 id="leak-photo"
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp,image/*"
                 capture="environment"
                 required
                 onChange={(e) => setLeakPhoto(e.target.files?.[0] ?? null)}
-                className="mt-1 block w-full text-xs text-hills-secondary file:mr-2 file:rounded-lg file:border-0 file:bg-amber-200 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-amber-950"
+                className="mt-1 block w-full text-xs text-hills-secondary file:mr-2 file:rounded-lg file:border-0 file:bg-amber-200 file:px-3 file:py-1.5 file:text-xs font-semibold file:text-amber-950"
               />
             </div>
           </div>
+          {leakPhotoPreview ? (
+            <div className="overflow-hidden rounded-xl border border-amber-200 bg-white p-1.5 max-w-[200px]">
+              <img
+                src={leakPhotoPreview}
+                alt="Selected leakage photo preview"
+                className="max-h-32 w-full rounded-lg object-cover"
+              />
+            </div>
+          ) : null}
           <input
             type="text"
             value={leakNotes}
@@ -332,6 +449,48 @@ export default function TodayRoutePage() {
             </button>
           </div>
         </form>
+      ) : null}
+
+      {/* Submitted Leakage Claims Strip */}
+      {!loading && dayLeakageClaims.length > 0 ? (
+        <section className="rounded-2xl border border-amber-200 bg-amber-50/50 p-4 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-1.5 text-sm font-bold text-amber-950">
+              <AlertTriangle className="h-4 w-4 text-amber-700" />
+              Leakage Proof Submitted ({date})
+            </h2>
+            <span className="text-xs font-semibold text-amber-900">
+              {dayLeakageClaims.length}{' '}
+              {dayLeakageClaims.length === 1 ? 'claim' : 'claims'}
+            </span>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {dayLeakageClaims.map((claim) => {
+              const badge = formatLeakageStatus(claim.status);
+              return (
+                <div
+                  key={claim.id}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-white px-3 py-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <p className="font-bold text-hills-text">
+                      {claim.wastedPouches}{' '}
+                      {claim.wastedPouches === 1 ? 'leaked pouch' : 'leaked pouches'}
+                    </p>
+                    {claim.notes ? (
+                      <p className="truncate text-hills-secondary">{claim.notes}</p>
+                    ) : null}
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${badge.cls}`}
+                  >
+                    {badge.label}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </section>
       ) : null}
 
       {/* Assigned Delivery Areas / Routes Banner */}

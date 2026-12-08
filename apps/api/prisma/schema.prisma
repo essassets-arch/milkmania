@@ -754,7 +754,7 @@ model VendorBoyAllocation {
 
 model LeakageClaim {
   id               String             @id @default(cuid())
-  allocationId     String             @map("allocation_id")
+  allocationId     String?            @map("allocation_id")
   deliveryBoyId    String             @map("delivery_boy_id")
   supplyDate       DateTime           @map("supply_date") @db.Date
   wastedPouches    Int                @map("wasted_pouches")
@@ -772,9 +772,9 @@ model LeakageClaim {
   createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  allocation     VendorBoyAllocation @relation(fields: [allocationId], references: [id], onDelete: Cascade)
-  deliveryBoy    DeliveryBoyProfile  @relation(fields: [deliveryBoyId], references: [id], onDelete: Restrict)
-  reviewedByUser User?               @relation("LeakageReviewedBy", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  allocation     VendorBoyAllocation? @relation(fields: [allocationId], references: [id], onDelete: SetNull)
+  deliveryBoy    DeliveryBoyProfile   @relation(fields: [deliveryBoyId], references: [id], onDelete: Restrict)
+  reviewedByUser User?                @relation("LeakageReviewedBy", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
 
   @@index([allocationId, status])
   @@index([deliveryBoyId, supplyDate])

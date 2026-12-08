@@ -1141,6 +1141,17 @@ export class VendorService {
             notes: item.notes?.trim() || null,
           },
         });
+        // Auto-attach any standalone leakage claims reported earlier by this partner on this date
+        if (typeof tx.leakageClaim?.updateMany === 'function') {
+          await tx.leakageClaim.updateMany({
+            where: {
+              deliveryBoyId: item.deliveryBoyId,
+              supplyDate: batch.supplyDate,
+              allocationId: null,
+            },
+            data: { allocationId: row.id },
+          });
+        }
         savedRows.push(row);
       }
 
@@ -1256,7 +1267,7 @@ export class VendorService {
         ? { supplyDate: dbDate, vendorId: actor.vendorProfileId }
         : { supplyDate: dbDate };
 
-    const [batches, deliveredRecords] = await Promise.all([
+    const [batches, deliveredRecords, standaloneClaims] = await Promise.all([
       this.prisma.vendorDailyBatch.findMany({
         where: batchWhere,
         include: {
@@ -1295,6 +1306,25 @@ export class VendorService {
           volumeMlSnapshot: true,
         },
       }),
+      typeof this.prisma.leakageClaim?.findMany === 'function'
+        ? this.prisma.leakageClaim.findMany({
+            where: {
+              supplyDate: dbDate,
+              allocationId: null,
+            },
+            orderBy: { createdAt: 'desc' },
+            include: {
+              deliveryBoy: {
+                select: {
+                  id: true,
+                  employeeCode: true,
+                  user: { select: { fullName: true, phone: true } },
+                },
+              },
+              reviewedByUser: { select: { id: true, fullName: true } },
+            },
+          })
+        : Promise.resolve([]),
     ]);
 
     const deliveredPouchesByBoy = new Map<string, number>();
@@ -1394,6 +1424,82 @@ export class VendorService {
       }
     }
 
+    // Include standalone leakage claims submitted before a vendor dispatch allocation was logged
+    if (standaloneClaims.length > 0) {
+      const standaloneByBoy = new Map<string, typeof standaloneClaims>();
+      for (const claim of standaloneClaims) {
+        const list = standaloneByBoy.get(claim.deliveryBoyId) ?? [];
+        list.push(claim);
+        standaloneByBoy.set(claim.deliveryBoyId, list);
+      }
+
+      for (const [boyId, claims] of standaloneByBoy.entries()) {
+        const firstBoy = claims[0]!.deliveryBoy;
+        let approvedLeakage = 0;
+        let pendingLeakage = 0;
+
+        for (const claim of claims) {
+          if (claim.status === LeakageClaimStatus.APPROVED) {
+            approvedLeakage += claim.wastedPouches;
+          } else if (claim.status === LeakageClaimStatus.PENDING_REVIEW) {
+            pendingLeakage += claim.wastedPouches;
+            pendingClaims.push({
+              id: claim.id,
+              allocationId: null,
+              deliveryBoyId: boyId,
+              deliveryBoyName: firstBoy.user.fullName,
+              supplyDate: dbDateToIstString(claim.supplyDate),
+              wastedPouches: claim.wastedPouches,
+              capturedAt: claim.capturedAt,
+              captureLatitude: claim.captureLatitude,
+              captureLongitude: claim.captureLongitude,
+              notes: claim.notes,
+              status: claim.status,
+              photoUrl: `/api/v1/vendor/leakage/${claim.id}/photo`,
+              createdAt: claim.createdAt,
+            });
+          }
+        }
+
+        totalApprovedLeakage += approvedLeakage;
+        totalPendingLeakage += pendingLeakage;
+
+        const existingSheet = boySheets.find((s) => s.deliveryBoyId === boyId);
+        if (!existingSheet) {
+          const deliveredPouches = deliveredPouchesByBoy.get(boyId) ?? 0;
+          const recon = computeZeroZeroReconciliation({
+            allocatedPouches: 0,
+            deliveredPouches,
+            approvedLeakagePouches: approvedLeakage,
+            pendingLeakagePouches: pendingLeakage,
+            returnedPouches: 0,
+          });
+          boySheets.push({
+            allocationId: `standalone_${boyId}`,
+            batchId: '',
+            vendorName: 'Pending vendor dispatch',
+            deliveryBoyId: boyId,
+            deliveryBoyName: firstBoy.user.fullName,
+            employeeCode: firstBoy.employeeCode,
+            allocatedVolumeMl: 0,
+            allocatedLitres: 0,
+            ...recon,
+            claims: claims.map((c) => ({
+              id: c.id,
+              wastedPouches: c.wastedPouches,
+              status: c.status,
+              capturedAt: c.capturedAt,
+              notes: c.notes,
+              reviewNote: c.reviewNote,
+              reviewedByName: c.reviewedByUser?.fullName ?? null,
+              reviewedAt: c.reviewedAt,
+              photoUrl: `/api/v1/vendor/leakage/${c.id}/photo`,
+            })),
+          });
+        }
+      }
+    }
+
     const overall = computeZeroZeroReconciliation({
       allocatedPouches: totalAllocatedPouches,
       deliveredPouches: totalDeliveredPouches,
@@ -1455,6 +1561,7 @@ export class VendorService {
       }
       if (
         actor.role === UserRole.VENDOR &&
+        claim.allocation?.batch &&
         actor.vendorProfileId !== claim.allocation.batch.vendorId
       ) {
         throw new ForbiddenException({
@@ -1539,6 +1646,7 @@ export class VendorService {
     }
     if (
       actor.role === UserRole.VENDOR &&
+      claim.allocation?.batch &&
       actor.vendorProfileId !== claim.allocation.batch.vendorId
     ) {
       throw new ForbiddenException({
