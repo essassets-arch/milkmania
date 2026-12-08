@@ -62,6 +62,19 @@ let inMemoryCsrfToken: string | null = null;
 let csrfInFlight: Promise<string> | null = null;
 let refreshInFlight: Promise<DeliveryAuthUser | null> | null = null;
 let unauthorizedHandler: (() => void) | null = null;
+let lastTokenIssuedAtMs = 0;
+
+export function markDeliveryTokenFresh(): void {
+  lastTokenIssuedAtMs = Date.now();
+}
+
+export async function proactiveDeliveryRefresh(minAgeMs = 11 * 60 * 1000): Promise<void> {
+  if (!hasDeliverySessionHint()) return;
+  if (lastTokenIssuedAtMs > 0 && Date.now() - lastTokenIssuedAtMs < minAgeMs) {
+    return;
+  }
+  await attemptSessionRefresh();
+}
 
 export function setDeliverySessionHint(present: boolean): void {
   if (typeof window === 'undefined') return;
@@ -161,9 +174,9 @@ async function parseApiError(res: Response): Promise<ApiClientError> {
           : 'INTERNAL_ERROR');
 
   const userMessage =
-    typeof payload?.attemptsRemaining === 'number' && payload?.userMessage
+    payload?.userMessage && payload.userMessage.trim().length > 0
       ? payload.userMessage
-      : getPlainErrorMessage(code, payload?.userMessage);
+      : getPlainErrorMessage(code);
 
   const retryHeader = res.headers.get('retry-after');
   const retryFromHeader = retryHeader ? Number.parseInt(retryHeader, 10) : undefined;
@@ -214,7 +227,10 @@ export async function attemptSessionRefresh(): Promise<DeliveryAuthUser | null> 
         csrfToken?: string;
       };
       if (json.csrfToken) inMemoryCsrfToken = json.csrfToken;
-      if (json.user) setDeliverySessionHint(true);
+      if (json.user) {
+        setDeliverySessionHint(true);
+        lastTokenIssuedAtMs = Date.now();
+      }
       return json.user ?? null;
     } catch {
       return null;

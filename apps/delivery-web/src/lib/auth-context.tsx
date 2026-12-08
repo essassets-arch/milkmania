@@ -2,7 +2,13 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { UserRole } from '@milkmania/shared';
-import { ApiClientError, registerUnauthorizedHandler, setCsrfToken } from './api-client';
+import {
+  ApiClientError,
+  markDeliveryTokenFresh,
+  proactiveDeliveryRefresh,
+  registerUnauthorizedHandler,
+  setCsrfToken,
+} from './api-client';
 import { deliveryAuthApi, type DeliveryAuthUser } from './delivery-api';
 
 type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'error';
@@ -32,6 +38,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(u);
     setAuthError(null);
     setStatus('authenticated');
+    markDeliveryTokenFresh();
   }, []);
 
   const refreshUser = useCallback(async () => {
@@ -74,6 +81,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refreshUser]);
 
+  // Keep the 15-minute access cookie fresh in the background so idle tabs don't hit 401
+  useEffect(() => {
+    if (status !== 'authenticated') return;
+    const interval = window.setInterval(() => {
+      void proactiveDeliveryRefresh();
+    }, 11 * 60 * 1000);
+    const onFocusOrVisible = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void proactiveDeliveryRefresh();
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, [status]);
+
   const login = useCallback(async (identifier: string, password: string) => {
     const res = await deliveryAuthApi.login(identifier, password);
     if (res.user.role !== UserRole.DELIVERY_BOY) {
@@ -85,6 +111,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(res.user);
     setAuthError(null);
     setStatus('authenticated');
+    markDeliveryTokenFresh();
     return res.user;
   }, []);
 

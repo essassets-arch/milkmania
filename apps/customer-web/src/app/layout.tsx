@@ -1,23 +1,8 @@
 import type { Metadata } from 'next';
 import React from 'react';
-import { Fraunces, Plus_Jakarta_Sans } from 'next/font/google';
 import { CookieConsentBanner } from '@/components/CookieConsentBanner';
 import { StoreProvider } from '@/components/StoreContext';
 import './globals.css';
-
-const fraunces = Fraunces({
-  subsets: ['latin'],
-  weight: ['600', '700'],
-  variable: '--font-display',
-  display: 'swap',
-});
-
-const plusJakarta = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
-  variable: '--font-sans',
-  display: 'swap',
-});
 
 export const metadata: Metadata = {
   title: 'Organic HILLS™ — Fresh Farm Milk, A2 Desi Ghee & Organic Produce',
@@ -52,7 +37,15 @@ const ORG_JSON_LD = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${fraunces.variable} ${plusJakarta.variable}`}>
+    <html lang="en">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+        />
+      </head>
       <body className="min-h-screen bg-hills-canvas font-sans text-hills-text antialiased">
         <script
           type="application/ld+json"
