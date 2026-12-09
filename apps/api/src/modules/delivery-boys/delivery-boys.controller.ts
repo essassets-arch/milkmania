@@ -41,7 +41,7 @@ function parseDocType(docType: string): DeliveryBoyDocType {
 }
 
 @Controller('delivery-boys')
-@Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+@Roles(UserRole.SUPER_ADMIN, UserRole.STAFF, UserRole.VENDOR)
 @RequirePermissions('MANAGE_DELIVERY_BOYS')
 export class DeliveryBoysController {
   constructor(private readonly deliveryBoysService: DeliveryBoysService) {}

@@ -16,6 +16,7 @@ export interface RequestWithContext extends Request {
     sessionId: string;
     deliveryBoyProfileId?: string | null;
     customerProfileId?: string | null;
+    vendorProfileId?: string | null;
   };
 }
 

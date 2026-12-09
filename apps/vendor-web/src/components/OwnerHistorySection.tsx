@@ -1,26 +1,22 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Calendar, History, RefreshCw } from 'lucide-react';
+import { History, RefreshCw } from 'lucide-react';
+import { addDaysIst, getTodayIst, ORDER_STATUS_LABELS, PAYMENT_METHOD_LABELS } from '@milkmania/shared';
 import { vendorOpsApi } from '@/lib/vendor-api';
+import { DataTable, type TableColumn } from '@/components/ui/DataTable';
+import { DateRangeControl } from '@/components/ui/DateRangeControl';
+import { StatusBadge, orderTone } from '@/components/ui/StatusBadge';
+import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
 
 type OwnerHistoryData = Awaited<ReturnType<typeof vendorOpsApi.getOwnerHistory>>;
-
-function shiftIstDays(baseYmd: string, deltaDays: number): string {
-  const ms = Date.parse(`${baseYmd}T00:00:00.000Z`) + deltaDays * 86_400_000;
-  return new Date(ms).toISOString().slice(0, 10);
-}
-
-function getTodayIstYmd(): string {
-  const istMs = Date.now() + 330 * 60_000;
-  return new Date(istMs).toISOString().slice(0, 10);
-}
+type DailyRow = OwnerHistoryData['dailyRows'][number];
+type HistoryOrderRow = OwnerHistoryData['orders'][number];
 
 export function OwnerHistorySection() {
-  const todayYmd = getTodayIstYmd();
-  const [fromDate, setFromDate] = useState(() => shiftIstDays(todayYmd, -13));
+  const todayYmd = getTodayIst();
+  const [fromDate, setFromDate] = useState(() => addDaysIst(todayYmd, -13));
   const [toDate, setToDate] = useState(() => todayYmd);
-  const [activePreset, setActivePreset] = useState<'7d' | '14d' | '30d' | 'custom'>('14d');
   const [data, setData] = useState<OwnerHistoryData | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -42,17 +38,148 @@ export function OwnerHistorySection() {
     void loadHistory(fromDate, toDate);
   }, [loadHistory, fromDate, toDate]);
 
-  const applyPreset = (preset: '7d' | '14d' | '30d') => {
-    const end = getTodayIstYmd();
-    const days = preset === '7d' ? 6 : preset === '14d' ? 13 : 29;
-    const start = shiftIstDays(end, -days);
-    setActivePreset(preset);
-    setFromDate(start);
-    setToDate(end);
-  };
+  const dailyColumns: TableColumn<DailyRow>[] = [
+    {
+      key: 'date',
+      header: 'Date',
+      sortValue: (row) => row.date,
+      render: (row) => (
+        <span className="font-semibold tabular-nums text-hills-text">{row.date}</span>
+      ),
+    },
+    {
+      key: 'imported',
+      header: 'Imported',
+      align: 'right',
+      sortValue: (row) => row.importedPouches,
+      render: (row) => <span className="tabular-nums">{row.importedPouches}</span>,
+    },
+    {
+      key: 'delivered',
+      header: 'Delivered',
+      align: 'right',
+      sortValue: (row) => row.deliveredPouches,
+      render: (row) => (
+        <span className="font-semibold tabular-nums text-hills-green">
+          {row.deliveredPouches}
+        </span>
+      ),
+    },
+    {
+      key: 'litres',
+      header: 'Litres',
+      align: 'right',
+      sortValue: (row) => row.deliveredLitres,
+      render: (row) => <span className="tabular-nums">{row.deliveredLitres} L</span>,
+    },
+    {
+      key: 'leakage',
+      header: 'Leakage',
+      align: 'right',
+      sortValue: (row) => row.approvedLeakagePouches,
+      render: (row) => (
+        <span className="tabular-nums text-amber-700">{row.approvedLeakagePouches}</span>
+      ),
+    },
+    {
+      key: 'milkRev',
+      header: 'Milk Revenue',
+      align: 'right',
+      sortValue: (row) => row.milkRevenueMinor,
+      render: (row) => (
+        <span className="font-semibold tabular-nums text-hills-text">
+          {row.milkRevenueFormatted}
+        </span>
+      ),
+    },
+    {
+      key: 'orders',
+      header: 'Orders',
+      align: 'right',
+      sortValue: (row) => row.storeOrdersCount,
+      render: (row) => <span className="tabular-nums">{row.storeOrdersCount}</span>,
+    },
+    {
+      key: 'storeSales',
+      header: 'Store Sales',
+      align: 'right',
+      sortValue: (row) => row.storeSalesMinor,
+      render: (row) => (
+        <span className="font-bold tabular-nums text-hills-brown">
+          {row.storeSalesFormatted}
+        </span>
+      ),
+    },
+  ];
+
+  const orderColumns: TableColumn<HistoryOrderRow>[] = [
+    {
+      key: 'orderNumber',
+      header: 'Order #',
+      sortValue: (ord) => ord.orderNumber,
+      render: (ord) => <span className="font-bold text-hills-text">{ord.orderNumber}</span>,
+    },
+    {
+      key: 'date',
+      header: 'Date',
+      sortValue: (ord) => new Date(ord.createdAt).getTime(),
+      render: (ord) => (
+        <span className="text-xs text-hills-muted tabular-nums">
+          {new Date(ord.createdAt).toLocaleDateString('en-IN')}
+        </span>
+      ),
+    },
+    {
+      key: 'customer',
+      header: 'Customer',
+      sortValue: (ord) => ord.customerName,
+      render: (ord) => (
+        <div>
+          <p className="font-semibold text-hills-text">{ord.customerName}</p>
+          <p className="text-[11px] text-hills-muted">{ord.customerPhone}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'payment',
+      header: 'Payment',
+      sortValue: (ord) =>
+        PAYMENT_METHOD_LABELS[ord.paymentMethod as keyof typeof PAYMENT_METHOD_LABELS] ??
+        'Online Payment',
+      render: (ord) => (
+        <span className="text-xs text-hills-secondary">
+          {PAYMENT_METHOD_LABELS[ord.paymentMethod as keyof typeof PAYMENT_METHOD_LABELS] ??
+            'Online Payment'}
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      sortValue: (ord) =>
+        ORDER_STATUS_LABELS[ord.status as keyof typeof ORDER_STATUS_LABELS] ?? 'Placed',
+      render: (ord) => (
+        <StatusBadge
+          label={ORDER_STATUS_LABELS[ord.status as keyof typeof ORDER_STATUS_LABELS] ?? 'Placed'}
+          tone={orderTone(ord.status)}
+        />
+      ),
+    },
+    {
+      key: 'total',
+      header: 'Total',
+      align: 'right',
+      sortValue: (ord) => Number(ord.totalAmountFormatted.replace(/[^0-9.-]/g, '')) || 0,
+      render: (ord) => (
+        <span className="font-bold tabular-nums text-hills-brown">
+          {ord.totalAmountFormatted}
+        </span>
+      ),
+    },
+  ];
 
   return (
-    <section id="history" className="rounded-2xl border border-hills-border bg-white p-5 space-y-5">
+    <section id="history" className="space-y-5">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-center gap-2">
           <History className="h-5 w-5 text-hills-green" />
@@ -67,59 +194,20 @@ export function OwnerHistorySection() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {(
-            [
-              { key: '7d', label: 'Last 7 Days' },
-              { key: '14d', label: 'Last 14 Days' },
-              { key: '30d', label: 'Last 30 Days' },
-            ] as const
-          ).map((p) => (
-            <button
-              key={p.key}
-              type="button"
-              onClick={() => applyPreset(p.key)}
-              className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
-                activePreset === p.key
-                  ? 'bg-hills-green text-white'
-                  : 'border border-hills-border bg-white text-hills-text hover:bg-hills-subtle'
-              }`}
-            >
-              {p.label}
-            </button>
-          ))}
-
-          <div className="flex items-center gap-1.5 rounded-xl border border-hills-border bg-hills-canvas/60 px-2.5 py-1 text-xs">
-            <Calendar className="h-3.5 w-3.5 text-hills-muted" />
-            <input
-              type="date"
-              aria-label="History from date"
-              value={fromDate}
-              max={toDate}
-              onChange={(e) => {
-                setActivePreset('custom');
-                setFromDate(e.target.value);
-              }}
-              className="bg-transparent text-xs font-medium text-hills-text focus:outline-none"
-            />
-            <span className="text-hills-muted">to</span>
-            <input
-              type="date"
-              aria-label="History to date"
-              value={toDate}
-              min={fromDate}
-              max={todayYmd}
-              onChange={(e) => {
-                setActivePreset('custom');
-                setToDate(e.target.value);
-              }}
-              className="bg-transparent text-xs font-medium text-hills-text focus:outline-none"
-            />
-          </div>
-
+          <DateRangeControl
+            fromDate={fromDate}
+            toDate={toDate}
+            showTomorrow={false}
+            maxDate={todayYmd}
+            onChange={({ fromDate: nextFrom, toDate: nextTo }) => {
+              setFromDate(nextFrom);
+              setToDate(nextTo);
+            }}
+          />
           <button
             type="button"
             onClick={() => void loadHistory(fromDate, toDate)}
-            className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-semibold text-hills-text hover:bg-hills-subtle"
+            className="inline-flex items-center gap-1 rounded-xl border border-hills-border bg-white px-3 py-2 text-xs font-semibold text-hills-text hover:bg-hills-subtle"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
@@ -128,26 +216,22 @@ export function OwnerHistorySection() {
       </div>
 
       {errorMsg ? (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700">
-          {errorMsg}
-        </div>
+        <ErrorBanner message={errorMsg} onRetry={() => void loadHistory(fromDate, toDate)} />
       ) : null}
 
       {loading && !data ? (
-        <div className="rounded-xl border border-hills-border bg-hills-canvas/40 p-6 text-center text-xs text-hills-muted">
-          Loading historical data...
-        </div>
+        <TableSkeleton rows={6} cols={8} />
       ) : data ? (
         <>
           {/* Period Totals Strip */}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-            <div className="rounded-xl border border-hills-border bg-hills-canvas/50 p-3">
+            <div className="rounded-xl border border-hills-border bg-white p-3.5">
               <p className="text-[11px] font-semibold text-hills-muted">Imported Pouches</p>
               <p className="mt-0.5 text-lg font-black text-hills-text tabular-nums">
                 {data.totals.importedPouches}
               </p>
             </div>
-            <div className="rounded-xl border border-hills-border bg-hills-canvas/50 p-3">
+            <div className="rounded-xl border border-hills-border bg-white p-3.5">
               <p className="text-[11px] font-semibold text-hills-muted">Milk Delivered</p>
               <p className="mt-0.5 text-lg font-black text-hills-green tabular-nums">
                 {data.totals.deliveredPouches}{' '}
@@ -156,13 +240,13 @@ export function OwnerHistorySection() {
                 </span>
               </p>
             </div>
-            <div className="rounded-xl border border-hills-border bg-hills-canvas/50 p-3">
+            <div className="rounded-xl border border-hills-border bg-white p-3.5">
               <p className="text-[11px] font-semibold text-hills-muted">Milk Revenue</p>
               <p className="mt-0.5 text-lg font-black text-hills-brown tabular-nums">
                 {data.totals.milkRevenueFormatted}
               </p>
             </div>
-            <div className="rounded-xl border border-hills-border bg-hills-canvas/50 p-3">
+            <div className="rounded-xl border border-hills-border bg-white p-3.5">
               <p className="text-[11px] font-semibold text-hills-muted">Store Sales</p>
               <p className="mt-0.5 text-lg font-black text-hills-brown tabular-nums">
                 {data.totals.storeSalesFormatted}{' '}
@@ -171,7 +255,7 @@ export function OwnerHistorySection() {
                 </span>
               </p>
             </div>
-            <div className="rounded-xl border border-hills-border bg-hills-canvas/50 p-3">
+            <div className="rounded-xl border border-hills-border bg-white p-3.5">
               <p className="text-[11px] font-semibold text-hills-muted">Approved Leakage</p>
               <p className="mt-0.5 text-lg font-black text-amber-700 tabular-nums">
                 {data.totals.approvedLeakagePouches} pouches
@@ -179,87 +263,37 @@ export function OwnerHistorySection() {
             </div>
           </div>
 
-          {/* Day-by-Day History Table */}
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs sm:text-sm">
-              <thead>
-                <tr className="border-b border-hills-border text-hills-muted">
-                  <th className="py-2 pr-3">Date</th>
-                  <th className="py-2 px-3 text-right">Imported</th>
-                  <th className="py-2 px-3 text-right">Delivered</th>
-                  <th className="py-2 px-3 text-right">Litres</th>
-                  <th className="py-2 px-3 text-right">Leakage</th>
-                  <th className="py-2 px-3 text-right">Milk Rev.</th>
-                  <th className="py-2 px-3 text-right">Orders</th>
-                  <th className="py-2 pl-3 text-right">Store Sales</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.dailyRows.map((row) => (
-                  <tr key={row.date} className="border-b border-hills-border/60 hover:bg-hills-canvas/40">
-                    <td className="py-2.5 pr-3 font-semibold text-hills-text tabular-nums">
-                      {row.date}
-                    </td>
-                    <td className="py-2.5 px-3 text-right tabular-nums">{row.importedPouches}</td>
-                    <td className="py-2.5 px-3 text-right font-semibold text-hills-green tabular-nums">
-                      {row.deliveredPouches}
-                    </td>
-                    <td className="py-2.5 px-3 text-right tabular-nums">{row.deliveredLitres} L</td>
-                    <td className="py-2.5 px-3 text-right tabular-nums text-amber-700">
-                      {row.approvedLeakagePouches}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-semibold text-hills-text tabular-nums">
-                      {row.milkRevenueFormatted}
-                    </td>
-                    <td className="py-2.5 px-3 text-right tabular-nums">{row.storeOrdersCount}</td>
-                    <td className="py-2.5 pl-3 text-right font-bold text-hills-brown tabular-nums">
-                      {row.storeSalesFormatted}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          {/* Day-by-Day Sortable Table */}
+          {data.dailyRows.length === 0 ? (
+            <EmptyState
+              title="No daily records in this date range"
+              description="Try shifting the date range backward or selecting Last 30 Days."
+            />
+          ) : (
+            <DataTable
+              columns={dailyColumns}
+              rows={data.dailyRows}
+              rowKey={(row) => row.date}
+              defaultSort={{ key: 'date', order: 'desc' }}
+              clientPagination
+              defaultPageSize={25}
+            />
+          )}
 
           {/* Past Orders in Selected Range */}
           {data.orders.length > 0 ? (
-            <div className="space-y-2 pt-2">
-              <h3 className="text-sm font-bold text-hills-text">
+            <div className="space-y-3 pt-2">
+              <h3 className="text-base font-bold text-hills-text">
                 Orders in Selected Period ({data.orders.length})
               </h3>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs sm:text-sm">
-                  <thead>
-                    <tr className="border-b border-hills-border text-hills-muted">
-                      <th className="py-2 pr-3">Order #</th>
-                      <th className="py-2 pr-3">Date</th>
-                      <th className="py-2 pr-3">Customer</th>
-                      <th className="py-2 pr-3">Payment</th>
-                      <th className="py-2 pr-3">Status</th>
-                      <th className="py-2 text-right">Total</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.orders.map((ord) => (
-                      <tr key={ord.id} className="border-b border-hills-border/60">
-                        <td className="py-2 pr-3 font-bold text-hills-text">{ord.orderNumber}</td>
-                        <td className="py-2 pr-3 text-xs text-hills-muted tabular-nums">
-                          {new Date(ord.createdAt).toLocaleDateString('en-IN')}
-                        </td>
-                        <td className="py-2 pr-3">
-                          <p className="font-semibold">{ord.customerName}</p>
-                          <p className="text-[11px] text-hills-muted">{ord.customerPhone}</p>
-                        </td>
-                        <td className="py-2 pr-3 text-xs">{ord.paymentMethod}</td>
-                        <td className="py-2 pr-3 font-semibold">{ord.status}</td>
-                        <td className="py-2 text-right font-bold text-hills-brown tabular-nums">
-                          {ord.totalAmountFormatted}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable
+                columns={orderColumns}
+                rows={data.orders}
+                rowKey={(ord) => ord.id}
+                defaultSort={{ key: 'date', order: 'desc' }}
+                clientPagination
+                defaultPageSize={10}
+              />
             </div>
           ) : null}
         </>

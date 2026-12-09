@@ -677,9 +677,15 @@ importers:
 
   apps/vendor-web:
     dependencies:
+      '@geoman-io/leaflet-geoman-free':
+        specifier: ^2.17.0
+        version: 2.20.8(leaflet@1.9.4)
       '@milkmania/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      leaflet:
+        specifier: ^1.9.4
+        version: 1.9.4
       lucide-react:
         specifier: ^0.475.0
         version: 0.475.0(react@19.3.1)
@@ -696,6 +702,9 @@ importers:
         specifier: ^3.25.76
         version: 3.25.76
     devDependencies:
+      '@types/leaflet':
+        specifier: ^1.9.16
+        version: 1.9.23
       '@types/node':
         specifier: ^22.10.0
         version: 22.20.7

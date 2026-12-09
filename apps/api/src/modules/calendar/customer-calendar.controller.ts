@@ -10,7 +10,7 @@ export class CustomerCalendarController {
   constructor(private readonly calendarService: CalendarService) {}
 
   @Get(':id/calendar')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF, UserRole.VENDOR)
   async getCustomerCalendar(
     @Param('id', ParseEntityIdPipe) id: string,
     @Query() query: MonthQueryDto,

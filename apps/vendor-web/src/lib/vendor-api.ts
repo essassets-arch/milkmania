@@ -1,5 +1,16 @@
-import type { UserRole } from '@milkmania/shared';
+import type {
+  CustomerApprovalStatus,
+  CustomerSubmissionSource,
+  GeoJsonPolygon,
+  UserRole,
+} from '@milkmania/shared';
 import { apiFetchBlob, apiRequest, buildQueryString, setCsrfToken } from './api-client';
+import type { PaginationMeta } from '@/components/ui/DataTable';
+
+export interface PaginatedResponse<T> {
+  items: T[];
+  meta: PaginationMeta;
+}
 
 export interface VendorAuthUser {
   id: string;
@@ -25,6 +36,7 @@ export interface DemandPouchItem {
 }
 
 export interface CustomMilkDemandChange {
+  date?: string;
   customerId: string;
   fullName: string;
   phone: string;
@@ -81,8 +93,22 @@ export interface DemandBoyRow {
   coveringForAbsentBoy: boolean;
 }
 
+export interface DemandDailyBreakdownRow {
+  date: string;
+  activeCustomerCount: number;
+  pausedCount: number;
+  totalPouches: number;
+  totalVolumeMl: number;
+  totalLitres: number;
+  extraRequestCount: number;
+  extraVolumeMl: number;
+}
+
 export interface VendorDemandResponse {
   date: string;
+  fromDate?: string;
+  toDate?: string;
+  dayCount?: number;
   cutoff?: {
     cutoffHourIst: number;
     cutoffMinuteIst: number;
@@ -115,6 +141,7 @@ export interface VendorDemandResponse {
   };
   customDemandChanges?: CustomMilkDemandChange[];
   deliveryBoys: DemandBoyRow[];
+  dailyBreakdown?: DemandDailyBreakdownRow[];
 }
 
 export interface LeakageClaimItem {
@@ -132,6 +159,7 @@ export interface LeakageClaimItem {
 export interface BoySheetRow {
   allocationId: string;
   batchId: string;
+  supplyDate?: string;
   vendorName: string;
   deliveryBoyId: string;
   deliveryBoyName: string;
@@ -151,6 +179,8 @@ export interface BoySheetRow {
 
 export interface VendorReconciliationResponse {
   date: string;
+  fromDate?: string;
+  toDate?: string;
   batches: Array<{
     id: string;
     vendorId: string;
@@ -181,7 +211,7 @@ export interface VendorReconciliationResponse {
   boySheets: BoySheetRow[];
   pendingClaims: Array<{
     id: string;
-    allocationId: string;
+    allocationId: string | null;
     deliveryBoyId: string;
     deliveryBoyName: string;
     supplyDate: string;
@@ -190,6 +220,258 @@ export interface VendorReconciliationResponse {
     notes: string | null;
     status: string;
     photoUrl: string;
+  }>;
+}
+
+export type VendorAlertCategory =
+  | 'LEAKAGE'
+  | 'BULK_MILK'
+  | 'UNASSIGNED_DEMAND'
+  | 'ZERO_ZERO_GAP'
+  | 'PAUSED_TOMORROW'
+  | 'LOW_STOCK'
+  | 'PENDING_CUSTOMER';
+
+export interface VendorAlertItem {
+  id: string;
+  category: VendorAlertCategory;
+  categoryLabel: string;
+  severity: 'CRITICAL' | 'WARNING' | 'INFO';
+  severityLabel: string;
+  title: string;
+  description: string;
+  targetDate: string;
+  entityId: string;
+  customerId?: string | null;
+  customerName?: string | null;
+  deliveryBoyName?: string | null;
+  phone?: string | null;
+  actionType:
+    | 'REVIEW_LEAKAGE'
+    | 'AUTO_ASSIGN_PARTNER'
+    | 'OPEN_DISPATCH'
+    | 'OPEN_RECONCILIATION'
+    | 'APPROVE_CUSTOMER'
+    | 'CONTACT_CUSTOMER'
+    | 'VIEW_STOCK';
+  actionLabel: string;
+  actionHref: string;
+  createdAt: string;
+}
+
+export interface VendorAlertsResponse {
+  generatedAt: string;
+  todayYmd: string;
+  tomorrowYmd: string;
+  summary: {
+    total: number;
+    critical: number;
+    warning: number;
+    info: number;
+    byCategory: Record<VendorAlertCategory, number>;
+  };
+  alerts: VendorAlertItem[];
+}
+
+export interface VendorProfileDto {
+  id: string;
+  userId: string;
+  fullName: string;
+  companyName: string;
+  phone: string;
+  email: string | null;
+  ratePerLitreMinor: number;
+  locationAddress?: string | null;
+  isActive: boolean;
+}
+
+export interface DeliveryBoyDto {
+  id: string;
+  userId: string;
+  fullName: string;
+  phone: string;
+  email: string | null;
+  employeeCode: string | null;
+  vehicleType: string | null;
+  vehicleNumber: string | null;
+  licenseNumber: string | null;
+  bloodGroup: string | null;
+  emergencyContactName: string | null;
+  emergencyContactPhone: string | null;
+  address: string | null;
+  aadhaarNumber: string | null;
+  panNumber: string | null;
+  nonCriminalCertNumber: string | null;
+  hasAadhaarImage: boolean;
+  hasPanImage: boolean;
+  hasNonCriminalCertImage: boolean;
+  salaryMode?: 'PER_LITRE' | 'PERCENTAGE';
+  ratePerLitreMinor?: number;
+  commissionBps?: number;
+  payPlanType?: 'PER_DELIVERY' | 'SALARIED';
+  baseSalaryMinor?: number;
+  cashLimitMinor?: number;
+  accountStatus?: 'ACTIVE' | 'INACTIVE' | 'ON_LEAVE' | 'SUSPENDED';
+  notes: string | null;
+  isActive: boolean;
+  _count: {
+    assignedZones: number;
+    assignedCustomers: number;
+  };
+  createdAt: string;
+}
+
+export interface ZonePincodeItem {
+  id: string;
+  pincode: string;
+  city: string | null;
+  areaName: string | null;
+  isActive: boolean;
+}
+
+export interface DetectedPincodeDto {
+  pincode: string;
+  city: string | null;
+  areaName: string | null;
+}
+
+export interface PlaceSearchResultDto {
+  label: string;
+  lat: number;
+  lng: number;
+  boundingBox?: [number, number, number, number];
+}
+
+export interface DeliveryZoneDto {
+  id: string;
+  city: string | null;
+  name: string;
+  color: string;
+  geoJsonPolygon: GeoJsonPolygon;
+  minLat: number;
+  maxLat: number;
+  minLng: number;
+  maxLng: number;
+  assignedVendorId: string | null;
+  assignedDeliveryBoyId: string | null;
+  isActive: boolean;
+  priority: number;
+  assignedVendor?: {
+    id: string;
+    fullName: string;
+    companyName: string;
+    phone: string;
+    locationAddress: string | null;
+    isActive: boolean;
+  } | null;
+  assignedDeliveryBoy: {
+    id: string;
+    employeeCode: string | null;
+    fullName: string;
+    phone: string;
+    isActive: boolean;
+  } | null;
+  pincodes?: ZonePincodeItem[];
+  _count: {
+    customers: number;
+  };
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TestPointResultDto {
+  matched: boolean;
+  zone: {
+    zoneId: string;
+    zoneName: string;
+    color: string;
+    priority: number;
+    assignedDeliveryBoyId: string | null;
+    assignedDeliveryBoy: {
+      id: string;
+      employeeCode: string | null;
+      fullName: string;
+      phone: string;
+    } | null;
+  } | null;
+}
+
+export interface CustomerDto {
+  id: string;
+  userId: string;
+  fullName: string;
+  phone: string;
+  email: string | null;
+  addressLine: string;
+  landmark: string | null;
+  pincode?: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  approvalStatus: CustomerApprovalStatus;
+  approvalStatusLabel: string;
+  submissionSource: CustomerSubmissionSource;
+  rejectionReason: string | null;
+  zoneId: string | null;
+  assignedDeliveryBoyId: string | null;
+  balanceMinor: number;
+  notes: string | null;
+  isActive: boolean;
+  zone: {
+    id: string;
+    name: string;
+    color: string;
+    isActive: boolean;
+  } | null;
+  assignedDeliveryBoy: {
+    id: string;
+    employeeCode: string | null;
+    fullName: string;
+    phone: string;
+    isActive: boolean;
+  } | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MilkPouchDto {
+  id: string;
+  name: string;
+  volumeMl: number;
+  priceMinor: number;
+  priceFormatted: string;
+  description: string | null;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface CustomerCalendarMonthDto {
+  year: number;
+  month: number;
+  startDate: string;
+  endDate: string;
+  defaultPlan: Array<{
+    milkPouchId: string;
+    name: string;
+    volumeMl: number;
+    unitPriceMinor: number;
+    quantity: number;
+  }>;
+  summary: {
+    activeDeliveryDays: number;
+    leaveDaysCount: number;
+    overrideDaysCount?: number;
+    totalLitresMl: number;
+    totalEstimatedAmountMinor: number;
+  };
+  days: Array<{
+    date: string;
+    isDeliverable: boolean;
+    onLeave: boolean;
+    leaveReason: string | null;
+    totalPouches: number;
+    totalLitresMl: number;
+    estimatedAmountMinor: number;
+    source: string;
   }>;
 }
 
@@ -220,10 +502,18 @@ export const vendorAuthApi = {
 };
 
 export const vendorOpsApi = {
-  getDemand(date?: string) {
-    return apiRequest<VendorDemandResponse>(
-      `/vendor/demand${buildQueryString({ date })}`,
-    );
+  listVendors(signal?: AbortSignal) {
+    return apiRequest<{ items: VendorProfileDto[] }>('/vendor/vendors', { signal });
+  },
+  getAlerts(signal?: AbortSignal) {
+    return apiRequest<VendorAlertsResponse>('/vendor/alerts', { signal });
+  },
+  getDemand(params?: string | { date?: string; fromDate?: string; toDate?: string }) {
+    const qs =
+      typeof params === 'string'
+        ? buildQueryString({ date: params })
+        : buildQueryString(params ?? {});
+    return apiRequest<VendorDemandResponse>(`/vendor/demand${qs}`);
   },
   upsertBatch(body: {
     supplyDate: string;
@@ -258,10 +548,14 @@ export const vendorOpsApi = {
       body: { returnedPouches, notes },
     });
   },
-  getReconciliation(date?: string) {
-    return apiRequest<VendorReconciliationResponse>(
-      `/vendor/reconciliation${buildQueryString({ date })}`,
-    );
+  getReconciliation(
+    params?: string | { date?: string; fromDate?: string; toDate?: string },
+  ) {
+    const qs =
+      typeof params === 'string'
+        ? buildQueryString({ date: params })
+        : buildQueryString(params ?? {});
+    return apiRequest<VendorReconciliationResponse>(`/vendor/reconciliation${qs}`);
   },
   reviewLeakage(claimId: string, decision: 'APPROVE' | 'REJECT', reviewNote?: string) {
     return apiRequest(`/vendor/leakage/${claimId}/review`, {
@@ -385,5 +679,324 @@ export const vendorOpsApi = {
         createdAt: string;
       }>;
     }>(`/vendor/owner-history${buildQueryString({ fromDate, toDate })}`);
+  },
+};
+
+export const vendorZonesApi = {
+  list(
+    params: {
+      page?: number;
+      limit?: number;
+      search?: string;
+      isActive?: 'true' | 'false' | '';
+      assignedDeliveryBoyId?: string;
+      sortBy?: 'createdAt' | 'name' | 'priority' | 'isActive';
+      sortOrder?: 'asc' | 'desc';
+    } = {},
+    signal?: AbortSignal,
+  ) {
+    return apiRequest<PaginatedResponse<DeliveryZoneDto>>(
+      `/zones${buildQueryString(params)}`,
+      { signal },
+    );
+  },
+  create(body: {
+    city?: string | null;
+    name: string;
+    color?: string;
+    geoJsonPolygon: GeoJsonPolygon;
+    assignedVendorId?: string | null;
+    assignedDeliveryBoyId?: string | null;
+    isActive?: boolean;
+    priority?: number;
+    pincodes?: Array<{
+      pincode: string;
+      city?: string | null;
+      areaName?: string | null;
+    }>;
+  }) {
+    return apiRequest<DeliveryZoneDto>('/zones', { method: 'POST', body });
+  },
+  update(
+    id: string,
+    body: Partial<{
+      city: string | null;
+      name: string;
+      color: string;
+      geoJsonPolygon: GeoJsonPolygon;
+      assignedVendorId: string | null;
+      assignedDeliveryBoyId: string | null;
+      isActive: boolean;
+      priority: number;
+      pincodes: Array<{
+        pincode: string;
+        city?: string | null;
+        areaName?: string | null;
+      }>;
+    }>,
+  ) {
+    return apiRequest<DeliveryZoneDto>(`/zones/${id}`, { method: 'PATCH', body });
+  },
+  remove(id: string) {
+    return apiRequest<{ id: string; isActive: boolean; message: string }>(
+      `/zones/${id}`,
+      { method: 'DELETE' },
+    );
+  },
+  testPoint(latitude: number, longitude: number) {
+    return apiRequest<TestPointResultDto>('/zones/test-point', {
+      method: 'POST',
+      body: { latitude, longitude },
+    });
+  },
+  detectPincodes(geoJsonPolygon: GeoJsonPolygon) {
+    return apiRequest<{ detected: DetectedPincodeDto[] }>('/zones/detect-pincodes', {
+      method: 'POST',
+      body: { geoJsonPolygon },
+    });
+  },
+  searchPlaces(q: string, signal?: AbortSignal) {
+    return apiRequest<{ items: PlaceSearchResultDto[] }>(
+      `/zones/search-place${buildQueryString({ q })}`,
+      { signal },
+    );
+  },
+  checkPincode(pincode: string) {
+    return apiRequest<{
+      pincode: string;
+      serviceable: boolean;
+      city: string | null;
+      areaName: string | null;
+      zoneId: string | null;
+      zoneName: string | null;
+      assignedDeliveryBoyId: string | null;
+      assignedDeliveryBoyName: string | null;
+      deliveryPartnerAssigned: boolean;
+    }>(`/public/pincode-check?pincode=${encodeURIComponent(pincode)}`);
+  },
+};
+
+export const vendorCustomersApi = {
+  list(
+    params: {
+      page?: number;
+      limit?: number;
+      search?: string;
+      approvalStatus?: CustomerApprovalStatus | '';
+      isActive?: 'true' | 'false' | '';
+      zoneId?: string;
+      deliveryBoyId?: string;
+      sortBy?: 'createdAt' | 'fullName' | 'approvalStatus' | 'balanceMinor';
+      sortOrder?: 'asc' | 'desc';
+    } = {},
+    signal?: AbortSignal,
+  ) {
+    return apiRequest<PaginatedResponse<CustomerDto>>(
+      `/customers${buildQueryString(params)}`,
+      { signal },
+    );
+  },
+  getById(id: string, signal?: AbortSignal) {
+    return apiRequest<CustomerDto>(`/customers/${id}`, { signal });
+  },
+  getCalendar(id: string, year: number, month: number, signal?: AbortSignal) {
+    return apiRequest<CustomerCalendarMonthDto>(
+      `/customers/${id}/calendar${buildQueryString({ year, month })}`,
+      { signal },
+    );
+  },
+  updateMilkPlan(
+    customerId: string,
+    items: Array<{ milkPouchId: string; quantity: number }>,
+  ) {
+    return apiRequest(`/calendar/customers/${customerId}/plan`, {
+      method: 'PUT',
+      body: { items },
+    });
+  },
+  autoAssignPartner(customerId: string) {
+    return apiRequest<{
+      customerId: string;
+      zoneId?: string | null;
+      zoneName?: string | null;
+      assignedDeliveryBoyId: string | null;
+      assignedDeliveryBoyName?: string | null;
+      message?: string;
+    }>(`/deliveries/auto-assign/${customerId}`, {
+      method: 'POST',
+      body: { apply: true },
+    });
+  },
+  create(body: {
+    fullName: string;
+    phone: string;
+    email?: string | null;
+    password?: string;
+    addressLine: string;
+    landmark?: string | null;
+    pincode?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
+    zoneId?: string | null;
+    assignedDeliveryBoyId?: string | null;
+    notes?: string | null;
+  }) {
+    return apiRequest<CustomerDto>('/customers', { method: 'POST', body });
+  },
+  update(
+    id: string,
+    body: Partial<{
+      fullName: string;
+      phone: string;
+      email: string | null;
+      addressLine: string;
+      landmark: string | null;
+      pincode: string | null;
+      latitude: number | null;
+      longitude: number | null;
+      zoneId: string | null;
+      assignedDeliveryBoyId: string | null;
+      notes: string | null;
+      isActive: boolean;
+    }>,
+  ) {
+    return apiRequest<CustomerDto>(`/customers/${id}`, { method: 'PATCH', body });
+  },
+  remove(id: string) {
+    return apiRequest<{ id: string; isActive: boolean; message: string }>(
+      `/customers/${id}`,
+      { method: 'DELETE' },
+    );
+  },
+  approve(
+    id: string,
+    body: { zoneId?: string | null; assignedDeliveryBoyId?: string | null },
+  ) {
+    return apiRequest<CustomerDto>(`/customers/${id}/approve`, {
+      method: 'POST',
+      body,
+    });
+  },
+  reject(id: string, reason: string) {
+    return apiRequest<CustomerDto>(`/customers/${id}/reject`, {
+      method: 'POST',
+      body: { reason },
+    });
+  },
+};
+
+export const vendorDeliveryBoysApi = {
+  list(
+    params: {
+      page?: number;
+      limit?: number;
+      search?: string;
+      isActive?: 'true' | 'false' | '';
+      sortBy?: 'createdAt' | 'fullName' | 'isActive';
+      sortOrder?: 'asc' | 'desc';
+    } = {},
+    signal?: AbortSignal,
+  ) {
+    return apiRequest<PaginatedResponse<DeliveryBoyDto>>(
+      `/delivery-boys${buildQueryString(params)}`,
+      { signal },
+    );
+  },
+  create(body: {
+    fullName: string;
+    phone: string;
+    email?: string | null;
+    password: string;
+    employeeCode?: string;
+    vehicleType?: string;
+    vehicleNumber?: string;
+    licenseNumber?: string;
+    bloodGroup?: string;
+    emergencyContactName?: string;
+    emergencyContactPhone?: string;
+    address?: string;
+    aadhaarNumber?: string;
+    panNumber?: string;
+    nonCriminalCertNumber?: string;
+    salaryMode?: 'PER_LITRE' | 'PERCENTAGE';
+    ratePerLitreMinor?: number;
+    commissionBps?: number;
+    payPlanType?: 'PER_DELIVERY' | 'SALARIED';
+    baseSalaryMinor?: number;
+    cashLimitMinor?: number;
+    accountStatus?: 'ACTIVE' | 'INACTIVE' | 'ON_LEAVE' | 'SUSPENDED';
+    notes?: string;
+    isActive?: boolean;
+  }) {
+    return apiRequest<DeliveryBoyDto>('/delivery-boys', { method: 'POST', body });
+  },
+  update(
+    id: string,
+    body: Partial<{
+      fullName: string;
+      phone: string;
+      email: string | null;
+      password: string;
+      employeeCode: string;
+      vehicleType: string;
+      vehicleNumber: string;
+      licenseNumber: string;
+      bloodGroup: string | null;
+      emergencyContactName: string | null;
+      emergencyContactPhone: string | null;
+      address: string | null;
+      aadhaarNumber: string | null;
+      panNumber: string | null;
+      nonCriminalCertNumber: string | null;
+      salaryMode: 'PER_LITRE' | 'PERCENTAGE';
+      ratePerLitreMinor: number;
+      commissionBps: number;
+      payPlanType: 'PER_DELIVERY' | 'SALARIED';
+      baseSalaryMinor: number;
+      cashLimitMinor: number;
+      accountStatus: 'ACTIVE' | 'INACTIVE' | 'ON_LEAVE' | 'SUSPENDED';
+      notes: string;
+      isActive: boolean;
+    }>,
+  ) {
+    return apiRequest<DeliveryBoyDto>(`/delivery-boys/${id}`, {
+      method: 'PATCH',
+      body,
+    });
+  },
+  uploadDocument(id: string, docType: 'aadhaar' | 'pan' | 'non-criminal', file: File) {
+    const formData = new FormData();
+    formData.append('file', file);
+    return apiRequest<DeliveryBoyDto>(`/delivery-boys/${id}/documents/${docType}`, {
+      method: 'POST',
+      body: formData,
+    });
+  },
+  getDocumentBlob(
+    id: string,
+    docType: 'aadhaar' | 'pan' | 'non-criminal',
+    signal?: AbortSignal,
+  ) {
+    return apiFetchBlob(`/delivery-boys/${id}/documents/${docType}`, signal);
+  },
+  deleteDocument(id: string, docType: 'aadhaar' | 'pan' | 'non-criminal') {
+    return apiRequest<DeliveryBoyDto>(`/delivery-boys/${id}/documents/${docType}`, {
+      method: 'DELETE',
+    });
+  },
+  deactivate(id: string) {
+    return apiRequest<{ id: string; isActive: boolean; message: string }>(
+      `/delivery-boys/${id}`,
+      { method: 'DELETE' },
+    );
+  },
+};
+
+export const vendorMilkPouchesApi = {
+  list(params: { activeOnly?: 'true' | 'false'; limit?: number } = {}, signal?: AbortSignal) {
+    return apiRequest<PaginatedResponse<MilkPouchDto>>(
+      `/milk-pouches${buildQueryString(params)}`,
+      { signal },
+    );
   },
 };

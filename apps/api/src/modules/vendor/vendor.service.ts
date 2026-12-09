@@ -15,6 +15,7 @@ import {
 } from '@prisma/client';
 import * as argon2 from 'argon2';
 import {
+  addDaysIst,
   compareIstDates,
   computeZeroZeroReconciliation,
   dbDateToIstString,
@@ -34,6 +35,56 @@ import { getTrustedClientIp } from '../../common/utils/ip.util';
 import { normalizePhone } from '../../common/utils/phone.util';
 import { AuditService } from '../audit/audit.service';
 import { EffectiveMilkResolver } from '../calendar/effective-milk.resolver';
+
+export type VendorAlertCategory =
+  | 'LEAKAGE'
+  | 'BULK_MILK'
+  | 'UNASSIGNED_DEMAND'
+  | 'ZERO_ZERO_GAP'
+  | 'PAUSED_TOMORROW'
+  | 'LOW_STOCK'
+  | 'PENDING_CUSTOMER';
+
+export interface VendorAlertItem {
+  id: string;
+  category: VendorAlertCategory;
+  categoryLabel: string;
+  severity: 'CRITICAL' | 'WARNING' | 'INFO';
+  severityLabel: string;
+  title: string;
+  description: string;
+  targetDate: string;
+  entityId: string;
+  customerId?: string | null;
+  customerName?: string | null;
+  deliveryBoyName?: string | null;
+  phone?: string | null;
+  actionType:
+    | 'REVIEW_LEAKAGE'
+    | 'AUTO_ASSIGN_PARTNER'
+    | 'OPEN_DISPATCH'
+    | 'OPEN_RECONCILIATION'
+    | 'APPROVE_CUSTOMER'
+    | 'CONTACT_CUSTOMER'
+    | 'VIEW_STOCK';
+  actionLabel: string;
+  actionHref: string;
+  createdAt: string;
+}
+
+export interface VendorAlertsResponse {
+  generatedAt: string;
+  todayYmd: string;
+  tomorrowYmd: string;
+  summary: {
+    total: number;
+    critical: number;
+    warning: number;
+    info: number;
+    byCategory: Record<VendorAlertCategory, number>;
+  };
+  alerts: VendorAlertItem[];
+}
 
 @Injectable()
 export class VendorService {
@@ -1449,19 +1500,50 @@ export class VendorService {
   /**
    * Exact 0-0 Daily Reconciliation Sheet across Vendor batches, Delivery Boy allocations,
    * actual delivered pouches, camera-verified leakage claims, and returned pouches.
+   * Supports both single-day (`date`) and multi-day date range (`fromDate`..`toDate`).
    */
-  async getReconciliation(dateYmd: string | undefined, actor: AuthenticatedUser) {
-    const targetDate = dateYmd ?? getTodayIst();
-    const dbDate = istDateToDbDate(targetDate);
+  async getReconciliation(
+    dateYmd: string | undefined,
+    actor: AuthenticatedUser,
+    fromDateYmd?: string,
+    toDateYmd?: string,
+  ) {
+    const startDate = fromDateYmd ?? dateYmd ?? getTodayIst();
+    const endDate = toDateYmd ?? startDate;
+    if (compareIstDates(startDate, endDate) > 0) {
+      throw new BadRequestException({
+        code: 'INVALID_DATE_RANGE',
+        message: 'Start date cannot be after end date.',
+        userMessage: 'Start date cannot be after end date.',
+      });
+    }
+    const daySpan =
+      Math.round(
+        (Date.parse(`${endDate}T00:00:00.000Z`) - Date.parse(`${startDate}T00:00:00.000Z`)) /
+          86_400_000,
+      ) + 1;
+    if (daySpan > 31) {
+      throw new BadRequestException({
+        code: 'INVALID_DATE_RANGE',
+        message: 'Please choose a date range of 31 days or fewer.',
+        userMessage: 'Please choose a date range of 31 days or fewer.',
+      });
+    }
+
+    const isRange = startDate !== endDate;
+    const startDb = istDateToDbDate(startDate);
+    const endDb = istDateToDbDate(endDate);
+    const dateFilter = isRange ? { gte: startDb, lte: endDb } : startDb;
 
     const batchWhere =
       actor.role === UserRole.VENDOR && actor.vendorProfileId
-        ? { supplyDate: dbDate, vendorId: actor.vendorProfileId }
-        : { supplyDate: dbDate };
+        ? { supplyDate: dateFilter, vendorId: actor.vendorProfileId }
+        : { supplyDate: dateFilter };
 
     const [batches, deliveredRecords, standaloneClaims] = await Promise.all([
       this.prisma.vendorDailyBatch.findMany({
         where: batchWhere,
+        orderBy: [{ supplyDate: 'desc' }, { createdAt: 'desc' }],
         include: {
           vendor: {
             select: { id: true, companyName: true, contactPhone: true },
@@ -1488,10 +1570,11 @@ export class VendorService {
       }),
       this.prisma.dailyDeliveryRecord.findMany({
         where: {
-          deliveryDate: dbDate,
+          deliveryDate: dateFilter,
           status: DeliveryStatus.DELIVERED,
         },
         select: {
+          deliveryDate: true,
           deliveryBoyId: true,
           actualDeliveredByBoyId: true,
           quantity: true,
@@ -1501,7 +1584,7 @@ export class VendorService {
       typeof this.prisma.leakageClaim?.findMany === 'function'
         ? this.prisma.leakageClaim.findMany({
             where: {
-              supplyDate: dbDate,
+              supplyDate: dateFilter,
               allocationId: null,
             },
             orderBy: { createdAt: 'desc' },
@@ -1519,12 +1602,14 @@ export class VendorService {
         : Promise.resolve([]),
     ]);
 
-    const deliveredPouchesByBoy = new Map<string, number>();
+    const deliveredPouchesByBoyDate = new Map<string, number>();
     for (const rec of deliveredRecords) {
       const boyId = rec.actualDeliveredByBoyId ?? rec.deliveryBoyId;
-      deliveredPouchesByBoy.set(
-        boyId,
-        (deliveredPouchesByBoy.get(boyId) ?? 0) + rec.quantity,
+      const dStr = rec.deliveryDate ? dbDateToIstString(rec.deliveryDate) : startDate;
+      const key = `${boyId}|${dStr}`;
+      deliveredPouchesByBoyDate.set(
+        key,
+        (deliveredPouchesByBoyDate.get(key) ?? 0) + rec.quantity,
       );
     }
 
@@ -1541,6 +1626,7 @@ export class VendorService {
     const pendingClaims = [];
 
     for (const batch of batches) {
+      const batchDateStr = dbDateToIstString(batch.supplyDate);
       totalImportedPouches += batch.totalImportedPouches;
       totalImportedVolumeMl += batch.totalImportedVolumeMl;
       for (const alloc of batch.allocations) {
@@ -1549,7 +1635,7 @@ export class VendorService {
             ? alloc.allocatedVolumeMl
             : alloc.allocatedPouches * 1000;
         const deliveredPouches =
-          deliveredPouchesByBoy.get(alloc.deliveryBoyId) ?? 0;
+          deliveredPouchesByBoyDate.get(`${alloc.deliveryBoyId}|${batchDateStr}`) ?? 0;
         let approvedLeakage = 0;
         let pendingLeakage = 0;
 
@@ -1594,6 +1680,7 @@ export class VendorService {
         boySheets.push({
           allocationId: alloc.id,
           batchId: batch.id,
+          supplyDate: batchDateStr,
           vendorName: batch.vendor.companyName,
           deliveryBoyId: alloc.deliveryBoyId,
           deliveryBoyName: alloc.deliveryBoy.user.fullName,
@@ -1618,14 +1705,17 @@ export class VendorService {
 
     // Include standalone leakage claims submitted before a vendor dispatch allocation was logged
     if (standaloneClaims.length > 0) {
-      const standaloneByBoy = new Map<string, typeof standaloneClaims>();
+      const standaloneByBoyDate = new Map<string, typeof standaloneClaims>();
       for (const claim of standaloneClaims) {
-        const list = standaloneByBoy.get(claim.deliveryBoyId) ?? [];
+        const dStr = dbDateToIstString(claim.supplyDate);
+        const key = `${claim.deliveryBoyId}|${dStr}`;
+        const list = standaloneByBoyDate.get(key) ?? [];
         list.push(claim);
-        standaloneByBoy.set(claim.deliveryBoyId, list);
+        standaloneByBoyDate.set(key, list);
       }
 
-      for (const [boyId, claims] of standaloneByBoy.entries()) {
+      for (const [key, claims] of standaloneByBoyDate.entries()) {
+        const [boyId, claimDateStr] = key.split('|') as [string, string];
         const firstBoy = claims[0]!.deliveryBoy;
         let approvedLeakage = 0;
         let pendingLeakage = 0;
@@ -1640,7 +1730,7 @@ export class VendorService {
               allocationId: null,
               deliveryBoyId: boyId,
               deliveryBoyName: firstBoy.user.fullName,
-              supplyDate: dbDateToIstString(claim.supplyDate),
+              supplyDate: claimDateStr,
               wastedPouches: claim.wastedPouches,
               capturedAt: claim.capturedAt,
               captureLatitude: claim.captureLatitude,
@@ -1656,9 +1746,11 @@ export class VendorService {
         totalApprovedLeakage += approvedLeakage;
         totalPendingLeakage += pendingLeakage;
 
-        const existingSheet = boySheets.find((s) => s.deliveryBoyId === boyId);
+        const existingSheet = boySheets.find(
+          (s) => s.deliveryBoyId === boyId && s.supplyDate === claimDateStr,
+        );
         if (!existingSheet) {
-          const deliveredPouches = deliveredPouchesByBoy.get(boyId) ?? 0;
+          const deliveredPouches = deliveredPouchesByBoyDate.get(key) ?? 0;
           const recon = computeZeroZeroReconciliation({
             allocatedPouches: 0,
             deliveredPouches,
@@ -1667,8 +1759,9 @@ export class VendorService {
             returnedPouches: 0,
           });
           boySheets.push({
-            allocationId: `standalone_${boyId}`,
+            allocationId: `standalone_${boyId}_${claimDateStr}`,
             batchId: '',
+            supplyDate: claimDateStr,
             vendorName: 'Pending vendor dispatch',
             deliveryBoyId: boyId,
             deliveryBoyName: firstBoy.user.fullName,
@@ -1701,7 +1794,9 @@ export class VendorService {
     });
 
     return {
-      date: targetDate,
+      date: startDate,
+      fromDate: startDate,
+      toDate: endDate,
       batches: batches.map((b) => ({
         id: b.id,
         vendorId: b.vendorId,
@@ -1726,6 +1821,499 @@ export class VendorService {
       },
       boySheets,
       pendingClaims,
+    };
+  }
+
+  /**
+   * Aggregated multi-day demand summary for Date Range planning (up to 31 days).
+   */
+  async getDemandForRange(fromDateYmd: string, toDateYmd: string) {
+    if (compareIstDates(fromDateYmd, toDateYmd) > 0) {
+      throw new BadRequestException({
+        code: 'INVALID_DATE_RANGE',
+        message: 'Start date cannot be after end date.',
+        userMessage: 'Start date cannot be after end date.',
+      });
+    }
+    const dates: string[] = [];
+    let cur = fromDateYmd;
+    while (compareIstDates(cur, toDateYmd) <= 0) {
+      dates.push(cur);
+      if (dates.length > 31) {
+        throw new BadRequestException({
+          code: 'INVALID_DATE_RANGE',
+          message: 'Please choose a date range of 31 days or fewer.',
+          userMessage: 'Please choose a date range of 31 days or fewer.',
+        });
+      }
+      cur = addDaysIst(cur, 1);
+    }
+
+    const perDay = await Promise.all(dates.map((d) => this.getDemandForDate(d)));
+    const first = perDay[0]!;
+
+    let totalPouches = 0;
+    let totalVolumeMl = 0;
+    let baselinePouches = 0;
+    let baselineVolumeMl = 0;
+    let extraRequestCount = 0;
+    let extraVolumeMl = 0;
+    let pausedCount = 0;
+    let activeCustomerCountMax = 0;
+
+    const pouchMap = new Map<
+      string,
+      {
+        milkPouchId?: string;
+        pouchName: string;
+        volumeMl: number;
+        quantity: number;
+        totalVolumeMl: number;
+      }
+    >();
+    const boyMap = new Map<
+      string,
+      {
+        deliveryBoyId: string;
+        fullName: string;
+        phone: string;
+        employeeCode: string | null;
+        activeCustomerCount: number;
+        requiredPouches: number;
+        requiredVolumeMl: number;
+        baselinePouches: number;
+        baselineVolumeMl: number;
+        extraRequestCount: number;
+        extraVolumeMl: number;
+        coveringForAbsentBoy: boolean;
+        pouchMap: Map<string, { pouchName: string; volumeMl: number; quantity: number }>;
+      }
+    >();
+
+    const customDemandChanges: Array<
+      (typeof first.customDemandChanges)[number] & { date: string }
+    > = [];
+    const unassignedCustomersMap = new Map<
+      string,
+      (typeof first.unassignedDemand.customers)[number]
+    >();
+    let unassignedTotalPouches = 0;
+    let unassignedTotalVolumeMl = 0;
+
+    const dailyBreakdown = perDay.map((day) => {
+      totalPouches += day.totalPouches;
+      totalVolumeMl += day.totalVolumeMl;
+      baselinePouches += day.baselinePouches;
+      baselineVolumeMl += day.baselineVolumeMl;
+      extraRequestCount += day.extraRequestCount;
+      extraVolumeMl += day.extraVolumeMl;
+      pausedCount += day.pausedCount;
+      activeCustomerCountMax = Math.max(activeCustomerCountMax, day.activeCustomerCount);
+
+      for (const pb of day.pouchBreakdown) {
+        const key = pb.milkPouchId ?? pb.pouchName;
+        const existing = pouchMap.get(key) ?? {
+          milkPouchId: pb.milkPouchId,
+          pouchName: pb.pouchName,
+          volumeMl: pb.volumeMl,
+          quantity: 0,
+          totalVolumeMl: 0,
+        };
+        existing.quantity += pb.quantity;
+        existing.totalVolumeMl += pb.totalVolumeMl ?? pb.volumeMl * pb.quantity;
+        pouchMap.set(key, existing);
+      }
+
+      for (const boy of day.deliveryBoys) {
+        const existing = boyMap.get(boy.deliveryBoyId) ?? {
+          deliveryBoyId: boy.deliveryBoyId,
+          fullName: boy.fullName,
+          phone: boy.phone,
+          employeeCode: boy.employeeCode,
+          activeCustomerCount: 0,
+          requiredPouches: 0,
+          requiredVolumeMl: 0,
+          baselinePouches: 0,
+          baselineVolumeMl: 0,
+          extraRequestCount: 0,
+          extraVolumeMl: 0,
+          coveringForAbsentBoy: false,
+          pouchMap: new Map(),
+        };
+        existing.activeCustomerCount = Math.max(
+          existing.activeCustomerCount,
+          boy.activeCustomerCount,
+        );
+        existing.requiredPouches += boy.requiredPouches;
+        existing.requiredVolumeMl += boy.requiredVolumeMl;
+        existing.baselinePouches += boy.baselinePouches ?? 0;
+        existing.baselineVolumeMl += boy.baselineVolumeMl ?? 0;
+        existing.extraRequestCount += boy.extraRequestCount ?? 0;
+        existing.extraVolumeMl += boy.extraVolumeMl ?? 0;
+        existing.coveringForAbsentBoy =
+          existing.coveringForAbsentBoy || boy.coveringForAbsentBoy;
+        for (const pb of boy.pouchBreakdown ?? []) {
+          const prev = existing.pouchMap.get(pb.pouchName) ?? {
+            pouchName: pb.pouchName,
+            volumeMl: pb.volumeMl,
+            quantity: 0,
+          };
+          prev.quantity += pb.quantity;
+          existing.pouchMap.set(pb.pouchName, prev);
+        }
+        boyMap.set(boy.deliveryBoyId, existing);
+      }
+
+      for (const ch of day.customDemandChanges) {
+        customDemandChanges.push({ ...ch, date: day.date });
+      }
+
+      unassignedTotalPouches += day.unassignedDemand.requiredPouches;
+      unassignedTotalVolumeMl += day.unassignedDemand.requiredVolumeMl;
+      for (const u of day.unassignedDemand.customers) {
+        if (!unassignedCustomersMap.has(u.customerId)) {
+          unassignedCustomersMap.set(u.customerId, { ...u });
+        } else {
+          const prev = unassignedCustomersMap.get(u.customerId)!;
+          prev.requiredPouches += u.requiredPouches;
+          prev.requiredVolumeMl += u.requiredVolumeMl;
+        }
+      }
+
+      return {
+        date: day.date,
+        activeCustomerCount: day.activeCustomerCount,
+        pausedCount: day.pausedCount,
+        totalPouches: day.totalPouches,
+        totalVolumeMl: day.totalVolumeMl,
+        totalLitres: day.totalLitres,
+        extraRequestCount: day.extraRequestCount,
+        extraVolumeMl: day.extraVolumeMl,
+      };
+    });
+
+    const deltaPouches = totalPouches - baselinePouches;
+    const deltaVolumeMl = totalVolumeMl - baselineVolumeMl;
+
+    return {
+      date: fromDateYmd,
+      fromDate: fromDateYmd,
+      toDate: toDateYmd,
+      dayCount: dates.length,
+      cutoff: first.cutoff,
+      activeCustomerCount: activeCustomerCountMax,
+      pausedCount,
+      totalPouches,
+      totalVolumeMl,
+      totalLitres: Number((totalVolumeMl / 1000).toFixed(2)),
+      baselinePouches,
+      baselineVolumeMl,
+      baselineLitres: Number((baselineVolumeMl / 1000).toFixed(2)),
+      deltaPouches,
+      deltaVolumeMl,
+      deltaLitres: Number((deltaVolumeMl / 1000).toFixed(2)),
+      extraRequestCount,
+      extraVolumeMl,
+      extraLitres: Number((extraVolumeMl / 1000).toFixed(2)),
+      pouchBreakdown: Array.from(pouchMap.values()).sort(
+        (a, b) => b.totalVolumeMl - a.totalVolumeMl,
+      ),
+      unassignedDemand: {
+        customerCount: unassignedCustomersMap.size,
+        requiredPouches: unassignedTotalPouches,
+        requiredVolumeMl: unassignedTotalVolumeMl,
+        requiredLitres: Number((unassignedTotalVolumeMl / 1000).toFixed(2)),
+        pouchBreakdown: [],
+        customers: Array.from(unassignedCustomersMap.values()),
+      },
+      customDemandChanges,
+      deliveryBoys: Array.from(boyMap.values()).map((b) => ({
+        deliveryBoyId: b.deliveryBoyId,
+        fullName: b.fullName,
+        phone: b.phone,
+        employeeCode: b.employeeCode,
+        activeCustomerCount: b.activeCustomerCount,
+        requiredPouches: b.requiredPouches,
+        requiredVolumeMl: b.requiredVolumeMl,
+        requiredLitres: Number((b.requiredVolumeMl / 1000).toFixed(2)),
+        baselinePouches: b.baselinePouches,
+        baselineVolumeMl: b.baselineVolumeMl,
+        deltaPouches: b.requiredPouches - b.baselinePouches,
+        deltaVolumeMl: b.requiredVolumeMl - b.baselineVolumeMl,
+        extraRequestCount: b.extraRequestCount,
+        extraVolumeMl: b.extraVolumeMl,
+        pouchBreakdown: Array.from(b.pouchMap.values()),
+        coveringForAbsentBoy: b.coveringForAbsentBoy,
+      })),
+      dailyBreakdown,
+    };
+  }
+
+  /**
+   * Dedicated live operational alerts feed for the Vendor Portal `/alerts` section.
+   */
+  async getVendorAlerts(actor: AuthenticatedUser): Promise<VendorAlertsResponse> {
+    const todayYmd = getTodayIst();
+    const tomorrowYmd = addDaysIst(todayYmd, 1);
+    const yesterdayYmd = addDaysIst(todayYmd, -1);
+    const tomorrowDb = istDateToDbDate(tomorrowYmd);
+
+    const [
+      todayDemand,
+      tomorrowDemand,
+      recentRecon,
+      pausedTomorrow,
+      lowStockProducts,
+      pendingCustomers,
+    ] = await Promise.all([
+      this.getDemandForDate(todayYmd),
+      this.getDemandForDate(tomorrowYmd),
+      this.getReconciliation(undefined, actor, yesterdayYmd, todayYmd),
+      this.prisma.customerLeaveRange.findMany({
+        where: {
+          isCancelled: false,
+          startDate: { lte: tomorrowDb },
+          endDate: { gte: tomorrowDb },
+        },
+        include: {
+          customer: {
+            include: { user: { select: { fullName: true, phone: true } } },
+          },
+        },
+        take: 30,
+      }),
+      this.prisma.addonProduct.findMany({
+        where: { isActive: true, deletedAt: null, stockQty: { lte: 10 } },
+        orderBy: { stockQty: 'asc' },
+        take: 20,
+      }),
+      this.prisma.customerProfile.findMany({
+        where: {
+          deletedAt: null,
+          approvalStatus: CustomerApprovalStatus.PENDING_APPROVAL,
+          user: { deletedAt: null },
+        },
+        include: {
+          user: { select: { fullName: true, phone: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 25,
+      }),
+    ]);
+
+    const alerts: VendorAlertItem[] = [];
+    const nowIso = new Date().toISOString();
+
+    // 1. Pending Leakage Camera Proofs
+    for (const claim of recentRecon.pendingClaims) {
+      alerts.push({
+        id: `leakage:${claim.id}`,
+        category: 'LEAKAGE',
+        categoryLabel: 'Leakage Proof',
+        severity: 'CRITICAL',
+        severityLabel: 'Urgent',
+        title: `${claim.deliveryBoyName} reported ${claim.wastedPouches} wasted ${claim.wastedPouches === 1 ? 'pouch' : 'pouches'}`,
+        description: claim.notes
+          ? `Supply date ${claim.supplyDate} — "${claim.notes}"`
+          : `Live camera proof waiting for approval (${claim.supplyDate}).`,
+        targetDate: claim.supplyDate,
+        entityId: claim.id,
+        deliveryBoyName: claim.deliveryBoyName,
+        actionType: 'REVIEW_LEAKAGE',
+        actionLabel: 'Inspect & Review',
+        actionHref: `/reconciliation?date=${claim.supplyDate}`,
+        createdAt:
+          claim.createdAt instanceof Date
+            ? claim.createdAt.toISOString()
+            : String(claim.capturedAt ?? nowIso),
+      });
+    }
+
+    // 2. Unassigned Customer Demand (Today + Tomorrow deduplicated)
+    const seenUnassigned = new Set<string>();
+    for (const bucket of [
+      { date: todayYmd, demand: todayDemand },
+      { date: tomorrowYmd, demand: tomorrowDemand },
+    ]) {
+      for (const c of bucket.demand.unassignedDemand.customers) {
+        if (seenUnassigned.has(c.customerId)) continue;
+        seenUnassigned.add(c.customerId);
+        const litres = (c.requiredVolumeMl / 1000).toFixed(1).replace(/\.0$/, '');
+        alerts.push({
+          id: `unassigned:${c.customerId}`,
+          category: 'UNASSIGNED_DEMAND',
+          categoryLabel: 'No Partner Assigned',
+          severity: 'CRITICAL',
+          severityLabel: 'Urgent',
+          title: `${c.fullName} needs a delivery partner (${litres} L)`,
+          description: `${c.requiredPouches} ${c.requiredPouches === 1 ? 'pouch' : 'pouches'} scheduled for ${bucket.date}${c.zoneName ? ` · ${c.zoneName}` : ''}${c.pincode ? ` · ${c.pincode}` : ''}.`,
+          targetDate: bucket.date,
+          entityId: c.customerId,
+          customerId: c.customerId,
+          customerName: c.fullName,
+          phone: c.phone,
+          actionType: 'AUTO_ASSIGN_PARTNER',
+          actionLabel: 'Auto-Assign Partner',
+          actionHref: '/customers',
+          createdAt: nowIso,
+        });
+      }
+    }
+
+    // 3. Tomorrow Extra / Bulk Milk Requests
+    for (const ch of tomorrowDemand.customDemandChanges) {
+      if (ch.changeType !== 'EXTRA') continue;
+      const extraL = (ch.deltaVolumeMl / 1000).toFixed(1).replace(/\.0$/, '');
+      const reqL = (ch.requestedVolumeMl / 1000).toFixed(1).replace(/\.0$/, '');
+      alerts.push({
+        id: `bulk:${tomorrowYmd}:${ch.customerId}`,
+        category: 'BULK_MILK',
+        categoryLabel: 'Bulk / Extra Milk',
+        severity: 'WARNING',
+        severityLabel: 'Action Needed',
+        title: `${ch.fullName} requested +${extraL} L extra milk for tomorrow`,
+        description: `Total ${reqL} L (${ch.requestedPouches} pouches · ${ch.estimatedAmountFormatted}) · Partner: ${ch.deliveryBoyName ?? 'Unassigned'}.`,
+        targetDate: tomorrowYmd,
+        entityId: ch.customerId,
+        customerId: ch.customerId,
+        customerName: ch.fullName,
+        deliveryBoyName: ch.deliveryBoyName,
+        phone: ch.phone,
+        actionType: 'OPEN_DISPATCH',
+        actionLabel: 'Open Tomorrow Dispatch',
+        actionHref: `/?date=${tomorrowYmd}`,
+        createdAt: nowIso,
+      });
+    }
+
+    // 4. Today 0-0 Reconciliation Gaps
+    for (const sheet of recentRecon.boySheets) {
+      if (sheet.supplyDate !== todayYmd || sheet.isBalanced) continue;
+      alerts.push({
+        id: `gap:${sheet.allocationId}`,
+        category: 'ZERO_ZERO_GAP',
+        categoryLabel: '0-0 Sheet Gap',
+        severity: 'WARNING',
+        severityLabel: 'Action Needed',
+        title: `${sheet.deliveryBoyName} has ${sheet.variancePouches > 0 ? '+' : ''}${sheet.variancePouches} pouch variance`,
+        description: `Assigned ${sheet.allocatedPouches} · Delivered ${sheet.deliveredPouches} · Leakage ${sheet.approvedLeakagePouches} · Returned ${sheet.returnedPouches}.`,
+        targetDate: sheet.supplyDate,
+        entityId: sheet.allocationId,
+        deliveryBoyName: sheet.deliveryBoyName,
+        actionType: 'OPEN_RECONCILIATION',
+        actionLabel: 'Check 0-0 Sheet',
+        actionHref: `/reconciliation?date=${sheet.supplyDate}`,
+        createdAt: nowIso,
+      });
+    }
+
+    // 5. Pending Customer Approvals
+    for (const cust of pendingCustomers) {
+      alerts.push({
+        id: `pending-customer:${cust.id}`,
+        category: 'PENDING_CUSTOMER',
+        categoryLabel: 'New Customer',
+        severity: 'WARNING',
+        severityLabel: 'Action Needed',
+        title: `New customer waiting for approval: ${cust.user.fullName}`,
+        description: `${cust.user.phone} · ${cust.addressLine}${cust.pincode ? ` (${cust.pincode})` : ''}.`,
+        targetDate: todayYmd,
+        entityId: cust.id,
+        customerId: cust.id,
+        customerName: cust.user.fullName,
+        phone: cust.user.phone,
+        actionType: 'APPROVE_CUSTOMER',
+        actionLabel: 'Review & Approve',
+        actionHref: '/customers?approvalStatus=PENDING_APPROVAL',
+        createdAt: cust.createdAt.toISOString(),
+      });
+    }
+
+    // 6. Low Stock Products
+    for (const prod of lowStockProducts) {
+      alerts.push({
+        id: `low-stock:${prod.id}`,
+        category: 'LOW_STOCK',
+        categoryLabel: 'Low Stock',
+        severity: prod.stockQty <= 3 ? 'CRITICAL' : 'WARNING',
+        severityLabel: prod.stockQty <= 3 ? 'Urgent' : 'Action Needed',
+        title: `${prod.name} (${prod.unitLabel}) is low on stock`,
+        description: `Only ${prod.stockQty} ${prod.stockQty === 1 ? 'unit' : 'units'} remaining in inventory.`,
+        targetDate: todayYmd,
+        entityId: prod.id,
+        actionType: 'VIEW_STOCK',
+        actionLabel: 'Check Inventory',
+        actionHref: '/owner',
+        createdAt: prod.updatedAt.toISOString(),
+      });
+    }
+
+    // 7. Paused / On-Leave Tomorrow
+    for (const leave of pausedTomorrow) {
+      alerts.push({
+        id: `paused:${leave.id}`,
+        category: 'PAUSED_TOMORROW',
+        categoryLabel: 'Paused Tomorrow',
+        severity: 'INFO',
+        severityLabel: 'Heads Up',
+        title: `${leave.customer.user.fullName} paused milk for tomorrow`,
+        description: leave.reason
+          ? `Reason: ${leave.reason}`
+          : 'Customer scheduled a vacation/leave pause for tomorrow.',
+        targetDate: tomorrowYmd,
+        entityId: leave.id,
+        customerId: leave.customerId,
+        customerName: leave.customer.user.fullName,
+        phone: leave.customer.user.phone,
+        actionType: 'CONTACT_CUSTOMER',
+        actionLabel: 'Follow Up',
+        actionHref: '/customers',
+        createdAt: leave.createdAt.toISOString(),
+      });
+    }
+
+    const severityRank: Record<VendorAlertItem['severity'], number> = {
+      CRITICAL: 0,
+      WARNING: 1,
+      INFO: 2,
+    };
+    alerts.sort((a, b) => {
+      const sDiff = severityRank[a.severity] - severityRank[b.severity];
+      if (sDiff !== 0) return sDiff;
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+
+    const byCategory: Record<VendorAlertCategory, number> = {
+      LEAKAGE: 0,
+      BULK_MILK: 0,
+      UNASSIGNED_DEMAND: 0,
+      ZERO_ZERO_GAP: 0,
+      PAUSED_TOMORROW: 0,
+      LOW_STOCK: 0,
+      PENDING_CUSTOMER: 0,
+    };
+    let critical = 0;
+    let warning = 0;
+    let info = 0;
+    for (const a of alerts) {
+      byCategory[a.category] += 1;
+      if (a.severity === 'CRITICAL') critical += 1;
+      else if (a.severity === 'WARNING') warning += 1;
+      else info += 1;
+    }
+
+    return {
+      generatedAt: nowIso,
+      todayYmd,
+      tomorrowYmd,
+      summary: {
+        total: alerts.length,
+        critical,
+        warning,
+        info,
+        byCategory,
+      },
+      alerts,
     };
   }
 

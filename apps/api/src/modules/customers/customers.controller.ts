@@ -32,14 +32,14 @@ export class CustomersController {
   constructor(private readonly customersService: CustomersService) {}
 
   @Get()
-  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF, UserRole.VENDOR)
   @RequirePermissions('MANAGE_CUSTOMERS')
   async list(@Query() query: ListCustomersDto) {
     return this.customersService.list(query);
   }
 
   @Post()
-  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF, UserRole.VENDOR)
   @RequirePermissions('MANAGE_CUSTOMERS')
   @HttpCode(HttpStatus.CREATED)
   async create(
@@ -69,14 +69,14 @@ export class CustomersController {
   }
 
   @Get(':id')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF, UserRole.VENDOR)
   @RequirePermissions('MANAGE_CUSTOMERS')
   async getById(@Param('id', ParseEntityIdPipe) id: string) {
     return this.customersService.getById(id);
   }
 
   @Patch(':id')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF, UserRole.VENDOR)
   @RequirePermissions('MANAGE_CUSTOMERS')
   async update(
     @Param('id', ParseEntityIdPipe) id: string,
@@ -87,7 +87,7 @@ export class CustomersController {
   }
 
   @Delete(':id')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF, UserRole.VENDOR)
   @RequirePermissions('MANAGE_CUSTOMERS')
   async remove(
     @Param('id', ParseEntityIdPipe) id: string,
@@ -97,7 +97,7 @@ export class CustomersController {
   }
 
   @Post(':id/approve')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF, UserRole.VENDOR)
   @RequirePermissions('MANAGE_CUSTOMERS')
   @HttpCode(HttpStatus.OK)
   async approve(
@@ -109,7 +109,7 @@ export class CustomersController {
   }
 
   @Post(':id/reject')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF, UserRole.VENDOR)
   @RequirePermissions('MANAGE_CUSTOMERS')
   @HttpCode(HttpStatus.OK)
   async reject(

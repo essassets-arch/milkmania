@@ -28,21 +28,21 @@ export class ZonesController {
   constructor(private readonly zonesService: ZonesService) {}
 
   @Get()
-  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF, UserRole.VENDOR)
   @RequirePermissions('MANAGE_ZONES')
   async list(@Query() query: ListZonesDto) {
     return this.zonesService.list(query);
   }
 
   @Get('search-place')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF, UserRole.VENDOR)
   @RequirePermissions('MANAGE_ZONES')
   async searchPlace(@Query('q') q?: string) {
     return this.zonesService.searchPlaces(q ?? '');
   }
 
   @Post()
-  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF, UserRole.VENDOR)
   @RequirePermissions('MANAGE_ZONES')
   @HttpCode(HttpStatus.CREATED)
   async create(@Body() dto: CreateZoneDto, @Req() req: RequestWithContext) {
@@ -50,7 +50,7 @@ export class ZonesController {
   }
 
   @Post('test-point')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF, UserRole.VENDOR)
   @RequirePermissions('MANAGE_ZONES')
   @HttpCode(HttpStatus.OK)
   async testPoint(@Body() dto: TestPointDto) {
@@ -58,7 +58,7 @@ export class ZonesController {
   }
 
   @Post('detect-pincodes')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF, UserRole.VENDOR)
   @RequirePermissions('MANAGE_ZONES')
   @HttpCode(HttpStatus.OK)
   async detectPincodes(@Body() dto: DetectPincodesDto) {
@@ -66,14 +66,14 @@ export class ZonesController {
   }
 
   @Get(':id')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF, UserRole.VENDOR)
   @RequirePermissions('MANAGE_ZONES')
   async getById(@Param('id', ParseEntityIdPipe) id: string) {
     return this.zonesService.getById(id);
   }
 
   @Patch(':id')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF, UserRole.VENDOR)
   @RequirePermissions('MANAGE_ZONES')
   async update(
     @Param('id', ParseEntityIdPipe) id: string,
@@ -84,7 +84,7 @@ export class ZonesController {
   }
 
   @Delete(':id')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF, UserRole.VENDOR)
   @RequirePermissions('MANAGE_ZONES')
   async softDelete(
     @Param('id', ParseEntityIdPipe) id: string,

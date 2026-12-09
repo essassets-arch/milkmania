@@ -46,7 +46,7 @@ export class CalendarController {
   }
 
   @Put('customers/:customerId/plan')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF, UserRole.VENDOR)
   @RequirePermissions('MANAGE_CUSTOMERS')
   async updateCustomerPlanOnBehalf(
     @Param('customerId', ParseEntityIdPipe) customerId: string,

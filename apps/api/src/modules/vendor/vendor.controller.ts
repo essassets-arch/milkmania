@@ -40,7 +40,7 @@ import { RequirePermissions } from '../../common/decorators/permissions.decorato
 import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
 import { ParseEntityIdPipe } from '../../common/pipes/parse-entity-id.pipe';
-import { VendorService } from './vendor.service';
+import { VendorService, type VendorAlertsResponse } from './vendor.service';
 
 class VendorSuppliedProductInputDto {
   @IsIn(VENDOR_PRODUCT_CATEGORIES)
@@ -296,6 +296,14 @@ class DateQueryDto {
   @IsOptional()
   @IsIstDateString()
   date?: string;
+
+  @IsOptional()
+  @IsIstDateString()
+  fromDate?: string;
+
+  @IsOptional()
+  @IsIstDateString()
+  toDate?: string;
 }
 
 @Controller('vendor')
@@ -303,7 +311,7 @@ export class VendorController {
   constructor(private readonly vendorService: VendorService) {}
 
   @Get('vendors')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF, UserRole.VENDOR)
   @RequirePermissions('MANAGE_VENDOR_OPS')
   listVendors() {
     return this.vendorService.listVendors();
@@ -342,11 +350,21 @@ export class VendorController {
     return this.vendorService.deleteVendor(id, user, req);
   }
 
+  @Get('alerts')
+  @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequirePermissions('MANAGE_VENDOR_OPS')
+  getAlerts(@CurrentUser() user: AuthenticatedUser): Promise<VendorAlertsResponse> {
+    return this.vendorService.getVendorAlerts(user);
+  }
+
   @Get('demand')
   @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
   @RequirePermissions('MANAGE_VENDOR_OPS')
   getDemand(@Query() query: DateQueryDto) {
-    return this.vendorService.getDemandForDate(query.date);
+    if (query.fromDate && query.toDate && query.fromDate !== query.toDate) {
+      return this.vendorService.getDemandForRange(query.fromDate, query.toDate);
+    }
+    return this.vendorService.getDemandForDate(query.fromDate ?? query.date);
   }
 
   @Post('batches')
@@ -397,7 +415,12 @@ export class VendorController {
     @Query() query: DateQueryDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.vendorService.getReconciliation(query.date, user);
+    return this.vendorService.getReconciliation(
+      query.date,
+      user,
+      query.fromDate,
+      query.toDate,
+    );
   }
 
   @Post('leakage/:id/review')

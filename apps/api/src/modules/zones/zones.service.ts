@@ -983,7 +983,11 @@ export class ZonesService {
     const isActive = dto.isActive ?? true;
     const priority = dto.priority ?? 0;
     const assignedVendorId =
-      dto.assignedVendorId === undefined ? null : dto.assignedVendorId;
+      dto.assignedVendorId !== undefined
+        ? dto.assignedVendorId
+        : req.user?.role === UserRole.VENDOR && req.user.vendorProfileId
+          ? req.user.vendorProfileId
+          : null;
     const assignedDeliveryBoyId =
       dto.assignedDeliveryBoyId === undefined ? null : dto.assignedDeliveryBoyId;
 

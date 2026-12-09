@@ -253,7 +253,7 @@ export class DeliveriesController {
   }
 
   @Post('auto-assign/:customerId')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF, UserRole.VENDOR)
   autoAssignRider(
     @Param('customerId', ParseEntityIdPipe) customerId: string,
     @Body() body: { apply?: boolean },
