@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   One-command production deployment script for Milk Mania (Organic HILLS™).
   Packages clean git HEAD, syncs to Contabo VPS without touching .env,
