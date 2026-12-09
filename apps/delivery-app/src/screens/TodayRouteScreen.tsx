@@ -103,7 +103,6 @@ export function TodayRouteScreen() {
     return stops.filter((stop) => {
       return (
         stop.fullName.toLowerCase().includes(q) ||
-        stop.phone.toLowerCase().includes(q) ||
         stop.addressLine.toLowerCase().includes(q) ||
         (stop.zone?.name.toLowerCase().includes(q) ?? false) ||
         (stop.societyGroup?.name.toLowerCase().includes(q) ?? false)
@@ -605,7 +604,7 @@ export function TodayRouteScreen() {
               testID="route-search-input"
               value={search}
               onChangeText={setSearch}
-              placeholder="Search customer, society, phone, or area"
+              placeholder="Search customer, society, or area"
               placeholderTextColor={colors.textMuted}
               style={commonStyles.input}
             />
@@ -636,7 +635,6 @@ export function TodayRouteScreen() {
                       <View style={styles.stopTitleWrap}>
                         <Text style={commonStyles.muted}>Stop #{idx + 1}</Text>
                         <Text style={styles.stopName}>{stop.fullName}</Text>
-                        <Text style={commonStyles.subtitle}>{stop.phone}</Text>
                       </View>
                       <View style={styles.stopPills}>
                         {stop.societyGroup ? (

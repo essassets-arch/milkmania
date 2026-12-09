@@ -95,7 +95,7 @@ export function MySubmissionsScreen() {
           testID="submissions-search-input"
           value={search}
           onChangeText={setSearch}
-          placeholder="Search by name, phone, or address"
+          placeholder="Search by customer name or address"
           placeholderTextColor={colors.textMuted}
           style={commonStyles.input}
         />
@@ -169,7 +169,6 @@ export function MySubmissionsScreen() {
                 <View style={styles.cardHeader}>
                   <View style={styles.cardTitleWrap}>
                     <Text style={styles.customerName}>{item.fullName}</Text>
-                    <Text style={commonStyles.subtitle}>{item.phone}</Text>
                   </View>
                   <StatusPill label={statusText} tone={tone} />
                 </View>

@@ -160,6 +160,42 @@ export class CustomersService {
     };
   }
 
+  /**
+   * Privacy-safe projection for delivery partner endpoints:
+   * never exposes customer phone numbers or email addresses.
+   */
+  private toDeliveryBoySubmissionDto(profile: CustomerRow) {
+    const zone =
+      profile.zone && profile.zone.deletedAt === null ? profile.zone : null;
+    return {
+      id: profile.id,
+      userId: profile.userId,
+      fullName: profile.user.fullName,
+      addressLine: profile.addressLine,
+      landmark: profile.landmark,
+      pincode: profile.pincode,
+      latitude: profile.latitude,
+      longitude: profile.longitude,
+      approvalStatus: profile.approvalStatus,
+      approvalStatusLabel: APPROVAL_STATUS_LABELS[profile.approvalStatus],
+      submissionSource: profile.submissionSource,
+      rejectionReason: profile.rejectionReason,
+      zoneId: profile.zoneId,
+      notes: profile.notes,
+      isActive: profile.user.isActive,
+      zone: zone
+        ? {
+            id: zone.id,
+            name: zone.name,
+            color: zone.color,
+            isActive: zone.isActive,
+          }
+        : null,
+      createdAt: profile.createdAt,
+      updatedAt: profile.updatedAt,
+    };
+  }
+
   private resolveNameAndAddress(
     dto: {
       fullName?: string;
@@ -645,7 +681,7 @@ export class CustomersService {
       return profile;
     });
 
-    return this.toDto(created);
+    return this.toDeliveryBoySubmissionDto(created);
   }
 
   async listMySubmissions(
@@ -667,7 +703,6 @@ export class CustomersService {
       where.OR = [
         { addressLine: { contains: q, mode: 'insensitive' } },
         { user: { fullName: { contains: q, mode: 'insensitive' } } },
-        { user: { phone: { contains: q, mode: 'insensitive' } } },
       ];
     }
 
@@ -693,7 +728,7 @@ export class CustomersService {
     ]);
 
     return {
-      items: rows.map((row) => this.toDto(row)),
+      items: rows.map((row) => this.toDeliveryBoySubmissionDto(row)),
       meta: {
         page: query.page,
         limit: query.limit,

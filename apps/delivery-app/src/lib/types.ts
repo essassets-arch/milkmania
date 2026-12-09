@@ -73,7 +73,7 @@ export interface DeliveryStop {
   customerId: string;
   userId: string;
   fullName: string;
-  phone: string;
+  phone?: string;
   addressLine: string;
   landmark: string | null;
   latitude: number | null;
@@ -167,8 +167,8 @@ export interface SubmittedCustomer {
   id: string;
   userId: string;
   fullName: string;
-  phone: string;
-  email: string | null;
+  phone?: string;
+  email?: string | null;
   addressLine: string;
   landmark: string | null;
   latitude: number | null;

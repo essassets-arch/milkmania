@@ -182,7 +182,6 @@ export class DeliveriesService {
                 user: {
                   select: {
                     fullName: true,
-                    phone: true,
                   },
                 },
                 zone: {
@@ -383,7 +382,7 @@ export class DeliveriesService {
                 createdAt: true,
                 customer: {
                   select: {
-                    user: { select: { fullName: true, phone: true } },
+                    user: { select: { fullName: true } },
                   },
                 },
                 items: {
@@ -416,7 +415,6 @@ export class DeliveriesService {
       customerId: string;
       userId: string;
       fullName: string;
-      phone: string;
       addressLine: string;
       landmark: string | null;
       pincode: string | null;
@@ -450,7 +448,6 @@ export class DeliveriesService {
     const unscheduledCustomers: Array<{
       customerId: string;
       fullName: string;
-      phone: string;
       addressLine: string;
       landmark: string | null;
       pincode: string | null;
@@ -479,7 +476,6 @@ export class DeliveriesService {
         unscheduledCustomers.push({
           customerId: customer.id,
           fullName: customer.user.fullName,
-          phone: customer.user.phone,
           addressLine: customer.addressLine,
           landmark: customer.landmark,
           pincode: customer.pincode ?? null,
@@ -497,7 +493,6 @@ export class DeliveriesService {
         unscheduledCustomers.push({
           customerId: customer.id,
           fullName: customer.user.fullName,
-          phone: customer.user.phone,
           addressLine: customer.addressLine,
           landmark: customer.landmark,
           pincode: customer.pincode ?? null,
@@ -515,7 +510,6 @@ export class DeliveriesService {
         unscheduledCustomers.push({
           customerId: customer.id,
           fullName: customer.user.fullName,
-          phone: customer.user.phone,
           addressLine: customer.addressLine,
           landmark: customer.landmark,
           pincode: customer.pincode ?? null,
@@ -555,7 +549,6 @@ export class DeliveriesService {
         customerId: customer.id,
         userId: customer.userId,
         fullName: customer.user.fullName,
-        phone: customer.user.phone,
         addressLine: customer.addressLine,
         landmark: customer.landmark,
         pincode: customer.pincode ?? null,
@@ -612,7 +605,6 @@ export class DeliveriesService {
       orderNumber: ord.orderNumber,
       customerId: ord.customerId,
       customerName: ord.customer.user.fullName,
-      customerPhone: ord.customer.user.phone,
       deliveryAddress: ord.deliveryAddress,
       status: ord.status,
       statusLabel:

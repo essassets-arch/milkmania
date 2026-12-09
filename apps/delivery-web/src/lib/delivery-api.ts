@@ -40,7 +40,6 @@ export interface DeliveryStop {
   customerId: string;
   userId: string;
   fullName: string;
-  phone: string;
   addressLine: string;
   landmark: string | null;
   pincode?: string | null;
@@ -48,6 +47,7 @@ export interface DeliveryStop {
   longitude: number | null;
   zone: { id: string; name: string; color: string } | null;
   societyGroup?: { id: string; name: string; sortOrder: number } | null;
+  routeSequenceOrder?: number;
   isSubstituteStop?: boolean;
   originalDeliveryBoyName?: string | null;
   deliveryStatus?: 'SCHEDULED' | 'DELIVERED' | 'SKIPPED_LEAVE' | 'MISSED';
@@ -78,7 +78,6 @@ export interface AssignedRouteZone {
 export interface UnscheduledRouteCustomer {
   customerId: string;
   fullName: string;
-  phone: string;
   addressLine: string;
   landmark: string | null;
   pincode: string | null;
@@ -94,7 +93,6 @@ export interface RouteExtraOrder {
   orderNumber: string;
   customerId: string;
   customerName: string;
-  customerPhone: string;
   deliveryAddress: string;
   status: string;
   statusLabel: string;
@@ -167,6 +165,29 @@ export interface MyEarningsResponse {
   } | null;
 }
 
+export interface MyCodCollectionItem {
+  id: string;
+  customerId: string;
+  customerName: string;
+  sourceType: string;
+  collectionDate: string;
+  amountMinor: number;
+  notes: string | null;
+  collectedAt: string;
+  handoverId: string | null;
+}
+
+export interface MyCodHandoverItem {
+  id: string;
+  amountMinor: number;
+  declaredMinor: number;
+  verifiedMinor: number;
+  varianceMinor: number;
+  confirmedByName: string;
+  confirmedAt: string;
+  notes: string | null;
+}
+
 export interface MyCodCashResponse {
   summary: {
     deliveryBoyId: string;
@@ -174,6 +195,8 @@ export interface MyCodCashResponse {
     totalHandedOverMinor: number;
     cashInHandMinor: number;
   };
+  recentCollections?: MyCodCollectionItem[];
+  recentHandovers?: MyCodHandoverItem[];
 }
 
 export interface MyCashEntryItem {
@@ -215,9 +238,9 @@ export interface MyCashEntriesResponse {
 export interface SubmittedCustomer {
   id: string;
   fullName: string;
-  phone: string;
   addressLine: string;
   landmark: string | null;
+  pincode?: string | null;
   approvalStatus: CustomerApprovalStatus;
   approvalStatusLabel: string;
   rejectionReason: string | null;
@@ -329,7 +352,14 @@ export const deliveryApi = {
       body: input,
     });
   },
-  listMySubmissions(params?: { page?: number; limit?: number; search?: string }) {
+  listMySubmissions(params?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    approvalStatus?: CustomerApprovalStatus | '';
+    sortBy?: 'createdAt' | 'fullName' | 'approvalStatus';
+    sortOrder?: 'asc' | 'desc';
+  }) {
     return apiRequest<{
       items: SubmittedCustomer[];
       meta: { page: number; limit: number; total: number; totalPages: number };

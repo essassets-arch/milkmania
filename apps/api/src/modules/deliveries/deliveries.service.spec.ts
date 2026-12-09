@@ -243,9 +243,11 @@ describe('DeliveriesService', () => {
     expect(route.assignedCustomersCount).toBe(2);
     expect(route.deliveries).toHaveLength(1);
     expect(route.deliveries[0]!.customerId).toBe('cust_with_plan');
+    expect('phone' in route.deliveries[0]!).toBe(false);
     expect(route.unscheduledCustomers).toHaveLength(1);
     expect(route.unscheduledCustomers[0]!.customerId).toBe('cust_no_plan');
     expect(route.unscheduledCustomers[0]!.reason).toBe('NO_MILK_PLAN');
+    expect('phone' in route.unscheduledCustomers[0]!).toBe(false);
   });
 
   it('allows submitting leakage photo proof even before a vendor dispatch allocation exists', async () => {

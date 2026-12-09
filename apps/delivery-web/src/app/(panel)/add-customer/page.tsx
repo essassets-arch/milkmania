@@ -145,6 +145,9 @@ export default function AddCustomerPage() {
               placeholder="+919876543210"
               className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
             />
+            <p className="mt-1 text-[11px] text-hills-muted">
+              Sent directly to office for account activation and hidden after submission for customer privacy.
+            </p>
           </div>
         </div>
 
