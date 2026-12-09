@@ -215,6 +215,7 @@ export default function SupplyPage() {
     {
       key: 'date',
       header: 'Supply Date',
+      sortValue: (row) => row.supplyDate,
       render: (row) => (
         <span className="font-medium text-hills-text">
           {formatIstDateLabel(row.supplyDate)}
@@ -224,6 +225,7 @@ export default function SupplyPage() {
     {
       key: 'supplier',
       header: 'Farm / Supplier',
+      sortValue: (row) => row.supplierName,
       render: (row) => (
         <div>
           <p className="font-semibold text-hills-text">{row.supplierName}</p>
@@ -237,6 +239,7 @@ export default function SupplyPage() {
       key: 'volume',
       header: 'Quantity',
       align: 'right',
+      sortValue: (row) => row.volumeMl,
       render: (row) => (
         <span className="font-medium text-hills-text">
           {formatLitresFromMl(row.volumeMl)}
@@ -247,6 +250,7 @@ export default function SupplyPage() {
       key: 'fat',
       header: 'Fat %',
       align: 'right',
+      sortValue: (row) => row.fatPercent,
       render: (row) => (
         <span className="text-hills-secondary">
           {row.fatPercent !== null ? `${row.fatPercent}%` : '—'}
@@ -257,13 +261,14 @@ export default function SupplyPage() {
       key: 'cost',
       header: 'Cost',
       align: 'right',
+      sortValue: (row) => row.costMinor,
       render: (row) => (
         <span className="font-semibold text-hills-text">{row.costFormatted}</span>
       ),
     },
     {
       key: 'actions',
-      header: '',
+      header: 'Actions',
       align: 'right',
       render: (row) => (
         <button
@@ -448,86 +453,110 @@ export default function SupplyPage() {
                   </span>
                 ) : null}
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-hills-border text-[11px] uppercase text-hills-muted">
-                      <th className="py-2 pr-3">Customer</th>
-                      <th className="py-2 pr-3">Delivery Partner</th>
-                      <th className="py-2 pr-3">Regular → Requested</th>
-                      <th className="py-2 pr-3">Pouches</th>
-                      <th className="py-2 text-right">Est. Value</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-hills-border/60">
-                    {recon.customDemandChanges.map((item) => {
+              <DataTable
+                columns={[
+                  {
+                    key: 'customer',
+                    header: 'Customer',
+                    sortValue: (item) => item.fullName,
+                    render: (item) => (
+                      <div>
+                        <p className="font-semibold text-hills-text">{item.fullName}</p>
+                        <p className="text-[11px] text-hills-muted">{item.phone}</p>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'partner',
+                    header: 'Delivery Partner',
+                    sortValue: (item) => item.deliveryBoyName ?? null,
+                    render: (item) => (
+                      <div>
+                        {item.deliveryBoyName ? (
+                          <span className="font-medium text-hills-text">
+                            {item.deliveryBoyName}
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                            Needs Delivery Partner
+                          </span>
+                        )}
+                        {item.zoneName ? (
+                          <p className="text-[11px] text-hills-muted">{item.zoneName}</p>
+                        ) : null}
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'requested',
+                    header: 'Regular → Requested',
+                    sortValue: (item) => item.requestedVolumeMl,
+                    render: (item) => {
                       const isExtra = item.changeType === 'EXTRA';
                       const isSkipped = item.changeType === 'SKIPPED';
                       return (
-                        <tr key={item.customerId}>
-                          <td className="py-2 pr-3">
-                            <p className="font-semibold text-hills-text">{item.fullName}</p>
-                            <p className="text-[11px] text-hills-muted">{item.phone}</p>
-                          </td>
-                          <td className="py-2 pr-3">
-                            {item.deliveryBoyName ? (
-                              <span className="font-medium text-hills-text">
-                                {item.deliveryBoyName}
-                              </span>
-                            ) : (
-                              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
-                                Needs Delivery Partner
-                              </span>
-                            )}
-                            {item.zoneName ? (
-                              <p className="text-[11px] text-hills-muted">{item.zoneName}</p>
-                            ) : null}
-                          </td>
-                          <td className="py-2 pr-3 whitespace-nowrap">
-                            <span className="text-hills-secondary">
-                              {formatLitresFromMl(item.baselineVolumeMl)}
-                            </span>
-                            <span className="mx-1 text-hills-muted">→</span>
-                            <span className="font-bold text-hills-text">
-                              {formatLitresFromMl(item.requestedVolumeMl)}
-                            </span>
-                            <span
-                              className={`ml-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                isExtra
-                                  ? 'bg-sky-100 text-sky-900'
-                                  : isSkipped
-                                    ? 'bg-stone-200 text-stone-700'
-                                    : 'bg-amber-100 text-amber-900'
-                              }`}
-                            >
-                              {isExtra
-                                ? `+${formatLitresFromMl(item.deltaVolumeMl)} Extra`
+                        <div className="whitespace-nowrap text-xs">
+                          <span className="text-hills-secondary">
+                            {formatLitresFromMl(item.baselineVolumeMl)}
+                          </span>
+                          <span className="mx-1 text-hills-muted">→</span>
+                          <span className="font-bold text-hills-text">
+                            {formatLitresFromMl(item.requestedVolumeMl)}
+                          </span>
+                          <span
+                            className={`ml-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              isExtra
+                                ? 'bg-sky-100 text-sky-900'
                                 : isSkipped
-                                  ? 'Skipped'
-                                  : `-${formatLitresFromMl(Math.abs(item.deltaVolumeMl))}`}
-                            </span>
-                          </td>
-                          <td className="py-2 pr-3">
-                            <div className="flex flex-wrap gap-1">
-                              {item.pouchBreakdown.map((pb) => (
-                                <span
-                                  key={`${item.customerId}-${pb.pouchName}`}
-                                  className="rounded-full bg-hills-green-soft px-2 py-0.5 text-[11px] font-semibold text-hills-green"
-                                >
-                                  {pb.quantity}× {pb.pouchName}
-                                </span>
-                              ))}
-                            </div>
-                          </td>
-                          <td className="py-2 text-right font-bold tabular-nums text-hills-text">
-                            {item.estimatedAmountFormatted}
-                          </td>
-                        </tr>
+                                  ? 'bg-stone-200 text-stone-700'
+                                  : 'bg-amber-100 text-amber-900'
+                            }`}
+                          >
+                            {isExtra
+                              ? `+${formatLitresFromMl(item.deltaVolumeMl)} Extra`
+                              : isSkipped
+                                ? 'Skipped'
+                                : `-${formatLitresFromMl(Math.abs(item.deltaVolumeMl))}`}
+                          </span>
+                        </div>
                       );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                    },
+                  },
+                  {
+                    key: 'pouches',
+                    header: 'Pouches',
+                    sortValue: (item) =>
+                      item.pouchBreakdown.reduce((sum, pb) => sum + pb.quantity, 0),
+                    render: (item) => (
+                      <div className="flex flex-wrap gap-1">
+                        {item.pouchBreakdown.map((pb) => (
+                          <span
+                            key={`${item.customerId}-${pb.pouchName}`}
+                            className="rounded-full bg-hills-green-soft px-2 py-0.5 text-[11px] font-semibold text-hills-green"
+                          >
+                            {pb.quantity}× {pb.pouchName}
+                          </span>
+                        ))}
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'amount',
+                    header: 'Est. Value',
+                    align: 'right',
+                    sortValue: (item) => item.estimatedAmountMinor,
+                    render: (item) => (
+                      <span className="font-bold tabular-nums text-hills-text">
+                        {item.estimatedAmountFormatted}
+                      </span>
+                    ),
+                  },
+                ]}
+                rows={recon.customDemandChanges}
+                rowKey={(item) => item.customerId}
+                clientPagination
+                defaultPageSize={10}
+              />
             </div>
           ) : null}
         </div>

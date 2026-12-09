@@ -603,6 +603,7 @@ export default function AdminFinancePage() {
     {
       key: 'cust',
       header: 'Customer',
+      sortValue: (r) => r.fullName,
       render: (r) => (
         <div>
           <p className="font-semibold text-hills-text">{r.fullName}</p>
@@ -613,6 +614,7 @@ export default function AdminFinancePage() {
     {
       key: 'days',
       header: 'Delivery / Leave',
+      sortValue: (r) => r.activeDeliveryDays,
       render: (r) => (
         <span className="text-xs text-hills-secondary">
           {r.activeDeliveryDays} active · {r.leaveDaysExcluded} away
@@ -623,6 +625,7 @@ export default function AdminFinancePage() {
       key: 'milk',
       header: 'Milk Total',
       align: 'right',
+      sortValue: (r) => r.milkAmountMinor,
       render: (r) => (
         <div>
           <p className="font-medium">{r.milkAmountFormatted}</p>
@@ -636,12 +639,14 @@ export default function AdminFinancePage() {
       key: 'addon',
       header: 'Extra Orders',
       align: 'right',
+      sortValue: (r) => r.addonAmountMinor,
       render: (r) => <span>{r.addonAmountFormatted}</span>,
     },
     {
       key: 'adjustments',
       header: 'Adjustments',
       align: 'right',
+      sortValue: (r) => r.adjustmentsNetMinor ?? 0,
       render: (r) => {
         const net = r.adjustmentsNetMinor ?? 0;
         if (net === 0) return <span className="text-xs text-hills-muted">—</span>;
@@ -660,6 +665,7 @@ export default function AdminFinancePage() {
       key: 'total',
       header: 'Total Billed',
       align: 'right',
+      sortValue: (r) => r.netBilledMinor ?? r.totalBilledMinor,
       render: (r) => (
         <span className="font-semibold text-hills-text">
           {r.netBilledFormatted ?? r.totalBilledFormatted}
@@ -670,6 +676,7 @@ export default function AdminFinancePage() {
       key: 'balance',
       header: 'Current Balance',
       align: 'right',
+      sortValue: (r) => r.currentBalanceMinor,
       render: (r) => {
         const b = formatBalanceLabel(r.currentBalanceMinor);
         return (
@@ -731,6 +738,7 @@ export default function AdminFinancePage() {
     {
       key: 'cust',
       header: 'Customer',
+      sortValue: (r) => r.fullName,
       render: (r) => (
         <div>
           <p className="font-semibold text-hills-text">{r.fullName}</p>
@@ -742,18 +750,21 @@ export default function AdminFinancePage() {
       key: 'credits',
       header: 'Total Paid',
       align: 'right',
+      sortValue: (r) => r.totalCreditsMinor,
       render: (r) => <span className="text-hills-green">{r.totalCreditsFormatted}</span>,
     },
     {
       key: 'debits',
       header: 'Total Billed',
       align: 'right',
+      sortValue: (r) => r.totalDebitsMinor,
       render: (r) => <span>{r.totalDebitsFormatted}</span>,
     },
     {
       key: 'balance',
       header: 'Current Balance',
       align: 'right',
+      sortValue: (r) => r.balanceMinor,
       render: (r) => {
         const b = formatBalanceLabel(r.balanceMinor);
         return (
@@ -815,6 +826,7 @@ export default function AdminFinancePage() {
     {
       key: 'time',
       header: 'Date',
+      sortValue: (r) => new Date(r.createdAt).getTime(),
       render: (r) => (
         <span className="text-xs text-hills-muted">
           {formatIstDateTime(r.createdAt)}
@@ -824,6 +836,7 @@ export default function AdminFinancePage() {
     {
       key: 'cust',
       header: 'Customer',
+      sortValue: (r) => r.customerName,
       render: (r) => (
         <div>
           <p className="font-medium text-hills-text">{r.customerName}</p>
@@ -834,6 +847,7 @@ export default function AdminFinancePage() {
     {
       key: 'type',
       header: 'Entry',
+      sortValue: (r) => LEDGER_TYPE_LABELS[r.entryType] ?? r.entryTypeLabel,
       render: (r) => (
         <StatusBadge
           label={LEDGER_TYPE_LABELS[r.entryType] ?? r.entryTypeLabel}
@@ -845,6 +859,7 @@ export default function AdminFinancePage() {
       key: 'amount',
       header: 'Amount',
       align: 'right',
+      sortValue: (r) => (r.direction === 'CREDIT' ? r.amountMinor : -r.amountMinor),
       render: (r) => (
         <div>
           <p
@@ -865,6 +880,7 @@ export default function AdminFinancePage() {
       key: 'balanceAfter',
       header: 'Balance After',
       align: 'right',
+      sortValue: (r) => r.balanceAfterMinor,
       render: (r) => {
         const b = formatBalanceLabel(r.balanceAfterMinor);
         return (
@@ -885,9 +901,83 @@ export default function AdminFinancePage() {
     {
       key: 'doneBy',
       header: 'Done By',
+      sortValue: (r) => r.createdByUser?.fullName ?? 'System',
       render: (r) => (
         <span className="text-xs text-hills-secondary">
           {r.createdByUser?.fullName ?? 'System'}
+        </span>
+      ),
+    },
+  ];
+
+  const refundCols: TableColumn<RefundRecordDto>[] = [
+    {
+      key: 'date',
+      header: 'Date',
+      sortValue: (r) => new Date(r.createdAt).getTime(),
+      render: (r) => (
+        <span className="text-xs text-hills-muted">
+          {formatIstDateTime(r.createdAt)}
+        </span>
+      ),
+    },
+    {
+      key: 'customer',
+      header: 'Customer',
+      sortValue: (r) => r.customerName ?? 'Customer',
+      render: (r) => (
+        <div>
+          <p className="font-semibold text-hills-text">
+            {r.customerName ?? 'Customer'}
+          </p>
+          {r.customerPhone ? (
+            <p className="text-xs text-hills-muted">{r.customerPhone}</p>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      key: 'destination',
+      header: 'Destination',
+      sortValue: (r) =>
+        r.destination === 'WALLET' ? 'Wallet Credit' : 'Original Payment Method',
+      render: (r) => (
+        <StatusBadge
+          label={
+            r.destination === 'WALLET'
+              ? 'Wallet Credit'
+              : 'Original Payment Method'
+          }
+          tone={r.destination === 'WALLET' ? 'green' : 'amber'}
+        />
+      ),
+    },
+    {
+      key: 'reason',
+      header: 'Reason',
+      sortValue: (r) => r.reason,
+      render: (r) => (
+        <p className="max-w-xs text-xs text-hills-secondary">{r.reason}</p>
+      ),
+    },
+    {
+      key: 'issuedBy',
+      header: 'Issued By',
+      sortValue: (r) => r.approvedByName ?? 'Team',
+      render: (r) => (
+        <span className="text-xs text-hills-secondary">
+          {r.approvedByName ?? 'Team'}
+        </span>
+      ),
+    },
+    {
+      key: 'amount',
+      header: 'Amount',
+      align: 'right',
+      sortValue: (r) => r.amountMinor,
+      render: (r) => (
+        <span className="font-bold tabular-nums text-hills-green">
+          {r.amountFormatted}
         </span>
       ),
     },
@@ -1171,56 +1261,12 @@ export default function AdminFinancePage() {
           description="Use the Issue Refund button above to credit a customer's wallet or log an original-method refund."
         />
       ) : (
-        <div className="rounded-2xl border border-hills-border bg-hills-surface p-4 overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-hills-border text-xs uppercase tracking-wider text-hills-muted">
-                <th className="py-2.5 pr-4">Date</th>
-                <th className="py-2.5 px-3">Customer</th>
-                <th className="py-2.5 px-3">Destination</th>
-                <th className="py-2.5 px-3">Reason</th>
-                <th className="py-2.5 px-3">Issued By</th>
-                <th className="py-2.5 pl-3 text-right">Amount</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-hills-border">
-              {filteredRefunds.map((r) => (
-                <tr key={r.id} className="hover:bg-hills-canvas/40">
-                  <td className="py-3 pr-4 text-xs text-hills-muted">
-                    {formatIstDateTime(r.createdAt)}
-                  </td>
-                  <td className="py-3 px-3">
-                    <p className="font-semibold text-hills-text">
-                      {r.customerName ?? 'Customer'}
-                    </p>
-                    {r.customerPhone ? (
-                      <p className="text-xs text-hills-muted">{r.customerPhone}</p>
-                    ) : null}
-                  </td>
-                  <td className="py-3 px-3">
-                    <StatusBadge
-                      label={
-                        r.destination === 'WALLET'
-                          ? 'Wallet Credit'
-                          : 'Original Payment Method'
-                      }
-                      tone={r.destination === 'WALLET' ? 'green' : 'amber'}
-                    />
-                  </td>
-                  <td className="py-3 px-3 text-xs text-hills-secondary max-w-xs">
-                    {r.reason}
-                  </td>
-                  <td className="py-3 px-3 text-xs text-hills-secondary">
-                    {r.approvedByName ?? 'Team'}
-                  </td>
-                  <td className="py-3 pl-3 text-right font-bold tabular-nums text-hills-green">
-                    {r.amountFormatted}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          columns={refundCols}
+          rows={filteredRefunds}
+          rowKey={(r) => r.id}
+          clientPagination
+        />
       )}
 
       {/* Correct / Adjust Customer Bill Drawer */}

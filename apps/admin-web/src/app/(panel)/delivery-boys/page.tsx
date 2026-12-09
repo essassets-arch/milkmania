@@ -694,6 +694,7 @@ function DeliveryBoysInner() {
     {
       key: 'vehicle',
       header: 'Vehicle',
+      sortValue: (row) => [row.vehicleType, row.vehicleNumber].filter(Boolean).join(' '),
       render: (row) => (
         <div>
           <p className="text-sm text-hills-text">{row.vehicleType || '—'}</p>
@@ -704,6 +705,10 @@ function DeliveryBoysInner() {
     {
       key: 'kyc',
       header: 'Blood & ID Proof',
+      sortValue: (row) =>
+        (row.hasAadhaarImage ? 1 : 0) +
+        (row.hasPanImage ? 1 : 0) +
+        (row.hasNonCriminalCertImage ? 1 : 0),
       render: (row) => (
         <div className="flex flex-wrap items-center gap-1.5">
           {row.bloodGroup ? (
@@ -759,6 +764,10 @@ function DeliveryBoysInner() {
     {
       key: 'salary',
       header: 'Salary Rate',
+      sortValue: (row) =>
+        row.salaryMode === 'PERCENTAGE'
+          ? (row.commissionBps ?? 1000)
+          : (row.ratePerLitreMinor ?? 1200),
       render: (row) => (
         <span className="text-xs font-medium text-hills-text">
           {row.salaryMode === 'PERCENTAGE'
@@ -771,6 +780,7 @@ function DeliveryBoysInner() {
       key: 'assigned',
       header: 'Assigned Routes',
       align: 'right',
+      sortValue: (row) => row._count.assignedCustomers * 1000 + row._count.assignedZones,
       render: (row) => (
         <span className="text-xs text-hills-secondary">
           {pluralize(row._count.assignedZones, 'area')} ·{' '}

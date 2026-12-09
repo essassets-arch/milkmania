@@ -40,10 +40,12 @@ import { customersApi, vendorOpsApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import { formatIstDateTime, formatLitresFromMl, rupeesToPaise } from '@/lib/format';
 import type {
+  CustomMilkDemandChangeDto,
   VendorDemandDto,
   VendorProfileDto,
   VendorReconciliationDto,
 } from '@/lib/types';
+import { DataTable, type TableColumn } from '@/components/ui/DataTable';
 import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
@@ -909,37 +911,64 @@ export default function VendorOpsPage() {
                   Open Customers →
                 </Link>
               </div>
-              <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                {unassigned.customers.map((c) => (
-                  <div
-                    key={c.customerId}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-white px-3 py-2.5 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate font-bold text-hills-text">
-                        {c.fullName}{' '}
-                        <span className="text-hills-green">
-                          · {formatLitresFromMl(c.requiredVolumeMl)} ({c.requiredPouches} pcs)
-                        </span>
-                      </p>
-                      <p className="truncate text-hills-secondary">
-                        {c.phone}
-                        {c.zoneName ? ` · ${c.zoneName}` : ''}
-                        {c.pincode ? ` · ${c.pincode}` : ''}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={autoAssigningId === c.customerId}
-                      onClick={() => void handleAutoAssignPartner(c.customerId, c.fullName)}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-hills-green px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-50"
-                    >
-                      <UserCheck className="h-3.5 w-3.5" />
-                      {autoAssigningId === c.customerId ? 'Assigning...' : 'Auto-Assign Partner'}
-                    </button>
-                  </div>
-                ))}
-              </div>
+              <DataTable<NonNullable<VendorDemandDto['unassignedDemand']>['customers'][number]>
+                columns={((): TableColumn<
+                  NonNullable<VendorDemandDto['unassignedDemand']>['customers'][number]
+                >[] => [
+                  {
+                    key: 'customer',
+                    header: 'Customer',
+                    sortValue: (c) => c.fullName,
+                    render: (c) => (
+                      <div>
+                        <p className="font-semibold text-hills-text">{c.fullName}</p>
+                        <p className="text-xs text-hills-secondary">{c.phone}</p>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'area',
+                    header: 'Area / Pincode',
+                    sortValue: (c) => c.zoneName ?? c.pincode ?? null,
+                    render: (c) => (
+                      <span className="text-xs text-hills-secondary">
+                        {[c.zoneName, c.pincode].filter(Boolean).join(' · ') || '—'}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: 'milk',
+                    header: 'Required Milk',
+                    align: 'right',
+                    sortValue: (c) => c.requiredVolumeMl,
+                    render: (c) => (
+                      <span className="font-semibold tabular-nums text-hills-green">
+                        {formatLitresFromMl(c.requiredVolumeMl)} ({c.requiredPouches} pcs)
+                      </span>
+                    ),
+                  },
+                  {
+                    key: 'action',
+                    header: 'Action',
+                    align: 'right',
+                    render: (c) => (
+                      <button
+                        type="button"
+                        disabled={autoAssigningId === c.customerId}
+                        onClick={() => void handleAutoAssignPartner(c.customerId, c.fullName)}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-hills-green px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-50"
+                      >
+                        <UserCheck className="h-3.5 w-3.5" />
+                        {autoAssigningId === c.customerId ? 'Assigning...' : 'Auto-Assign Partner'}
+                      </button>
+                    ),
+                  },
+                ])()}
+                rows={unassigned.customers}
+                rowKey={(c) => c.customerId}
+                clientPagination
+                defaultPageSize={10}
+              />
             </div>
           ) : null}
 
@@ -959,154 +988,195 @@ export default function VendorOpsPage() {
                   </span>
                 ) : null}
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-sky-200/80 text-[11px] uppercase text-hills-muted">
-                      <th className="py-2 pr-3">Customer</th>
-                      <th className="py-2 pr-3">Area &amp; Partner</th>
-                      <th className="py-2 pr-3">Regular → Requested</th>
-                      <th className="py-2 pr-3">Pouches</th>
-                      <th className="py-2 text-right">Est. Value</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-sky-200/60">
-                    {customChanges.map((item) => {
+              <DataTable<CustomMilkDemandChangeDto>
+                columns={((): TableColumn<CustomMilkDemandChangeDto>[] => [
+                  {
+                    key: 'customer',
+                    header: 'Customer',
+                    sortValue: (item) => item.fullName,
+                    render: (item) => (
+                      <div>
+                        <p className="font-semibold text-hills-text">{item.fullName}</p>
+                        <p className="text-[11px] text-hills-secondary">
+                          {item.phone}
+                          {item.pincode ? ` · ${item.pincode}` : ''}
+                        </p>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'partner',
+                    header: 'Area & Partner',
+                    sortValue: (item) => item.deliveryBoyName ?? null,
+                    render: (item) => (
+                      <div>
+                        {item.deliveryBoyName ? (
+                          <span className="font-medium text-hills-text">
+                            {item.deliveryBoyName}
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                            Needs Delivery Partner
+                          </span>
+                        )}
+                        {item.zoneName ? (
+                          <p className="text-[11px] text-hills-muted">{item.zoneName}</p>
+                        ) : null}
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'requested',
+                    header: 'Regular → Requested',
+                    sortValue: (item) => item.requestedVolumeMl,
+                    render: (item) => {
                       const isExtra = item.changeType === 'EXTRA';
                       const isSkipped = item.changeType === 'SKIPPED';
                       return (
-                        <tr key={item.customerId}>
-                          <td className="py-2 pr-3">
-                            <p className="font-semibold text-hills-text">{item.fullName}</p>
-                            <p className="text-[11px] text-hills-secondary">
-                              {item.phone}
-                              {item.pincode ? ` · ${item.pincode}` : ''}
-                            </p>
-                          </td>
-                          <td className="py-2 pr-3">
-                            {item.deliveryBoyName ? (
-                              <span className="font-medium text-hills-text">
-                                {item.deliveryBoyName}
-                              </span>
-                            ) : (
-                              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
-                                Needs Delivery Partner
-                              </span>
-                            )}
-                            {item.zoneName ? (
-                              <p className="text-[11px] text-hills-muted">{item.zoneName}</p>
-                            ) : null}
-                          </td>
-                          <td className="py-2 pr-3 whitespace-nowrap">
-                            <span className="text-hills-secondary">
-                              {formatLitresFromMl(item.baselineVolumeMl)}
-                            </span>
-                            <span className="mx-1 text-hills-muted">→</span>
-                            <span className="font-bold text-hills-text">
-                              {formatLitresFromMl(item.requestedVolumeMl)}
-                            </span>
-                            <span
-                              className={`ml-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                isExtra
-                                  ? 'bg-sky-100 text-sky-900'
-                                  : isSkipped
-                                    ? 'bg-stone-200 text-stone-700'
-                                    : 'bg-amber-100 text-amber-900'
-                              }`}
-                            >
-                              {isExtra
-                                ? `+${formatLitresFromMl(item.deltaVolumeMl)} Extra`
+                        <div className="whitespace-nowrap text-xs">
+                          <span className="text-hills-secondary">
+                            {formatLitresFromMl(item.baselineVolumeMl)}
+                          </span>
+                          <span className="mx-1 text-hills-muted">→</span>
+                          <span className="font-bold text-hills-text">
+                            {formatLitresFromMl(item.requestedVolumeMl)}
+                          </span>
+                          <span
+                            className={`ml-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              isExtra
+                                ? 'bg-sky-100 text-sky-900'
                                 : isSkipped
-                                  ? 'Skipped'
-                                  : `-${formatLitresFromMl(Math.abs(item.deltaVolumeMl))}`}
-                            </span>
-                          </td>
-                          <td className="py-2 pr-3">
-                            <div className="flex flex-wrap gap-1">
-                              {item.pouchBreakdown.map((pb) => (
-                                <span
-                                  key={`${item.customerId}-${pb.pouchName}`}
-                                  className="rounded-full bg-white border border-emerald-200 px-2 py-0.5 text-[11px] font-semibold text-hills-green"
-                                >
-                                  {pb.quantity}× {pb.pouchName}
-                                </span>
-                              ))}
-                            </div>
-                          </td>
-                          <td className="py-2 text-right font-bold tabular-nums text-hills-text">
-                            {item.estimatedAmountFormatted}
-                          </td>
-                        </tr>
+                                  ? 'bg-stone-200 text-stone-700'
+                                  : 'bg-amber-100 text-amber-900'
+                            }`}
+                          >
+                            {isExtra
+                              ? `+${formatLitresFromMl(item.deltaVolumeMl)} Extra`
+                              : isSkipped
+                                ? 'Skipped'
+                                : `-${formatLitresFromMl(Math.abs(item.deltaVolumeMl))}`}
+                          </span>
+                        </div>
                       );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                    },
+                  },
+                  {
+                    key: 'pouches',
+                    header: 'Pouches',
+                    sortValue: (item) =>
+                      item.pouchBreakdown.reduce((sum, pb) => sum + pb.quantity, 0),
+                    render: (item) => (
+                      <div className="flex flex-wrap gap-1">
+                        {item.pouchBreakdown.map((pb) => (
+                          <span
+                            key={`${item.customerId}-${pb.pouchName}`}
+                            className="rounded-full bg-white border border-emerald-200 px-2 py-0.5 text-[11px] font-semibold text-hills-green"
+                          >
+                            {pb.quantity}× {pb.pouchName}
+                          </span>
+                        ))}
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'amount',
+                    header: 'Est. Value',
+                    align: 'right',
+                    sortValue: (item) => item.estimatedAmountMinor,
+                    render: (item) => (
+                      <span className="font-bold tabular-nums text-hills-text">
+                        {item.estimatedAmountFormatted}
+                      </span>
+                    ),
+                  },
+                ])()}
+                rows={customChanges}
+                rowKey={(item) => item.customerId}
+                clientPagination
+                defaultPageSize={10}
+              />
             </div>
           ) : null}
 
           {/* Partner-Wise Scheduled Demand */}
           {demand.deliveryBoys.length > 0 ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs sm:text-sm">
-                <thead>
-                  <tr className="border-b border-hills-border text-xs uppercase text-hills-muted">
-                    <th className="py-2 pr-3">Delivery Partner</th>
-                    <th className="py-2 px-3 text-right">Stops</th>
-                    <th className="py-2 px-3">Customer Demand</th>
-                    <th className="py-2 pl-3">Pouches Needed</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-hills-border/70">
-                  {demand.deliveryBoys.map((boy) => (
-                    <tr key={boy.deliveryBoyId}>
-                      <td className="py-2.5 pr-3">
-                        <p className="font-semibold text-hills-text">
-                          {boy.fullName}
-                          {boy.coveringForAbsentBoy ? (
-                            <span className="ml-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
-                              Cover route
-                            </span>
-                          ) : null}
-                          {(boy.extraRequestCount ?? 0) > 0 ? (
-                            <span className="ml-1.5 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-900">
-                              +{formatLitresFromMl(boy.extraVolumeMl ?? 0)} Extra
-                            </span>
-                          ) : null}
-                        </p>
-                        <p className="text-xs text-hills-muted">
-                          {boy.phone}
-                          {boy.employeeCode ? ` · ${boy.employeeCode}` : ''}
-                        </p>
-                      </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums text-hills-secondary">
-                        {boy.activeCustomerCount}
-                      </td>
-                      <td className="py-2.5 px-3 font-semibold text-hills-green tabular-nums">
-                        {formatLitresFromMl(boy.requiredVolumeMl)} · {boy.requiredPouches}{' '}
-                        {boy.requiredPouches === 1 ? 'pouch' : 'pouches'}
-                      </td>
-                      <td className="py-2.5 pl-3">
-                        {boy.pouchBreakdown.length > 0 ? (
-                          <div className="flex flex-wrap gap-1">
-                            {boy.pouchBreakdown.map((pb) => (
-                              <span
-                                key={`${boy.deliveryBoyId}-${pb.pouchName}`}
-                                className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-hills-green"
-                              >
-                                {pb.quantity}× {pb.pouchName}
-                              </span>
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="text-xs text-hills-muted">No scheduled stops</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable<VendorDemandDto['deliveryBoys'][number]>
+              columns={((): TableColumn<VendorDemandDto['deliveryBoys'][number]>[] => [
+                {
+                  key: 'partner',
+                  header: 'Delivery Partner',
+                  sortValue: (boy) => boy.fullName,
+                  render: (boy) => (
+                    <div>
+                      <p className="font-semibold text-hills-text">
+                        {boy.fullName}
+                        {boy.coveringForAbsentBoy ? (
+                          <span className="ml-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                            Cover route
+                          </span>
+                        ) : null}
+                        {(boy.extraRequestCount ?? 0) > 0 ? (
+                          <span className="ml-1.5 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-900">
+                            +{formatLitresFromMl(boy.extraVolumeMl ?? 0)} Extra
+                          </span>
+                        ) : null}
+                      </p>
+                      <p className="text-xs text-hills-muted">
+                        {boy.phone}
+                        {boy.employeeCode ? ` · ${boy.employeeCode}` : ''}
+                      </p>
+                    </div>
+                  ),
+                },
+                {
+                  key: 'stops',
+                  header: 'Stops',
+                  align: 'right',
+                  sortValue: (boy) => boy.activeCustomerCount,
+                  render: (boy) => (
+                    <span className="tabular-nums text-hills-secondary">
+                      {boy.activeCustomerCount}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'demand',
+                  header: 'Customer Demand',
+                  sortValue: (boy) => boy.requiredVolumeMl,
+                  render: (boy) => (
+                    <span className="font-semibold text-hills-green tabular-nums">
+                      {formatLitresFromMl(boy.requiredVolumeMl)} · {boy.requiredPouches}{' '}
+                      {boy.requiredPouches === 1 ? 'pouch' : 'pouches'}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'pouches',
+                  header: 'Pouches Needed',
+                  sortValue: (boy) => boy.requiredPouches,
+                  render: (boy) =>
+                    boy.pouchBreakdown.length > 0 ? (
+                      <div className="flex flex-wrap gap-1">
+                        {boy.pouchBreakdown.map((pb) => (
+                          <span
+                            key={`${boy.deliveryBoyId}-${pb.pouchName}`}
+                            className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-hills-green"
+                          >
+                            {pb.quantity}× {pb.pouchName}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-xs text-hills-muted">No scheduled stops</span>
+                    ),
+                },
+              ])()}
+              rows={demand.deliveryBoys}
+              rowKey={(boy) => boy.deliveryBoyId}
+              defaultSort={{ key: 'demand', order: 'desc' }}
+              clientPagination
+              defaultPageSize={10}
+            />
           ) : null}
 
           {/* Optional Direct Batch & Partner Dispatch Form (Super Admin) */}
@@ -1340,64 +1410,100 @@ export default function VendorOpsPage() {
               Pending Leakage Camera Proofs ({recon.pendingClaims.length})
             </h2>
           </div>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {recon.pendingClaims.map((claim) => (
-              <div
-                key={claim.id}
-                className="flex flex-col justify-between gap-3 rounded-xl border border-hills-border bg-white p-4"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="font-semibold text-hills-text">{claim.deliveryBoyName}</p>
-                    <p className="text-xs text-hills-secondary">
-                      {claim.wastedPouches} wasted pouch(es) · Captured{' '}
-                      {formatIstDateTime(claim.capturedAt)}
-                    </p>
-                    {claim.notes ? (
-                      <p className="mt-1 text-xs text-hills-muted">{claim.notes}</p>
-                    ) : null}
+          <DataTable<VendorReconciliationDto['pendingClaims'][number]>
+            columns={((): TableColumn<
+              VendorReconciliationDto['pendingClaims'][number]
+            >[] => [
+              {
+                key: 'partner',
+                header: 'Delivery Partner',
+                sortValue: (claim) => claim.deliveryBoyName,
+                render: (claim) => (
+                  <span className="font-semibold text-hills-text">
+                    {claim.deliveryBoyName}
+                  </span>
+                ),
+              },
+              {
+                key: 'wasted',
+                header: 'Wasted Pouches',
+                align: 'right',
+                sortValue: (claim) => claim.wastedPouches,
+                render: (claim) => (
+                  <span className="font-bold tabular-nums text-amber-900">
+                    {claim.wastedPouches}
+                  </span>
+                ),
+              },
+              {
+                key: 'captured',
+                header: 'Captured At',
+                sortValue: (claim) => new Date(claim.capturedAt).getTime(),
+                render: (claim) => (
+                  <span className="text-xs text-hills-secondary whitespace-nowrap">
+                    {formatIstDateTime(claim.capturedAt)}
+                  </span>
+                ),
+              },
+              {
+                key: 'notes',
+                header: 'Notes',
+                sortValue: (claim) => claim.notes ?? null,
+                render: (claim) => (
+                  <span className="text-xs text-hills-secondary">{claim.notes || '—'}</span>
+                ),
+              },
+              {
+                key: 'actions',
+                header: 'Actions',
+                align: 'right',
+                render: (claim) => (
+                  <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleOpenPhoto(
+                          claim.id,
+                          `${claim.deliveryBoyName} — ${claim.wastedPouches} pouches`,
+                        )
+                      }
+                      className="rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+                    >
+                      View Photo
+                    </button>
+                    <button
+                      type="button"
+                      disabled={reviewingId === claim.id}
+                      onClick={() => void handleReviewLeakage(claim.id, 'APPROVE')}
+                      className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Approve
+                    </button>
+                    <button
+                      type="button"
+                      disabled={reviewingId === claim.id}
+                      onClick={() => void handleReviewLeakage(claim.id, 'REJECT')}
+                      className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-hills-danger hover:bg-red-100 disabled:opacity-60"
+                    >
+                      <XCircle className="h-3.5 w-3.5" />
+                      Reject
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void handleOpenPhoto(
-                        claim.id,
-                        `${claim.deliveryBoyName} — ${claim.wastedPouches} pouches`,
-                      )
-                    }
-                    className="rounded-lg border border-hills-border px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
-                  >
-                    View Photo
-                  </button>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={reviewingId === claim.id}
-                    onClick={() => void handleReviewLeakage(claim.id, 'APPROVE')}
-                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-hills-green px-3 py-2 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    Approve Leakage
-                  </button>
-                  <button
-                    type="button"
-                    disabled={reviewingId === claim.id}
-                    onClick={() => void handleReviewLeakage(claim.id, 'REJECT')}
-                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-hills-danger hover:bg-red-100 disabled:opacity-60"
-                  >
-                    <XCircle className="h-3.5 w-3.5" />
-                    Reject
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+                ),
+              },
+            ])()}
+            rows={recon.pendingClaims}
+            rowKey={(claim) => claim.id}
+            defaultSort={{ key: 'captured', order: 'desc' }}
+            clientPagination
+            defaultPageSize={10}
+          />
         </div>
       ) : null}
 
       {/* Per-Partner 0-0 Sheet */}
-      <div className="rounded-2xl border border-hills-border bg-hills-surface p-5 space-y-4">
+      <div className="space-y-3">
         <h2 className="text-base font-semibold text-hills-text">
           Partner-Wise 0-0 Daily Sheet ({date})
         </h2>
@@ -1409,61 +1515,92 @@ export default function VendorOpsPage() {
             description="Once the vendor logs today's milk batch and assigns pouches to delivery partners, the 0-0 reconciliation sheet appears here."
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-hills-border text-xs uppercase tracking-wider text-hills-muted">
-                  <th className="py-2.5 pr-4">Delivery Partner</th>
-                  <th className="py-2.5 px-3 text-right">Dispatched</th>
-                  <th className="py-2.5 px-3 text-right">Delivered</th>
-                  <th className="py-2.5 px-3 text-right">Leakage</th>
-                  <th className="py-2.5 px-3 text-right">Returned</th>
-                  <th className="py-2.5 pl-3 text-right">0-0 Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-hills-border">
-                {recon.boySheets.map((row) => (
-                  <tr key={row.allocationId} className="hover:bg-hills-canvas/40">
-                    <td className="py-3 pr-4">
-                      <p className="font-semibold text-hills-text">{row.deliveryBoyName}</p>
-                      <p className="text-xs text-hills-muted">{row.vendorName}</p>
-                    </td>
-                    <td className="py-3 px-3 text-right tabular-nums font-medium">
-                      {row.allocatedPouches}
-                    </td>
-                    <td className="py-3 px-3 text-right tabular-nums text-hills-green font-medium">
-                      {row.deliveredPouches}
-                    </td>
-                    <td className="py-3 px-3 text-right tabular-nums">
-                      {row.approvedLeakagePouches}
-                      {row.pendingLeakagePouches > 0 ? (
-                        <span className="ml-1 text-xs text-amber-700">
-                          (+{row.pendingLeakagePouches} pending)
-                        </span>
-                      ) : null}
-                    </td>
-                    <td className="py-3 px-3 text-right tabular-nums">{row.returnedPouches}</td>
-                    <td className="py-3 pl-3 text-right">
-                      <StatusBadge
-                        label={
-                          row.isBalanced
-                            ? '0-0 Balanced'
-                            : `${row.variancePouches > 0 ? '+' : ''}${row.variancePouches} gap`
-                        }
-                        tone={row.isBalanced ? 'green' : 'amber'}
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable<VendorReconciliationDto['boySheets'][number]>
+            columns={((): TableColumn<
+              VendorReconciliationDto['boySheets'][number]
+            >[] => [
+              {
+                key: 'partner',
+                header: 'Delivery Partner',
+                sortValue: (row) => row.deliveryBoyName,
+                render: (row) => (
+                  <div>
+                    <p className="font-semibold text-hills-text">{row.deliveryBoyName}</p>
+                    <p className="text-xs text-hills-muted">{row.vendorName}</p>
+                  </div>
+                ),
+              },
+              {
+                key: 'dispatched',
+                header: 'Dispatched',
+                align: 'right',
+                sortValue: (row) => row.allocatedPouches,
+                render: (row) => (
+                  <span className="tabular-nums font-medium">{row.allocatedPouches}</span>
+                ),
+              },
+              {
+                key: 'delivered',
+                header: 'Delivered',
+                align: 'right',
+                sortValue: (row) => row.deliveredPouches,
+                render: (row) => (
+                  <span className="tabular-nums text-hills-green font-medium">
+                    {row.deliveredPouches}
+                  </span>
+                ),
+              },
+              {
+                key: 'leakage',
+                header: 'Leakage',
+                align: 'right',
+                sortValue: (row) => row.approvedLeakagePouches + row.pendingLeakagePouches,
+                render: (row) => (
+                  <span className="tabular-nums">
+                    {row.approvedLeakagePouches}
+                    {row.pendingLeakagePouches > 0 ? (
+                      <span className="ml-1 text-xs text-amber-700">
+                        (+{row.pendingLeakagePouches} pending)
+                      </span>
+                    ) : null}
+                  </span>
+                ),
+              },
+              {
+                key: 'returned',
+                header: 'Returned',
+                align: 'right',
+                sortValue: (row) => row.returnedPouches,
+                render: (row) => <span className="tabular-nums">{row.returnedPouches}</span>,
+              },
+              {
+                key: 'status',
+                header: '0-0 Status',
+                align: 'right',
+                sortValue: (row) => row.variancePouches,
+                render: (row) => (
+                  <StatusBadge
+                    label={
+                      row.isBalanced
+                        ? '0-0 Balanced'
+                        : `${row.variancePouches > 0 ? '+' : ''}${row.variancePouches} gap`
+                    }
+                    tone={row.isBalanced ? 'green' : 'amber'}
+                  />
+                ),
+              },
+            ])()}
+            rows={recon.boySheets}
+            rowKey={(row) => row.allocationId}
+            clientPagination
+            defaultPageSize={10}
+          />
         )}
       </div>
 
       {/* Registered Vendors */}
-      <div className="rounded-2xl border border-hills-border bg-hills-surface p-5 space-y-4">
-        <div className="flex items-center justify-between">
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold text-hills-text">
             Registered Vendors ({vendors.length})
           </h2>
@@ -1479,79 +1616,118 @@ export default function VendorOpsPage() {
             onAction={openCreateVendor}
           />
         ) : (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {vendors.map((v) => {
-              const mapsUrl = buildGoogleMapsUrl(v.latitude, v.longitude, v.locationAddress);
-              const displayName = v.fullName || v.companyName;
-              const items = v.suppliedProducts ?? [];
-              const categoryChips = Array.from(new Set(items.map((p) => p.category)));
-              return (
-                <div
-                  key={v.id}
-                  className="flex flex-col justify-between gap-3 rounded-xl border border-hills-border bg-hills-canvas/40 p-4 sm:flex-row sm:items-start"
-                >
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <p className="font-semibold text-hills-text">{displayName}</p>
-                    <p className="text-xs text-hills-secondary">
-                      {v.phone} {v.email ? `· ${v.email}` : ''}
-                    </p>
-                    {categoryChips.length > 0 ? (
-                      <div className="flex flex-wrap gap-1.5 pt-0.5">
-                        {categoryChips.map((cat) => (
-                          <span
-                            key={cat}
-                            className="inline-flex items-center rounded-full border border-emerald-200 bg-hills-green-soft px-2 py-0.5 text-[11px] font-semibold text-hills-green"
-                          >
-                            {VENDOR_PRODUCT_CATEGORY_LABELS[cat] ?? cat}
-                          </span>
-                        ))}
-                      </div>
-                    ) : null}
-                    {items.length > 0 ? (
-                      <div className="flex flex-wrap gap-1.5 pt-0.5">
-                        {items.map((item) => (
-                          <span
-                            key={item.id}
-                            className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2 py-0.5 text-[11px] font-medium text-hills-text"
-                          >
-                            <span>{item.productName}</span>
-                            <span className="text-hills-muted">({item.weightLabel})</span>
-                            <span className="font-semibold text-hills-green tabular-nums">
-                              {item.priceFormatted}
+          <DataTable<VendorProfileDto>
+            columns={((): TableColumn<VendorProfileDto>[] => [
+              {
+                key: 'vendor',
+                header: 'Vendor',
+                sortValue: (v) => v.fullName || v.companyName,
+                render: (v) => {
+                  const displayName = v.fullName || v.companyName;
+                  return (
+                    <div>
+                      <p className="font-semibold text-hills-text">{displayName}</p>
+                      <p className="text-xs text-hills-secondary">
+                        {v.phone} {v.email ? `· ${v.email}` : ''}
+                      </p>
+                    </div>
+                  );
+                },
+              },
+              {
+                key: 'products',
+                header: 'Supplied Products & Prices',
+                sortValue: (v) => (v.suppliedProducts ?? []).length,
+                render: (v) => {
+                  const items = v.suppliedProducts ?? [];
+                  const categoryChips = Array.from(new Set(items.map((p) => p.category)));
+                  return (
+                    <div className="space-y-1.5 max-w-md">
+                      {categoryChips.length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {categoryChips.map((cat) => (
+                            <span
+                              key={cat}
+                              className="inline-flex items-center rounded-full border border-emerald-200 bg-hills-green-soft px-2 py-0.5 text-[10px] font-semibold text-hills-green"
+                            >
+                              {VENDOR_PRODUCT_CATEGORY_LABELS[cat] ?? cat}
                             </span>
-                          </span>
-                        ))}
-                      </div>
-                    ) : v.ratePerLitreMinor > 0 ? (
-                      <p className="text-xs text-hills-muted">
-                        Milk rate: {formatPaise(v.ratePerLitreMinor)} / litre
-                      </p>
-                    ) : null}
-                    {v.locationAddress ? (
-                      <p className="flex items-start gap-1.5 pt-0.5 text-xs text-hills-secondary">
-                        <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-hills-green" />
-                        <span className="break-words">{v.locationAddress}</span>
-                      </p>
-                    ) : null}
-                    {mapsUrl ? (
-                      <div className="pt-0.5">
+                          ))}
+                        </div>
+                      ) : null}
+                      {items.length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {items.map((item) => (
+                            <span
+                              key={item.id}
+                              className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2 py-0.5 text-[11px] font-medium text-hills-text"
+                            >
+                              <span>{item.productName}</span>
+                              <span className="text-hills-muted">({item.weightLabel})</span>
+                              <span className="font-semibold text-hills-green tabular-nums">
+                                {item.priceFormatted}
+                              </span>
+                            </span>
+                          ))}
+                        </div>
+                      ) : v.ratePerLitreMinor > 0 ? (
+                        <p className="text-xs text-hills-muted">
+                          Milk rate: {formatPaise(v.ratePerLitreMinor)} / litre
+                        </p>
+                      ) : (
+                        <span className="text-xs text-hills-muted">—</span>
+                      )}
+                    </div>
+                  );
+                },
+              },
+              {
+                key: 'location',
+                header: 'Location',
+                sortValue: (v) => v.locationAddress ?? null,
+                render: (v) => {
+                  const mapsUrl = buildGoogleMapsUrl(
+                    v.latitude,
+                    v.longitude,
+                    v.locationAddress,
+                  );
+                  return (
+                    <div className="space-y-1 max-w-xs">
+                      {v.locationAddress ? (
+                        <p className="flex items-start gap-1 text-xs text-hills-secondary">
+                          <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-hills-green" />
+                          <span className="break-words">{v.locationAddress}</span>
+                        </p>
+                      ) : (
+                        <span className="text-xs text-hills-muted">—</span>
+                      )}
+                      {mapsUrl ? (
                         <a
                           href={mapsUrl}
                           target="_blank"
                           rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
                           className="inline-flex items-center gap-1 text-xs font-medium text-hills-green hover:underline"
                         >
-                          <MapPin className="h-3.5 w-3.5" />
                           Check on Map
                           <ExternalLink className="h-3 w-3" />
                         </a>
-                      </div>
-                    ) : null}
-                  </div>
-                  <div className="flex shrink-0 flex-wrap items-center gap-2 self-end sm:self-start">
+                      ) : null}
+                    </div>
+                  );
+                },
+              },
+              {
+                key: 'status',
+                header: 'Status',
+                sortValue: (v) => (v.isActive ? 1 : 0),
+                render: (v) => {
+                  const displayName = v.fullName || v.companyName;
+                  return (
                     <div
                       role="group"
                       aria-label={`Status for ${displayName}`}
+                      onClick={(e) => e.stopPropagation()}
                       className="inline-flex rounded-lg border border-hills-border bg-white p-0.5"
                     >
                       <button
@@ -1581,9 +1757,22 @@ export default function VendorOpsPage() {
                         Inactive
                       </button>
                     </div>
+                  );
+                },
+              },
+              {
+                key: 'actions',
+                header: 'Actions',
+                align: 'right',
+                render: (v) => {
+                  const displayName = v.fullName || v.companyName;
+                  return (
                     <button
                       type="button"
-                      onClick={() => openEditVendor(v)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openEditVendor(v);
+                      }}
                       aria-label={`Edit ${displayName}`}
                       title="Edit vendor"
                       className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
@@ -1591,11 +1780,16 @@ export default function VendorOpsPage() {
                       <Pencil className="h-3.5 w-3.5" />
                       Edit
                     </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                  );
+                },
+              },
+            ])()}
+            rows={vendors}
+            rowKey={(v) => v.id}
+            onRowClick={openEditVendor}
+            clientPagination
+            defaultPageSize={10}
+          />
         )}
       </div>
 

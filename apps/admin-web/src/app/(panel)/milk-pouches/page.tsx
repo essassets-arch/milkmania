@@ -353,6 +353,7 @@ export default function MilkPouchesPage() {
     {
       key: 'status',
       header: 'Status',
+      sortValue: (row) => (row.isActive ? 1 : 0),
       render: (row) => (
         <StatusBadge
           label={row.isActive ? 'Active' : 'Disabled'}

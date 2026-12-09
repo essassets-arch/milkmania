@@ -1,21 +1,32 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { LifeBuoy, RefreshCw, Send } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { LifeBuoy, MessageSquare, RefreshCw, Send } from 'lucide-react';
 import { TICKET_STATUS_LABELS } from '@milkmania/shared';
 import { ticketsApi, type SupportTicketDto } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import { formatIstDateTime } from '@/lib/format';
+import { DataTable, type TableColumn } from '@/components/ui/DataTable';
+import { SearchFilterBar } from '@/components/ui/SearchFilterBar';
+import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
+
+function ticketTone(status: string): 'green' | 'amber' | 'neutral' {
+  if (status === 'RESOLVED' || status === 'CLOSED') return 'green';
+  if (status === 'OPEN' || status === 'IN_PROGRESS') return 'amber';
+  return 'neutral';
+}
 
 export default function TicketsPage() {
   const { showToast } = useToast();
   const [items, setItems] = useState<SupportTicketDto[]>([]);
   const [statusFilter, setStatusFilter] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -41,6 +52,24 @@ export default function TicketsPage() {
     void loadTickets(c.signal);
     return () => c.abort();
   }, [loadTickets]);
+
+  const selectedTicket = useMemo(
+    () => (selectedId ? items.find((t) => t.id === selectedId) ?? null : null),
+    [items, selectedId],
+  );
+
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter(
+      (t) =>
+        t.ticketNumber.toLowerCase().includes(q) ||
+        t.customerName.toLowerCase().includes(q) ||
+        t.customerPhone.toLowerCase().includes(q) ||
+        t.subject.toLowerCase().includes(q) ||
+        t.description.toLowerCase().includes(q),
+    );
+  }, [items, searchQuery]);
 
   const handleReply = async (id: string) => {
     const msg = (replyDrafts[id] ?? '').trim();
@@ -73,6 +102,100 @@ export default function TicketsPage() {
     }
   };
 
+  const columns: TableColumn<SupportTicketDto>[] = [
+    {
+      key: 'ticket',
+      header: 'Ticket #',
+      sortValue: (t) => t.ticketNumber,
+      render: (t) => (
+        <div className="inline-flex items-center gap-1.5 font-semibold text-hills-text">
+          <LifeBuoy className="h-3.5 w-3.5 shrink-0 text-hills-green" />
+          <span className="tabular-nums">{t.ticketNumber}</span>
+        </div>
+      ),
+    },
+    {
+      key: 'customer',
+      header: 'Customer',
+      sortValue: (t) => t.customerName,
+      render: (t) => (
+        <div>
+          <p className="font-semibold text-hills-text">{t.customerName}</p>
+          <p className="text-xs text-hills-secondary">{t.customerPhone}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'subject',
+      header: 'Subject & Issue',
+      sortValue: (t) => t.subject,
+      render: (t) => (
+        <div className="max-w-md">
+          <p className="font-semibold text-hills-text">{t.subject}</p>
+          <p className="line-clamp-2 text-xs text-hills-secondary">{t.description}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'replies',
+      header: 'Replies',
+      align: 'right',
+      sortValue: (t) => t.messages.length,
+      render: (t) => (
+        <span className="inline-flex items-center gap-1 text-xs font-medium tabular-nums text-hills-secondary">
+          <MessageSquare className="h-3.5 w-3.5 text-hills-muted" />
+          {t.messages.length}
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      sortValue: (t) => t.statusLabel,
+      render: (t) => <StatusBadge label={t.statusLabel} tone={ticketTone(t.status)} />,
+    },
+    {
+      key: 'created',
+      header: 'Created',
+      sortValue: (t) => new Date(t.createdAt).getTime(),
+      render: (t) => (
+        <span className="text-xs text-hills-muted whitespace-nowrap">
+          {formatIstDateTime(t.createdAt)}
+        </span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      render: (t) => (
+        <div
+          className="inline-flex flex-wrap items-center justify-end gap-1.5"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            onClick={() => setSelectedId(t.id)}
+            className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover"
+          >
+            <Send className="h-3 w-3" />
+            Reply
+          </button>
+          {t.status !== 'RESOLVED' && t.status !== 'CLOSED' ? (
+            <button
+              type="button"
+              disabled={busyId === t.id}
+              onClick={() => void handleStatus(t.id, 'RESOLVED')}
+              className="rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle disabled:opacity-50"
+            >
+              Resolve
+            </button>
+          ) : null}
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -86,6 +209,7 @@ export default function TicketsPage() {
         </div>
         <div className="flex items-center gap-2">
           <select
+            aria-label="Filter tickets by status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
@@ -99,7 +223,7 @@ export default function TicketsPage() {
           <button
             type="button"
             onClick={() => void loadTickets()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-white px-3 py-2 text-sm font-medium"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-white px-3 py-2 text-sm font-medium hover:bg-hills-subtle"
           >
             <RefreshCw className="h-4 w-4" />
             Refresh
@@ -107,86 +231,153 @@ export default function TicketsPage() {
         </div>
       </div>
 
+      <SearchFilterBar
+        searchValue={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder="Search by ticket number, customer name, phone, or issue..."
+        onClearAll={
+          searchQuery || statusFilter
+            ? () => {
+                setSearchQuery('');
+                setStatusFilter('');
+              }
+            : undefined
+        }
+      />
+
       {errorMsg ? <ErrorBanner message={errorMsg} onRetry={() => void loadTickets()} /> : null}
 
-      {loading ? (
-        <TableSkeleton rows={4} cols={4} />
-      ) : items.length === 0 ? (
+      {loading && items.length === 0 ? (
+        <TableSkeleton rows={5} cols={7} />
+      ) : filteredItems.length === 0 ? (
         <EmptyState
           title="No support tickets found"
           description="Customer issues raised from the website or mobile app appear here."
         />
       ) : (
-        <div className="space-y-4">
-          {items.map((t) => (
-            <div key={t.id} className="rounded-2xl border border-hills-border bg-hills-surface p-5 space-y-3">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <LifeBuoy className="h-4 w-4 text-hills-green" />
-                    <span className="text-xs font-bold text-hills-muted">{t.ticketNumber}</span>
-                    <StatusBadge
-                      label={t.statusLabel}
-                      tone={t.status === 'RESOLVED' || t.status === 'CLOSED' ? 'green' : 'amber'}
-                    />
-                  </div>
-                  <h2 className="mt-1 text-base font-bold text-hills-text">{t.subject}</h2>
-                  <p className="text-xs text-hills-secondary">
-                    {t.customerName} ({t.customerPhone}) · {formatIstDateTime(t.createdAt)}
-                  </p>
-                </div>
-                <div className="flex gap-1.5">
-                  {(['IN_PROGRESS', 'RESOLVED', 'CLOSED'] as const).map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => void handleStatus(t.id, st)}
-                      className="rounded-lg border border-hills-border bg-white px-2.5 py-1 text-xs font-medium hover:bg-hills-subtle"
-                    >
-                      {st === 'IN_PROGRESS' ? 'In Progress' : st === 'RESOLVED' ? 'Resolve' : 'Close'}
-                    </button>
-                  ))}
-                </div>
+        <DataTable
+          columns={columns}
+          rows={filteredItems}
+          rowKey={(t) => t.id}
+          onRowClick={(t) => setSelectedId(t.id)}
+          defaultSort={{ key: 'created', order: 'desc' }}
+          clientPagination
+        />
+      )}
+
+      <SlideOverDrawer
+        open={Boolean(selectedTicket)}
+        onClose={() => setSelectedId(null)}
+        title={
+          selectedTicket
+            ? `Ticket ${selectedTicket.ticketNumber} — ${selectedTicket.subject}`
+            : 'Support Ticket'
+        }
+        subtitle={
+          selectedTicket
+            ? `${selectedTicket.customerName} (${selectedTicket.customerPhone}) · ${formatIstDateTime(selectedTicket.createdAt)}`
+            : undefined
+        }
+      >
+        {selectedTicket ? (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hills-border bg-hills-canvas/60 p-4">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-hills-secondary">Current Status:</span>
+                <StatusBadge
+                  label={selectedTicket.statusLabel}
+                  tone={ticketTone(selectedTicket.status)}
+                />
               </div>
+              <div className="flex flex-wrap gap-1.5">
+                {(['IN_PROGRESS', 'RESOLVED', 'CLOSED'] as const).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    disabled={busyId === selectedTicket.id || selectedTicket.status === st}
+                    onClick={() => void handleStatus(selectedTicket.id, st)}
+                    className="rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs font-semibold text-hills-text hover:bg-hills-subtle disabled:opacity-50"
+                  >
+                    {st === 'IN_PROGRESS' ? 'Mark In Progress' : st === 'RESOLVED' ? 'Mark Resolved' : 'Close Ticket'}
+                  </button>
+                ))}
+              </div>
+            </div>
 
-              <p className="rounded-xl bg-hills-canvas/70 p-3 text-sm text-hills-text">
-                {t.description}
+            <div className="rounded-xl border border-hills-border bg-white p-4 space-y-1.5">
+              <p className="text-xs font-semibold uppercase tracking-wide text-hills-muted">
+                Customer Message
               </p>
+              <p className="text-sm leading-relaxed text-hills-text whitespace-pre-wrap">
+                {selectedTicket.description}
+              </p>
+            </div>
 
-              {t.messages.length > 0 ? (
-                <div className="space-y-2 border-l-2 border-hills-green-soft pl-3">
-                  {t.messages.map((m) => (
-                    <div key={m.id} className="text-xs">
-                      <span className="font-semibold text-hills-text">{m.senderName}:</span>{' '}
-                      <span className="text-hills-secondary">{m.message}</span>
+            <div className="space-y-2.5">
+              <p className="text-xs font-semibold uppercase tracking-wide text-hills-muted">
+                Conversation History ({selectedTicket.messages.length})
+              </p>
+              {selectedTicket.messages.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-hills-border bg-hills-canvas/40 p-4 text-xs text-hills-muted">
+                  No replies sent yet. Write a reply below to notify the customer.
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {selectedTicket.messages.map((m) => (
+                    <div
+                      key={m.id}
+                      className="rounded-xl border border-hills-border bg-hills-canvas/60 p-3.5 text-sm"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-hills-text">{m.senderName}</span>
+                        {m.createdAt ? (
+                          <span className="text-hills-muted">{formatIstDateTime(m.createdAt)}</span>
+                        ) : null}
+                      </div>
+                      <p className="mt-1 text-hills-secondary whitespace-pre-wrap">{m.message}</p>
                     </div>
                   ))}
                 </div>
-              ) : null}
+              )}
+            </div>
 
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={replyDrafts[t.id] ?? ''}
-                  onChange={(e) =>
-                    setReplyDrafts((prev) => ({ ...prev, [t.id]: e.target.value }))
-                  }
-                  placeholder="Write a reply to customer..."
-                  className="flex-1 rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
-                />
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleReply(selectedTicket.id);
+              }}
+              className="space-y-2.5 rounded-xl border border-hills-border bg-white p-4"
+            >
+              <label
+                htmlFor="ticket-reply-input"
+                className="block text-xs font-semibold uppercase tracking-wide text-hills-muted"
+              >
+                Reply to Customer
+              </label>
+              <textarea
+                id="ticket-reply-input"
+                rows={3}
+                value={replyDrafts[selectedTicket.id] ?? ''}
+                onChange={(e) =>
+                  setReplyDrafts((prev) => ({ ...prev, [selectedTicket.id]: e.target.value }))
+                }
+                placeholder="Write a helpful response for the customer..."
+                className="w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm focus:border-hills-green focus:outline-none focus:ring-2 focus:ring-hills-green/20"
+              />
+              <div className="flex justify-end">
                 <button
-                  type="button"
-                  onClick={() => void handleReply(t.id)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-xs font-semibold text-white hover:bg-hills-green-hover"
+                  type="submit"
+                  disabled={busyId === selectedTicket.id || !(replyDrafts[selectedTicket.id] ?? '').trim()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-50"
                 >
                   <Send className="h-3.5 w-3.5" />
-                  Reply
+                  {busyId === selectedTicket.id ? 'Sending...' : 'Send Reply'}
                 </button>
               </div>
-            </div>
-          ))}
-        </div>
-      )}
+            </form>
+          </div>
+        ) : null}
+      </SlideOverDrawer>
     </div>
   );
 }

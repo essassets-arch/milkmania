@@ -10,6 +10,7 @@ import { codCashApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import { formatIstDateTime } from '@/lib/format';
 import type { CodCashBalancesResponseDto } from '@/lib/types';
+import { DataTable, type TableColumn } from '@/components/ui/DataTable';
 import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
@@ -206,7 +207,7 @@ export default function CodCashPage() {
       </div>
 
       {/* Partner Cash Balances */}
-      <div className="rounded-2xl border border-hills-border bg-hills-surface p-5 space-y-4">
+      <div className="space-y-3">
         <h2 className="text-base font-semibold text-hills-text">Cash in Hand by Partner</h2>
         {loading ? (
           <TableSkeleton rows={4} cols={6} />
@@ -216,85 +217,110 @@ export default function CodCashPage() {
             description="When delivery partners collect cash from customers, their cash-in-hand balances appear here."
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-hills-border text-xs uppercase tracking-wider text-hills-muted">
-                  <th className="py-2.5 pr-4">Delivery Partner</th>
-                  <th className="py-2.5 px-3 text-right">Total Collected</th>
-                  <th className="py-2.5 px-3 text-right">Handed Over</th>
-                  <th className="py-2.5 px-3 text-right">Cash Limit</th>
-                  <th className="py-2.5 px-3 text-right">Cash in Hand</th>
-                  <th className="py-2.5 pl-3 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-hills-border">
-                {data.boyBalances.map((b) => (
-                  <tr
-                    key={b.deliveryBoyId}
-                    className={b.isOverLimit ? 'bg-amber-50/60 hover:bg-amber-50' : 'hover:bg-hills-canvas/40'}
+          <DataTable<CodCashBalancesResponseDto['boyBalances'][number]>
+            columns={((): TableColumn<CodCashBalancesResponseDto['boyBalances'][number]>[] => [
+              {
+                key: 'partner',
+                header: 'Delivery Partner',
+                sortValue: (b) => b.fullName,
+                render: (b) => (
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-semibold text-hills-text">{b.fullName}</p>
+                      {b.isOverLimit ? <StatusBadge label="Over Limit" tone="red" /> : null}
+                    </div>
+                    <p className="text-xs text-hills-muted">{b.phone}</p>
+                  </div>
+                ),
+              },
+              {
+                key: 'collected',
+                header: 'Total Collected',
+                align: 'right',
+                sortValue: (b) => b.totalCollectedMinor,
+                render: (b) => (
+                  <span className="tabular-nums">{formatPaise(b.totalCollectedMinor)}</span>
+                ),
+              },
+              {
+                key: 'handedOver',
+                header: 'Handed Over',
+                align: 'right',
+                sortValue: (b) => b.totalHandedOverMinor,
+                render: (b) => (
+                  <span className="tabular-nums text-hills-secondary">
+                    {formatPaise(b.totalHandedOverMinor)}
+                  </span>
+                ),
+              },
+              {
+                key: 'limit',
+                header: 'Cash Limit',
+                align: 'right',
+                sortValue: (b) => b.cashLimitMinor ?? 0,
+                render: (b) => (
+                  <span className="tabular-nums text-xs text-hills-secondary">
+                    {b.cashLimitMinor ? formatPaise(b.cashLimitMinor) : '—'}
+                  </span>
+                ),
+              },
+              {
+                key: 'inHand',
+                header: 'Cash in Hand',
+                align: 'right',
+                sortValue: (b) => b.cashInHandMinor,
+                render: (b) => (
+                  <span
+                    className={`tabular-nums font-bold ${
+                      b.isOverLimit
+                        ? 'text-hills-danger'
+                        : b.cashInHandMinor > 0
+                          ? 'text-amber-700'
+                          : 'text-hills-green'
+                    }`}
                   >
-                    <td className="py-3 pr-4">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-semibold text-hills-text">{b.fullName}</p>
-                        {b.isOverLimit ? <StatusBadge label="Over Limit" tone="red" /> : null}
-                      </div>
-                      <p className="text-xs text-hills-muted">{b.phone}</p>
-                    </td>
-                    <td className="py-3 px-3 text-right tabular-nums">
-                      {formatPaise(b.totalCollectedMinor)}
-                    </td>
-                    <td className="py-3 px-3 text-right tabular-nums text-hills-secondary">
-                      {formatPaise(b.totalHandedOverMinor)}
-                    </td>
-                    <td className="py-3 px-3 text-right tabular-nums text-xs text-hills-secondary">
-                      {b.cashLimitMinor ? formatPaise(b.cashLimitMinor) : '—'}
-                    </td>
-                    <td className="py-3 px-3 text-right tabular-nums font-bold">
-                      <span
-                        className={
-                          b.isOverLimit
-                            ? 'text-hills-danger'
-                            : b.cashInHandMinor > 0
-                              ? 'text-amber-700'
-                              : 'text-hills-green'
-                        }
-                      >
-                        {formatPaise(b.cashInHandMinor)}
-                      </span>
-                    </td>
-                    <td className="py-3 pl-3 text-right">
-                      {b.cashInHandMinor > 0 ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const initRs = (b.cashInHandMinor / 100)
-                              .toFixed(2)
-                              .replace(/\.00$/, '');
-                            setSelectedBoy(b);
-                            setDeclaredRs(initRs);
-                            setVerifiedRs(initRs);
-                            setNotes('');
-                          }}
-                          className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-3 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover"
-                        >
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          Receive Cash
-                        </button>
-                      ) : (
-                        <StatusBadge label="Settled" tone="green" />
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    {formatPaise(b.cashInHandMinor)}
+                  </span>
+                ),
+              },
+              {
+                key: 'action',
+                header: 'Action',
+                align: 'right',
+                render: (b) =>
+                  b.cashInHandMinor > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const initRs = (b.cashInHandMinor / 100)
+                          .toFixed(2)
+                          .replace(/\.00$/, '');
+                        setSelectedBoy(b);
+                        setDeclaredRs(initRs);
+                        setVerifiedRs(initRs);
+                        setNotes('');
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-3 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Receive Cash
+                    </button>
+                  ) : (
+                    <StatusBadge label="Settled" tone="green" />
+                  ),
+              },
+            ])()}
+            rows={data.boyBalances}
+            rowKey={(b) => b.deliveryBoyId}
+            defaultSort={{ key: 'inHand', order: 'desc' }}
+            clientPagination
+            defaultPageSize={10}
+          />
         )}
       </div>
 
       {/* Recent COD Collections Log */}
-      <div className="rounded-2xl border border-hills-border bg-hills-surface p-5 space-y-4">
+      <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-base font-semibold text-hills-text">Recent COD Collections</h2>
           <span className="text-xs text-hills-muted">
@@ -302,71 +328,108 @@ export default function CodCashPage() {
           </span>
         </div>
         {loading ? (
-          <TableSkeleton rows={3} cols={5} />
+          <TableSkeleton rows={3} cols={6} />
         ) : !data || data.recentCollections.length === 0 ? (
           <EmptyState
             title="No COD collections recorded yet"
             description="Cash collected by delivery partners during doorstep deliveries appears here."
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-hills-border text-xs uppercase tracking-wider text-hills-muted">
-                  <th className="py-2 pr-3">Customer</th>
-                  <th className="py-2 px-3">Delivery Partner</th>
-                  <th className="py-2 px-3">Source</th>
-                  <th className="py-2 px-3">Date</th>
-                  <th className="py-2 px-3 text-right">Amount</th>
-                  <th className="py-2 pl-3 text-right">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-hills-border">
-                {data.recentCollections.map((c) => (
-                  <tr key={c.id} className="hover:bg-hills-canvas/40">
-                    <td className="py-2.5 pr-3">
-                      <p className="font-medium text-hills-text">{c.customerName}</p>
-                      {c.notes ? <p className="text-xs text-hills-muted">{c.notes}</p> : null}
-                    </td>
-                    <td className="py-2.5 px-3 text-xs text-hills-secondary">
-                      {partnerNameById.get(c.deliveryBoyId) ?? 'Delivery Partner'}
-                    </td>
-                    <td className="py-2.5 px-3 text-xs text-hills-secondary">
-                      {formatSourceLabel(c.sourceType)}
-                    </td>
-                    <td className="py-2.5 px-3 text-xs text-hills-secondary">
-                      {c.collectionDate}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-semibold tabular-nums text-hills-text">
-                      {formatPaise(c.amountMinor)}
-                    </td>
-                    <td className="py-2.5 pl-3 text-right">
-                      {c.handoverId ? (
-                        <StatusBadge label="Handed Over" tone="green" />
-                      ) : (
-                        <StatusBadge label="In Hand" tone="amber" />
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable<CodCashBalancesResponseDto['recentCollections'][number]>
+            columns={((): TableColumn<
+              CodCashBalancesResponseDto['recentCollections'][number]
+            >[] => [
+              {
+                key: 'customer',
+                header: 'Customer',
+                sortValue: (c) => c.customerName,
+                render: (c) => (
+                  <div>
+                    <p className="font-medium text-hills-text">{c.customerName}</p>
+                    {c.notes ? <p className="text-xs text-hills-muted">{c.notes}</p> : null}
+                  </div>
+                ),
+              },
+              {
+                key: 'partner',
+                header: 'Delivery Partner',
+                sortValue: (c) => partnerNameById.get(c.deliveryBoyId) ?? 'Delivery Partner',
+                render: (c) => (
+                  <span className="text-xs text-hills-secondary">
+                    {partnerNameById.get(c.deliveryBoyId) ?? 'Delivery Partner'}
+                  </span>
+                ),
+              },
+              {
+                key: 'source',
+                header: 'Source',
+                sortValue: (c) => formatSourceLabel(c.sourceType),
+                render: (c) => (
+                  <span className="text-xs text-hills-secondary">
+                    {formatSourceLabel(c.sourceType)}
+                  </span>
+                ),
+              },
+              {
+                key: 'date',
+                header: 'Date',
+                sortValue: (c) => c.collectionDate,
+                render: (c) => (
+                  <span className="text-xs text-hills-secondary tabular-nums">
+                    {c.collectionDate}
+                  </span>
+                ),
+              },
+              {
+                key: 'amount',
+                header: 'Amount',
+                align: 'right',
+                sortValue: (c) => c.amountMinor,
+                render: (c) => (
+                  <span className="font-semibold tabular-nums text-hills-text">
+                    {formatPaise(c.amountMinor)}
+                  </span>
+                ),
+              },
+              {
+                key: 'status',
+                header: 'Status',
+                align: 'right',
+                sortValue: (c) => (c.handoverId ? 1 : 0),
+                render: (c) =>
+                  c.handoverId ? (
+                    <StatusBadge label="Handed Over" tone="green" />
+                  ) : (
+                    <StatusBadge label="In Hand" tone="amber" />
+                  ),
+              },
+            ])()}
+            rows={data.recentCollections}
+            rowKey={(c) => c.id}
+            defaultSort={{ key: 'date', order: 'desc' }}
+            clientPagination
+            defaultPageSize={10}
+          />
         )}
       </div>
 
       {/* Recent Handovers */}
       {data && data.recentHandovers.length > 0 ? (
-        <div className="rounded-2xl border border-hills-border bg-hills-surface p-5 space-y-3">
+        <div className="space-y-3">
           <h2 className="text-base font-semibold text-hills-text">Recent Cash Handovers</h2>
-          <div className="divide-y divide-hills-border text-sm">
-            {data.recentHandovers.map((h) => {
-              const variance = h.varianceMinor ?? 0;
-              return (
-                <div key={h.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                  <div>
+          <DataTable<CodCashBalancesResponseDto['recentHandovers'][number]>
+            columns={((): TableColumn<
+              CodCashBalancesResponseDto['recentHandovers'][number]
+            >[] => [
+              {
+                key: 'partner',
+                header: 'Delivery Partner',
+                sortValue: (h) => h.deliveryBoyName,
+                render: (h) => {
+                  const variance = h.varianceMinor ?? 0;
+                  return (
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-medium text-hills-text">{h.deliveryBoyName}</p>
+                      <span className="font-medium text-hills-text">{h.deliveryBoyName}</span>
                       {variance < 0 ? (
                         <StatusBadge
                           label={`Shortage ${formatPaise(Math.abs(variance))}`}
@@ -379,23 +442,66 @@ export default function CodCashPage() {
                         />
                       ) : null}
                     </div>
-                    <p className="text-xs text-hills-muted">
-                      Confirmed by {h.confirmedByName} · {formatIstDateTime(h.confirmedAt)}
-                      {typeof h.declaredMinor === 'number' &&
-                      typeof h.verifiedMinor === 'number' &&
-                      h.declaredMinor !== h.verifiedMinor
-                        ? ` · Declared ${formatPaise(h.declaredMinor)} vs Counted ${formatPaise(h.verifiedMinor)}`
-                        : ''}
-                      {h.notes ? ` · ${h.notes}` : ''}
-                    </p>
-                  </div>
+                  );
+                },
+              },
+              {
+                key: 'confirmedBy',
+                header: 'Confirmed By',
+                sortValue: (h) => h.confirmedByName,
+                render: (h) => (
+                  <span className="text-xs text-hills-secondary">{h.confirmedByName}</span>
+                ),
+              },
+              {
+                key: 'confirmedAt',
+                header: 'Confirmed On',
+                sortValue: (h) => new Date(h.confirmedAt).getTime(),
+                render: (h) => (
+                  <span className="text-xs text-hills-muted whitespace-nowrap">
+                    {formatIstDateTime(h.confirmedAt)}
+                  </span>
+                ),
+              },
+              {
+                key: 'notes',
+                header: 'Verification Details',
+                sortValue: (h) => h.notes ?? null,
+                render: (h) => (
+                  <span className="text-xs text-hills-secondary">
+                    {typeof h.declaredMinor === 'number' &&
+                    typeof h.verifiedMinor === 'number' &&
+                    h.declaredMinor !== h.verifiedMinor
+                      ? `Declared ${formatPaise(h.declaredMinor)} vs Counted ${formatPaise(h.verifiedMinor)}`
+                      : ''}
+                    {h.notes
+                      ? `${typeof h.declaredMinor === 'number' && typeof h.verifiedMinor === 'number' && h.declaredMinor !== h.verifiedMinor ? ' · ' : ''}${h.notes}`
+                      : typeof h.declaredMinor === 'number' &&
+                          typeof h.verifiedMinor === 'number' &&
+                          h.declaredMinor !== h.verifiedMinor
+                        ? ''
+                        : '—'}
+                  </span>
+                ),
+              },
+              {
+                key: 'amount',
+                header: 'Verified Cash',
+                align: 'right',
+                sortValue: (h) => h.amountMinor,
+                render: (h) => (
                   <span className="font-semibold tabular-nums text-hills-green">
                     {formatPaise(h.amountMinor)}
                   </span>
-                </div>
-              );
-            })}
-          </div>
+                ),
+              },
+            ])()}
+            rows={data.recentHandovers}
+            rowKey={(h) => h.id}
+            defaultSort={{ key: 'confirmedAt', order: 'desc' }}
+            clientPagination
+            defaultPageSize={10}
+          />
         </div>
       ) : null}
 

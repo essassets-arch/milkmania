@@ -32,9 +32,10 @@ import type {
   VendorProfileDto,
 } from '@/lib/types';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { DataTable, type TableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
-import { EmptyState, ErrorBanner } from '@/components/ui/UiStates';
+import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
 import { ZoneMapWrapper } from '@/components/zones/ZoneMapWrapper';
 
 const ZONE_COLOR_PRESETS = [
@@ -1007,128 +1008,210 @@ export default function ZonesPage() {
               ) : null}
             </div>
           </form>
-
-          {/* Saved Zones List */}
-          <div className="rounded-2xl border border-hills-border bg-hills-surface p-4 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-hills-text">
-                Saved Delivery Areas ({filteredZones.length})
-              </h3>
-              {savedCities.length > 0 ? (
-                <select
-                  aria-label="Filter saved areas by city"
-                  value={cityListFilter}
-                  onChange={(e) => setCityListFilter(e.target.value)}
-                  className="rounded-lg border border-hills-border bg-white px-2.5 py-1 text-xs font-medium text-hills-text focus:border-hills-green focus:outline-none"
-                >
-                  <option value="">All Cities</option>
-                  {savedCities.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              ) : null}
-            </div>
-            {loading && zones.length === 0 ? (
-              <p className="mt-4 text-sm text-hills-muted">Loading areas...</p>
-            ) : filteredZones.length === 0 ? (
-              <div className="mt-3">
-                <EmptyState
-                  title={zones.length === 0 ? 'No delivery areas yet' : 'No areas in this city'}
-                  description={
-                    zones.length === 0
-                      ? 'Draw your first area boundary on the map to start auto-assigning customers.'
-                      : 'Switch back to All Cities or draw a new area for this city.'
-                  }
-                  actionLabel={zones.length === 0 ? 'Draw New Area' : 'Show All Cities'}
-                  onAction={zones.length === 0 ? startNewZone : () => setCityListFilter('')}
-                />
-              </div>
-            ) : (
-              <div className="no-scrollbar mt-3 max-h-[340px] space-y-2 overflow-y-auto pr-1">
-                {filteredZones.map((zone) => {
-                  const selected = zone.id === selectedZoneId;
-                  return (
-                    <div
-                      key={zone.id}
-                      onClick={() => selectZone(zone)}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          selectZone(zone);
-                        }
-                      }}
-                      className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border p-3 transition ${
-                        selected
-                          ? 'border-hills-green bg-hills-green-soft/60'
-                          : 'border-hills-border bg-hills-canvas/50 hover:bg-hills-subtle/70'
-                      }`}
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span
-                          className="h-3.5 w-3.5 shrink-0 rounded-full border border-white shadow"
-                          style={{ backgroundColor: zone.color }}
-                        />
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <p className="truncate text-sm font-semibold text-hills-text">
-                              {zone.name}
-                            </p>
-                            {zone.city ? (
-                              <span className="inline-flex items-center rounded-full border border-hills-border bg-white px-2 py-0.5 text-[10px] font-semibold text-hills-secondary">
-                                {zone.city}
-                              </span>
-                            ) : null}
-                          </div>
-                          {zone.assignedVendor ? (
-                            <p className="truncate text-xs text-hills-secondary">
-                              Vendor / Warehouse:{' '}
-                              <span className="font-medium text-hills-text">
-                                {zone.assignedVendor.fullName}
-                              </span>
-                            </p>
-                          ) : null}
-                          <p className="truncate text-xs text-hills-secondary">
-                            Partner: {zone.assignedDeliveryBoy?.fullName ?? 'Unassigned'} ·{' '}
-                            {pluralize(zone._count.customers, 'customer')}
-                          </p>
-                          {zone.pincodes && zone.pincodes.length > 0 ? (
-                            <div className="mt-1 flex flex-wrap gap-1">
-                              {zone.pincodes.slice(0, 5).map((p) => (
-                                <span
-                                  key={p.id}
-                                  className="inline-flex rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-emerald-800 border border-emerald-200/70"
-                                >
-                                  {p.pincode}
-                                </span>
-                              ))}
-                              {zone.pincodes.length > 5 ? (
-                                <span className="inline-flex rounded bg-hills-subtle px-1.5 py-0.5 text-[10px] font-medium text-hills-secondary">
-                                  +{zone.pincodes.length - 5} more
-                                </span>
-                              ) : null}
-                            </div>
-                          ) : null}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <StatusBadge
-                          label={zone.isActive ? 'Active' : 'Inactive'}
-                          tone={zone.isActive ? 'green' : 'neutral'}
-                        />
-                        <Pencil className="h-3.5 w-3.5 text-hills-muted" />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
         </div>
       </div>
+
+      {/* Saved Delivery Areas — Full-Width Sortable DataTable */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-hills-text">
+              Saved Delivery Areas ({filteredZones.length})
+            </h2>
+            <p className="text-xs text-hills-secondary">
+              Click any delivery area row to edit its boundary, city, vendor/warehouse, or delivery partner on the map above
+            </p>
+          </div>
+          {savedCities.length > 0 ? (
+            <select
+              aria-label="Filter saved areas by city"
+              value={cityListFilter}
+              onChange={(e) => setCityListFilter(e.target.value)}
+              className="rounded-xl border border-hills-border bg-white px-3 py-1.5 text-xs font-medium text-hills-text focus:border-hills-green focus:outline-none"
+            >
+              <option value="">All Cities</option>
+              {savedCities.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          ) : null}
+        </div>
+
+        {loading && zones.length === 0 ? (
+          <TableSkeleton rows={4} cols={8} />
+        ) : filteredZones.length === 0 ? (
+          <EmptyState
+            title={zones.length === 0 ? 'No delivery areas yet' : 'No areas in this city'}
+            description={
+              zones.length === 0
+                ? 'Draw your first area boundary on the map to start auto-assigning customers.'
+                : 'Switch back to All Cities or draw a new area for this city.'
+            }
+            actionLabel={zones.length === 0 ? 'Draw New Area' : 'Show All Cities'}
+            onAction={zones.length === 0 ? startNewZone : () => setCityListFilter('')}
+          />
+        ) : (
+          <DataTable<DeliveryZoneDto>
+            columns={((): TableColumn<DeliveryZoneDto>[] => [
+              {
+                key: 'name',
+                header: 'Area Name',
+                sortValue: (zone) => zone.name,
+                render: (zone) => (
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className="h-3.5 w-3.5 shrink-0 rounded-full border border-white shadow"
+                      style={{ backgroundColor: zone.color }}
+                    />
+                    <span className="font-semibold text-hills-text">{zone.name}</span>
+                    {zone.id === selectedZoneId ? (
+                      <span className="rounded-full bg-hills-green-soft px-2 py-0.5 text-[10px] font-bold text-hills-green">
+                        Selected
+                      </span>
+                    ) : null}
+                  </div>
+                ),
+              },
+              {
+                key: 'city',
+                header: 'City',
+                sortValue: (zone) => zone.city ?? null,
+                render: (zone) =>
+                  zone.city ? (
+                    <span className="inline-flex items-center rounded-full border border-hills-border bg-hills-canvas px-2.5 py-0.5 text-xs font-medium text-hills-text">
+                      {zone.city}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-hills-muted">—</span>
+                  ),
+              },
+              {
+                key: 'vendor',
+                header: 'Vendor / Warehouse',
+                sortValue: (zone) => zone.assignedVendor?.fullName ?? null,
+                render: (zone) => (
+                  <span className="text-sm text-hills-text">
+                    {zone.assignedVendor?.fullName ?? (
+                      <span className="text-xs text-hills-muted">Unassigned</span>
+                    )}
+                  </span>
+                ),
+              },
+              {
+                key: 'partner',
+                header: 'Delivery Partner',
+                sortValue: (zone) => zone.assignedDeliveryBoy?.fullName ?? null,
+                render: (zone) => (
+                  <span className="text-sm text-hills-text">
+                    {zone.assignedDeliveryBoy?.fullName ?? (
+                      <span className="text-xs text-hills-muted">Unassigned</span>
+                    )}
+                  </span>
+                ),
+              },
+              {
+                key: 'pincodes',
+                header: 'Pincodes',
+                sortValue: (zone) => zone.pincodes?.length ?? 0,
+                render: (zone) =>
+                  zone.pincodes && zone.pincodes.length > 0 ? (
+                    <div className="flex flex-wrap gap-1 max-w-[200px]">
+                      {zone.pincodes.slice(0, 4).map((p) => (
+                        <span
+                          key={p.id}
+                          className="inline-flex rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-emerald-800 border border-emerald-200/70"
+                        >
+                          {p.pincode}
+                        </span>
+                      ))}
+                      {zone.pincodes.length > 4 ? (
+                        <span className="inline-flex rounded bg-hills-subtle px-1.5 py-0.5 text-[10px] font-medium text-hills-secondary">
+                          +{zone.pincodes.length - 4}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <span className="text-xs text-hills-muted">—</span>
+                  ),
+              },
+              {
+                key: 'customers',
+                header: 'Customers',
+                align: 'right',
+                sortValue: (zone) => zone._count.customers,
+                render: (zone) => (
+                  <span className="text-xs font-medium tabular-nums text-hills-secondary">
+                    {pluralize(zone._count.customers, 'customer')}
+                  </span>
+                ),
+              },
+              {
+                key: 'priority',
+                header: 'Priority',
+                align: 'right',
+                sortValue: (zone) => zone.priority,
+                render: (zone) => (
+                  <span className="text-xs font-medium tabular-nums text-hills-secondary">
+                    {zone.priority}
+                  </span>
+                ),
+              },
+              {
+                key: 'status',
+                header: 'Status',
+                sortValue: (zone) => (zone.isActive ? 1 : 0),
+                render: (zone) => (
+                  <StatusBadge
+                    label={zone.isActive ? 'Active' : 'Inactive'}
+                    tone={zone.isActive ? 'green' : 'neutral'}
+                  />
+                ),
+              },
+              {
+                key: 'actions',
+                header: 'Actions',
+                align: 'right',
+                render: (zone) => (
+                  <div
+                    className="inline-flex items-center justify-end gap-1.5"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        selectZone(zone);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+                    >
+                      <Pencil className="h-3 w-3" />
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(zone)}
+                      aria-label={`Remove ${zone.name}`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2 py-1.5 text-xs font-medium text-hills-danger hover:bg-red-100"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ),
+              },
+            ])()}
+            rows={filteredZones}
+            rowKey={(zone) => zone.id}
+            onRowClick={(zone) => {
+              selectZone(zone);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            clientPagination
+            defaultPageSize={10}
+          />
+        )}
+      </section>
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

@@ -39,6 +39,7 @@ import type {
 } from '@/lib/types';
 import { PartnerCashDrawer } from '@/components/salary/PartnerCashDrawer';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { DataTable, type TableColumn } from '@/components/ui/DataTable';
 import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
@@ -751,200 +752,240 @@ export default function SalariesPage() {
               description="As delivery partners mark milk deliveries completed, their monthly earnings calculate here automatically."
             />
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-hills-border">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-hills-border bg-hills-canvas/80 text-[11px] font-semibold uppercase tracking-wider text-hills-muted">
-                    <th className="py-3 pl-4 pr-3">Delivery Partner</th>
-                    <th className="py-3 px-3">Pay Rule</th>
-                    <th className="py-3 px-3 text-right whitespace-nowrap">Own</th>
-                    <th className="py-3 px-3 text-right whitespace-nowrap">Cover</th>
-                    <th className="py-3 px-3">Adjustments</th>
-                    <th className="py-3 px-3 text-right whitespace-nowrap">Net Payable</th>
-                    <th className="py-3 px-3">Status</th>
-                    <th className="py-3 pl-3 pr-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-hills-border bg-white">
-                  {summary.items.map((row) => {
-                    const hasAdj =
-                      (row.bonusMinor ?? 0) > 0 ||
-                      (row.advanceRecoveryMinor ?? 0) > 0 ||
-                      (row.shortageDeductionMinor ?? 0) > 0 ||
-                      row.payPlanType === 'SALARIED';
+            <DataTable<SalarySummaryRowDto>
+              columns={((): TableColumn<SalarySummaryRowDto>[] => [
+                {
+                  key: 'partner',
+                  header: 'Delivery Partner',
+                  sortValue: (row) => row.fullName,
+                  render: (row) => {
                     const initials = row.fullName
                       .trim()
                       .split(/\s+/)
                       .slice(0, 2)
                       .map((p) => p.charAt(0).toUpperCase())
                       .join('');
-                    const ownL = row.ownVolumeMl / 1000;
-                    const coverL = row.substituteVolumeMl / 1000;
                     return (
-                      <tr
-                        key={row.deliveryBoyId}
-                        className="transition-colors hover:bg-hills-canvas/50"
-                      >
-                        <td className="py-3.5 pl-4 pr-3">
-                          <div className="flex items-start gap-2.5">
-                            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-hills-green-soft text-xs font-bold text-hills-green">
-                              {initials || 'DP'}
-                            </span>
-                            <div className="min-w-0">
-                              <p className="font-semibold text-hills-text leading-snug">
-                                {row.fullName}
-                              </p>
-                              <p className="text-xs text-hills-muted tabular-nums">
-                                {row.phone}
-                              </p>
-                              {(row.outstandingAdvanceMinor ?? 0) > 0 ? (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setCashPartnerFilter(row.deliveryBoyId);
-                                    setActiveTab('CASH');
-                                  }}
-                                  className="mt-1 inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-900 tabular-nums transition hover:bg-amber-100"
-                                >
-                                  <Banknote className="h-3 w-3 text-amber-700" />
-                                  Advance due: {formatPaise(row.outstandingAdvanceMinor ?? 0)}
-                                </button>
-                              ) : null}
-                            </div>
-                          </div>
-                        </td>
-
-                        <td className="py-3.5 px-3 text-xs whitespace-nowrap">
-                          {row.payPlanType === 'SALARIED' ? (
-                            <div className="space-y-0.5">
-                              <span className="inline-block rounded-md bg-hills-subtle px-1.5 py-0.5 text-[10px] font-semibold text-hills-brown">
-                                Salaried
-                              </span>
-                              <p className="font-medium text-hills-text tabular-nums">
-                                {formatPaise(row.baseSalaryMinor ?? 0)} / mo
-                              </p>
-                            </div>
-                          ) : row.salaryMode === 'PERCENTAGE' ? (
-                            <div className="space-y-0.5">
-                              <span className="inline-block rounded-md bg-hills-subtle px-1.5 py-0.5 text-[10px] font-semibold text-hills-secondary">
-                                Commission
-                              </span>
-                              <p className="font-medium text-hills-text tabular-nums">
-                                {(row.commissionBps / 100).toFixed(1)}% of sales
-                              </p>
-                            </div>
-                          ) : (
-                            <div className="space-y-0.5">
-                              <span className="inline-block rounded-md bg-hills-subtle px-1.5 py-0.5 text-[10px] font-semibold text-hills-secondary">
-                                Per Litre
-                              </span>
-                              <p className="font-medium text-hills-text tabular-nums">
-                                {formatPaise(row.ratePerLitreMinor)} / L
-                              </p>
-                            </div>
-                          )}
-                        </td>
-
-                        <td
-                          className={`py-3.5 px-3 text-right tabular-nums whitespace-nowrap text-xs font-medium ${
-                            ownL > 0 ? 'text-hills-text font-semibold' : 'text-hills-muted'
-                          }`}
-                        >
-                          {ownL.toFixed(1)} L
-                        </td>
-
-                        <td
-                          className={`py-3.5 px-3 text-right tabular-nums whitespace-nowrap text-xs font-medium ${
-                            coverL > 0 ? 'text-hills-green font-semibold' : 'text-hills-muted'
-                          }`}
-                        >
-                          {coverL.toFixed(1)} L
-                        </td>
-
-                        <td className="py-3.5 px-3 text-xs">
-                          {hasAdj ? (
-                            <div className="flex flex-wrap gap-1">
-                              {row.payPlanType === 'SALARIED' ? (
-                                <span className="rounded-md bg-hills-canvas px-2 py-0.5 text-[11px] font-medium text-hills-secondary tabular-nums">
-                                  Days {row.payableDays ?? 26}/{row.workingDays ?? 26}
-                                </span>
-                              ) : null}
-                              {(row.bonusMinor ?? 0) > 0 ? (
-                                <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-hills-green tabular-nums">
-                                  +{formatPaise(row.bonusMinor ?? 0)}
-                                </span>
-                              ) : null}
-                              {(row.advanceRecoveryMinor ?? 0) > 0 ? (
-                                <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 tabular-nums">
-                                  −{formatPaise(row.advanceRecoveryMinor ?? 0)} adv
-                                </span>
-                              ) : null}
-                              {(row.shortageDeductionMinor ?? 0) > 0 ? (
-                                <span className="rounded-md bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-hills-danger tabular-nums">
-                                  −{formatPaise(row.shortageDeductionMinor ?? 0)}
-                                </span>
-                              ) : null}
-                            </div>
-                          ) : (
-                            <span className="text-hills-muted">—</span>
-                          )}
-                        </td>
-
-                        <td className="py-3.5 px-3 text-right whitespace-nowrap tabular-nums text-sm font-bold text-hills-text">
-                          {formatPaise(row.grossSalaryMinor)}
-                        </td>
-
-                        <td className="py-3.5 px-3 whitespace-nowrap">
-                          {row.statementStatus === 'PAID' ? (
-                            <StatusBadge label="Paid" tone="green" />
-                          ) : row.statementId ? (
-                            <StatusBadge label="Locked" tone="amber" />
-                          ) : (
-                            <StatusBadge label="Live Estimate" tone="neutral" />
-                          )}
-                        </td>
-
-                        <td className="py-3.5 pl-3 pr-4 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center justify-end gap-1.5">
+                      <div className="flex items-start gap-2.5">
+                        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-hills-green-soft text-xs font-bold text-hills-green">
+                          {initials || 'DP'}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-hills-text leading-snug">
+                            {row.fullName}
+                          </p>
+                          <p className="text-xs text-hills-muted tabular-nums">
+                            {row.phone}
+                          </p>
+                          {(row.outstandingAdvanceMinor ?? 0) > 0 ? (
                             <button
                               type="button"
-                              disabled={busyAction}
-                              onClick={() => openCashDrawer(row.deliveryBoyId, 'ADVANCE')}
-                              className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-semibold text-hills-brown transition hover:bg-hills-subtle disabled:opacity-50"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setCashPartnerFilter(row.deliveryBoyId);
+                                setActiveTab('CASH');
+                              }}
+                              className="mt-1 inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-900 tabular-nums transition hover:bg-amber-100"
                             >
-                              <Banknote className="h-3.5 w-3.5" />
-                              Give Cash
+                              <Banknote className="h-3 w-3 text-amber-700" />
+                              Advance due: {formatPaise(row.outstandingAdvanceMinor ?? 0)}
                             </button>
-                            {row.statementStatus !== 'PAID' && row.statementId ? (
-                              <>
-                                <button
-                                  type="button"
-                                  disabled={busyAction}
-                                  onClick={() => openAdjustModal(row)}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-semibold text-hills-text transition hover:bg-hills-subtle disabled:opacity-50"
-                                >
-                                  <SlidersHorizontal className="h-3.5 w-3.5" />
-                                  Adjust
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={busyAction}
-                                  onClick={() => setMarkPaidRow(row)}
-                                  className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-hills-green-hover disabled:opacity-50"
-                                >
-                                  <CheckCircle2 className="h-3.5 w-3.5" />
-                                  Mark Paid
-                                </button>
-                              </>
-                            ) : null}
-                          </div>
-                        </td>
-                      </tr>
+                          ) : null}
+                        </div>
+                      </div>
                     );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                  },
+                },
+                {
+                  key: 'payRule',
+                  header: 'Pay Rule',
+                  sortValue: (row) =>
+                    row.payPlanType === 'SALARIED'
+                      ? (row.baseSalaryMinor ?? 0)
+                      : row.salaryMode === 'PERCENTAGE'
+                        ? row.commissionBps
+                        : row.ratePerLitreMinor,
+                  render: (row) => (
+                    <div className="text-xs whitespace-nowrap">
+                      {row.payPlanType === 'SALARIED' ? (
+                        <div className="space-y-0.5">
+                          <span className="inline-block rounded-md bg-hills-subtle px-1.5 py-0.5 text-[10px] font-semibold text-hills-brown">
+                            Salaried
+                          </span>
+                          <p className="font-medium text-hills-text tabular-nums">
+                            {formatPaise(row.baseSalaryMinor ?? 0)} / mo
+                          </p>
+                        </div>
+                      ) : row.salaryMode === 'PERCENTAGE' ? (
+                        <div className="space-y-0.5">
+                          <span className="inline-block rounded-md bg-hills-subtle px-1.5 py-0.5 text-[10px] font-semibold text-hills-secondary">
+                            Commission
+                          </span>
+                          <p className="font-medium text-hills-text tabular-nums">
+                            {(row.commissionBps / 100).toFixed(1)}% of sales
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="space-y-0.5">
+                          <span className="inline-block rounded-md bg-hills-subtle px-1.5 py-0.5 text-[10px] font-semibold text-hills-secondary">
+                            Per Litre
+                          </span>
+                          <p className="font-medium text-hills-text tabular-nums">
+                            {formatPaise(row.ratePerLitreMinor)} / L
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  ),
+                },
+                {
+                  key: 'own',
+                  header: 'Own',
+                  align: 'right',
+                  sortValue: (row) => row.ownVolumeMl,
+                  render: (row) => {
+                    const ownL = row.ownVolumeMl / 1000;
+                    return (
+                      <span
+                        className={`tabular-nums whitespace-nowrap text-xs font-medium ${
+                          ownL > 0 ? 'text-hills-text font-semibold' : 'text-hills-muted'
+                        }`}
+                      >
+                        {ownL.toFixed(1)} L
+                      </span>
+                    );
+                  },
+                },
+                {
+                  key: 'cover',
+                  header: 'Cover',
+                  align: 'right',
+                  sortValue: (row) => row.substituteVolumeMl,
+                  render: (row) => {
+                    const coverL = row.substituteVolumeMl / 1000;
+                    return (
+                      <span
+                        className={`tabular-nums whitespace-nowrap text-xs font-medium ${
+                          coverL > 0 ? 'text-hills-green font-semibold' : 'text-hills-muted'
+                        }`}
+                      >
+                        {coverL.toFixed(1)} L
+                      </span>
+                    );
+                  },
+                },
+                {
+                  key: 'adjustments',
+                  header: 'Adjustments',
+                  sortValue: (row) =>
+                    (row.bonusMinor ?? 0) -
+                    (row.advanceRecoveryMinor ?? 0) -
+                    (row.shortageDeductionMinor ?? 0),
+                  render: (row) => {
+                    const hasAdj =
+                      (row.bonusMinor ?? 0) > 0 ||
+                      (row.advanceRecoveryMinor ?? 0) > 0 ||
+                      (row.shortageDeductionMinor ?? 0) > 0 ||
+                      row.payPlanType === 'SALARIED';
+                    return hasAdj ? (
+                      <div className="flex flex-wrap gap-1 text-xs">
+                        {row.payPlanType === 'SALARIED' ? (
+                          <span className="rounded-md bg-hills-canvas px-2 py-0.5 text-[11px] font-medium text-hills-secondary tabular-nums">
+                            Days {row.payableDays ?? 26}/{row.workingDays ?? 26}
+                          </span>
+                        ) : null}
+                        {(row.bonusMinor ?? 0) > 0 ? (
+                          <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-hills-green tabular-nums">
+                            +{formatPaise(row.bonusMinor ?? 0)}
+                          </span>
+                        ) : null}
+                        {(row.advanceRecoveryMinor ?? 0) > 0 ? (
+                          <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 tabular-nums">
+                            −{formatPaise(row.advanceRecoveryMinor ?? 0)} adv
+                          </span>
+                        ) : null}
+                        {(row.shortageDeductionMinor ?? 0) > 0 ? (
+                          <span className="rounded-md bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-hills-danger tabular-nums">
+                            −{formatPaise(row.shortageDeductionMinor ?? 0)}
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <span className="text-xs text-hills-muted">—</span>
+                    );
+                  },
+                },
+                {
+                  key: 'netPayable',
+                  header: 'Net Payable',
+                  align: 'right',
+                  sortValue: (row) => row.grossSalaryMinor,
+                  render: (row) => (
+                    <span className="whitespace-nowrap tabular-nums text-sm font-bold text-hills-text">
+                      {formatPaise(row.grossSalaryMinor)}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'status',
+                  header: 'Status',
+                  sortValue: (row) =>
+                    row.statementStatus === 'PAID' ? 3 : row.statementId ? 2 : 1,
+                  render: (row) =>
+                    row.statementStatus === 'PAID' ? (
+                      <StatusBadge label="Paid" tone="green" />
+                    ) : row.statementId ? (
+                      <StatusBadge label="Locked" tone="amber" />
+                    ) : (
+                      <StatusBadge label="Live Estimate" tone="neutral" />
+                    ),
+                },
+                {
+                  key: 'actions',
+                  header: 'Actions',
+                  align: 'right',
+                  render: (row) => (
+                    <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+                      <button
+                        type="button"
+                        disabled={busyAction}
+                        onClick={() => openCashDrawer(row.deliveryBoyId, 'ADVANCE')}
+                        className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-semibold text-hills-brown transition hover:bg-hills-subtle disabled:opacity-50"
+                      >
+                        <Banknote className="h-3.5 w-3.5" />
+                        Give Cash
+                      </button>
+                      {row.statementStatus !== 'PAID' && row.statementId ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={busyAction}
+                            onClick={() => openAdjustModal(row)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-semibold text-hills-text transition hover:bg-hills-subtle disabled:opacity-50"
+                          >
+                            <SlidersHorizontal className="h-3.5 w-3.5" />
+                            Adjust
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyAction}
+                            onClick={() => setMarkPaidRow(row)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-hills-green-hover disabled:opacity-50"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Mark Paid
+                          </button>
+                        </>
+                      ) : null}
+                    </div>
+                  ),
+                },
+              ])()}
+              rows={summary.items}
+              rowKey={(row) => row.deliveryBoyId}
+              clientPagination
+              defaultPageSize={25}
+            />
           )}
         </div>
       ) : null}
@@ -1046,48 +1087,71 @@ export default function SalariesPage() {
           </div>
         ) : null}
 
-        {/* Partner Advance Balance Cards */}
-        {cashData && cashData.partnerBalances.some((p) => p.entryCount > 0) ? (
-          <div className="space-y-2">
+        {/* Partner Advance Balances Table */}
+        {cashData && cashData.partnerBalances.some((p) => p.entryCount > 0 || p.outstandingAdvanceMinor > 0) ? (
+          <div className="space-y-2.5">
             <p className="text-xs font-semibold uppercase tracking-wide text-hills-muted">
               Partner Advance Balances
             </p>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-              {cashData.partnerBalances
-                .filter((p) => p.entryCount > 0 || p.outstandingAdvanceMinor > 0)
-                .map((p) => (
-                  <div
-                    key={p.deliveryBoyId}
-                    className={`flex items-center justify-between gap-3 rounded-xl border p-3 ${
-                      p.outstandingAdvanceMinor > 0
-                        ? 'border-amber-200 bg-amber-50/40'
-                        : 'border-hills-border bg-hills-canvas/40'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-hills-text">{p.fullName}</p>
-                      <p className="text-xs text-hills-secondary tabular-nums">
-                        Advance due:{' '}
-                        <strong
-                          className={
-                            p.outstandingAdvanceMinor > 0
-                              ? 'text-amber-900'
-                              : 'text-hills-green'
-                          }
-                        >
-                          {p.outstandingAdvanceFormatted}
-                        </strong>
-                      </p>
-                      <p className="text-[11px] text-hills-muted">
-                        Given: {p.totalGivenFormatted} · {p.entryCount}{' '}
-                        {p.entryCount === 1 ? 'note' : 'notes'}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 flex-col gap-1">
+            <DataTable<PartnerCashEntriesResponseDto['partnerBalances'][number]>
+              columns={((): TableColumn<
+                PartnerCashEntriesResponseDto['partnerBalances'][number]
+              >[] => [
+                {
+                  key: 'partner',
+                  header: 'Delivery Partner',
+                  sortValue: (p) => p.fullName,
+                  render: (p) => <span className="font-semibold text-hills-text">{p.fullName}</span>,
+                },
+                {
+                  key: 'totalGiven',
+                  header: 'Total Given',
+                  align: 'right',
+                  sortValue: (p) => p.totalGivenMinor,
+                  render: (p) => (
+                    <span className="tabular-nums text-hills-secondary">
+                      {p.totalGivenFormatted}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'notes',
+                  header: 'Notes',
+                  align: 'right',
+                  sortValue: (p) => p.entryCount,
+                  render: (p) => (
+                    <span className="tabular-nums text-xs text-hills-secondary">
+                      {p.entryCount}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'due',
+                  header: 'Advance Due',
+                  align: 'right',
+                  sortValue: (p) => p.outstandingAdvanceMinor,
+                  render: (p) => (
+                    <span
+                      className={`font-bold tabular-nums ${
+                        p.outstandingAdvanceMinor > 0
+                          ? 'text-amber-900'
+                          : 'text-hills-green'
+                      }`}
+                    >
+                      {p.outstandingAdvanceFormatted}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'actions',
+                  header: 'Actions',
+                  align: 'right',
+                  render: (p) => (
+                    <div className="inline-flex items-center justify-end gap-1.5">
                       <button
                         type="button"
                         onClick={() => openCashDrawer(p.deliveryBoyId, 'ADVANCE')}
-                        className="rounded-lg bg-hills-green px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-hills-green-hover"
+                        className="rounded-lg bg-hills-green px-2.5 py-1 text-xs font-semibold text-white hover:bg-hills-green-hover"
                       >
                         + Cash
                       </button>
@@ -1095,15 +1159,23 @@ export default function SalariesPage() {
                         <button
                           type="button"
                           onClick={() => openCashDrawer(p.deliveryBoyId, 'REPAYMENT')}
-                          className="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-50"
+                          className="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-50"
                         >
                           Repay
                         </button>
                       ) : null}
                     </div>
-                  </div>
-                ))}
-            </div>
+                  ),
+                },
+              ])()}
+              rows={cashData.partnerBalances.filter(
+                (p) => p.entryCount > 0 || p.outstandingAdvanceMinor > 0,
+              )}
+              rowKey={(p) => p.deliveryBoyId}
+              defaultSort={{ key: 'due', order: 'desc' }}
+              clientPagination
+              defaultPageSize={10}
+            />
           </div>
         ) : null}
 
@@ -1166,21 +1238,38 @@ export default function SalariesPage() {
             onAction={() => openCashDrawer(undefined, 'ADVANCE')}
           />
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-hills-border">
-            <table className="w-full text-left text-xs sm:text-sm">
-              <thead>
-                <tr className="border-b border-hills-border bg-hills-canvas/80 text-[11px] font-semibold uppercase tracking-wider text-hills-muted">
-                  <th className="py-3 pl-4 pr-3">Date</th>
-                  <th className="py-3 px-3">Partner</th>
-                  <th className="py-3 px-3">Type &amp; Mode</th>
-                  <th className="py-3 px-3 text-right">Amount</th>
-                  <th className="py-3 px-3">Super Admin Notes</th>
-                  <th className="py-3 px-3">Recorded By</th>
-                  <th className="py-3 pl-3 pr-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-hills-border/70 bg-white">
-                {cashData.items.map((item) => {
+          <DataTable<PartnerCashEntryDto>
+            columns={((): TableColumn<PartnerCashEntryDto>[] => [
+              {
+                key: 'date',
+                header: 'Date',
+                sortValue: (item) => item.entryDate,
+                render: (item) => (
+                  <span
+                    className={`whitespace-nowrap font-medium text-hills-text ${
+                      item.isVoided ? 'opacity-60' : ''
+                    }`}
+                  >
+                    {item.entryDate}
+                  </span>
+                ),
+              },
+              {
+                key: 'partner',
+                header: 'Partner',
+                sortValue: (item) => item.deliveryBoyName,
+                render: (item) => (
+                  <div className={item.isVoided ? 'opacity-60' : ''}>
+                    <p className="font-semibold text-hills-text">{item.deliveryBoyName}</p>
+                    <p className="text-[11px] text-hills-muted">{item.deliveryBoyPhone}</p>
+                  </div>
+                ),
+              },
+              {
+                key: 'type',
+                header: 'Type & Mode',
+                sortValue: (item) => item.entryTypeLabel,
+                render: (item) => {
                   const isReduction =
                     item.entryType === 'REPAYMENT' ||
                     item.entryType === 'SALARY_DEDUCTION';
@@ -1192,86 +1281,119 @@ export default function SalariesPage() {
                         ? 'amber'
                         : 'blue';
                   return (
-                    <tr
-                      key={item.id}
-                      className={item.isVoided ? 'bg-hills-canvas/40 opacity-60' : 'transition-colors hover:bg-hills-canvas/50'}
-                    >
-                      <td className="py-3 pl-4 pr-3 whitespace-nowrap font-medium text-hills-text">
-                        {item.entryDate}
-                      </td>
-                      <td className="py-3 px-3">
-                        <p className="font-semibold text-hills-text">{item.deliveryBoyName}</p>
-                        <p className="text-[11px] text-hills-muted">{item.deliveryBoyPhone}</p>
-                      </td>
-                      <td className="py-3 px-3">
-                        <StatusBadge
-                          label={item.isVoided ? `${item.entryTypeLabel} (Cancelled)` : item.entryTypeLabel}
-                          tone={tone}
-                        />
-                        <p className="mt-0.5 text-[11px] text-hills-muted">
-                          {item.paymentModeLabel}
-                          {item.referenceNo ? ` · Ref: ${item.referenceNo}` : ''}
-                        </p>
-                      </td>
-                      <td
-                        className={`py-3 px-3 text-right font-bold tabular-nums whitespace-nowrap ${
+                    <div className={item.isVoided ? 'opacity-60' : ''}>
+                      <StatusBadge
+                        label={
                           item.isVoided
-                            ? 'line-through text-hills-muted'
-                            : isReduction
-                              ? 'text-hills-green'
-                              : 'text-hills-text'
-                        }`}
-                      >
-                        {isReduction ? '−' : '+'}
-                        {item.amountFormatted}
-                      </td>
-                      <td className="py-3 px-3 max-w-xs">
-                        <p className="text-xs text-hills-text whitespace-pre-wrap break-words">
-                          {item.notes}
-                        </p>
-                        {item.isVoided && item.voidReason ? (
-                          <p className="mt-0.5 text-[11px] font-medium text-hills-danger">
-                            Cancelled by {item.voidedByName ?? 'Admin'}: {item.voidReason}
-                          </p>
-                        ) : null}
-                      </td>
-                      <td className="py-3 px-3 text-xs text-hills-secondary whitespace-nowrap">
-                        {item.recordedByName}
-                      </td>
-                      <td className="py-3 pl-3 pr-4 text-right whitespace-nowrap">
-                        {!item.isVoided ? (
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => openEditNote(item)}
-                              aria-label={`Edit note for ${item.deliveryBoyName}`}
-                              className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2 py-1 text-[11px] font-semibold text-hills-text hover:bg-hills-subtle"
-                            >
-                              <Pencil className="h-3 w-3" />
-                              Edit Note
-                            </button>
-                            {isSuperAdmin && item.entryType !== 'SALARY_DEDUCTION' ? (
-                              <button
-                                type="button"
-                                onClick={() => setVoidCashTarget(item)}
-                                aria-label={`Cancel entry for ${item.deliveryBoyName}`}
-                                className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-[11px] font-semibold text-hills-danger hover:bg-red-100"
-                              >
-                                <XCircle className="h-3 w-3" />
-                                Cancel
-                              </button>
-                            ) : null}
-                          </div>
-                        ) : (
-                          <span className="text-[11px] text-hills-muted">—</span>
-                        )}
-                      </td>
-                    </tr>
+                            ? `${item.entryTypeLabel} (Cancelled)`
+                            : item.entryTypeLabel
+                        }
+                        tone={tone}
+                      />
+                      <p className="mt-0.5 text-[11px] text-hills-muted">
+                        {item.paymentModeLabel}
+                        {item.referenceNo ? ` · Ref: ${item.referenceNo}` : ''}
+                      </p>
+                    </div>
                   );
-                })}
-              </tbody>
-            </table>
-          </div>
+                },
+              },
+              {
+                key: 'amount',
+                header: 'Amount',
+                align: 'right',
+                sortValue: (item) => {
+                  const isReduction =
+                    item.entryType === 'REPAYMENT' ||
+                    item.entryType === 'SALARY_DEDUCTION';
+                  return isReduction ? -item.amountMinor : item.amountMinor;
+                },
+                render: (item) => {
+                  const isReduction =
+                    item.entryType === 'REPAYMENT' ||
+                    item.entryType === 'SALARY_DEDUCTION';
+                  return (
+                    <span
+                      className={`font-bold tabular-nums whitespace-nowrap ${
+                        item.isVoided
+                          ? 'line-through text-hills-muted opacity-60'
+                          : isReduction
+                            ? 'text-hills-green'
+                            : 'text-hills-text'
+                      }`}
+                    >
+                      {isReduction ? '−' : '+'}
+                      {item.amountFormatted}
+                    </span>
+                  );
+                },
+              },
+              {
+                key: 'notes',
+                header: 'Super Admin Notes',
+                sortValue: (item) => item.notes,
+                render: (item) => (
+                  <div className={`max-w-xs ${item.isVoided ? 'opacity-60' : ''}`}>
+                    <p className="text-xs text-hills-text whitespace-pre-wrap break-words">
+                      {item.notes}
+                    </p>
+                    {item.isVoided && item.voidReason ? (
+                      <p className="mt-0.5 text-[11px] font-medium text-hills-danger">
+                        Cancelled by {item.voidedByName ?? 'Admin'}: {item.voidReason}
+                      </p>
+                    ) : null}
+                  </div>
+                ),
+              },
+              {
+                key: 'recordedBy',
+                header: 'Recorded By',
+                sortValue: (item) => item.recordedByName,
+                render: (item) => (
+                  <span className="text-xs text-hills-secondary whitespace-nowrap">
+                    {item.recordedByName}
+                  </span>
+                ),
+              },
+              {
+                key: 'actions',
+                header: 'Actions',
+                align: 'right',
+                render: (item) =>
+                  !item.isVoided ? (
+                    <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => openEditNote(item)}
+                        aria-label={`Edit note for ${item.deliveryBoyName}`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2 py-1 text-[11px] font-semibold text-hills-text hover:bg-hills-subtle"
+                      >
+                        <Pencil className="h-3 w-3" />
+                        Edit Note
+                      </button>
+                      {isSuperAdmin && item.entryType !== 'SALARY_DEDUCTION' ? (
+                        <button
+                          type="button"
+                          onClick={() => setVoidCashTarget(item)}
+                          aria-label={`Cancel entry for ${item.deliveryBoyName}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-[11px] font-semibold text-hills-danger hover:bg-red-100"
+                        >
+                          <XCircle className="h-3 w-3" />
+                          Cancel
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <span className="text-[11px] text-hills-muted">—</span>
+                  ),
+              },
+            ])()}
+            rows={cashData.items}
+            rowKey={(item) => item.id}
+            defaultSort={{ key: 'date', order: 'desc' }}
+            clientPagination
+            defaultPageSize={10}
+          />
         )}
       </div>
       ) : null}
@@ -1407,46 +1529,84 @@ export default function SalariesPage() {
               description="All delivery partners are currently running their own regular routes."
             />
           ) : (
-            <div className="space-y-3">
-              {visibleSubs.map((s) => {
-                const isExpired = s.endDate < todayIst;
-                return (
-                  <div
-                    key={s.id}
-                    className={`flex items-start justify-between gap-3 rounded-xl border p-3.5 ${
-                      isExpired
-                        ? 'border-hills-border/60 bg-hills-canvas/20 opacity-75'
-                        : 'border-hills-border bg-hills-canvas/40'
-                    }`}
-                  >
+            <DataTable<LeaveSubstitutionDto>
+              columns={((): TableColumn<LeaveSubstitutionDto>[] => [
+                {
+                  key: 'cover',
+                  header: 'Covering Partner',
+                  sortValue: (s) => s.substituteDeliveryBoyName,
+                  render: (s) => (
+                    <span className="font-semibold text-hills-text">
+                      {s.substituteDeliveryBoyName}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'absent',
+                  header: 'Partner on Leave',
+                  sortValue: (s) => s.absentDeliveryBoyName,
+                  render: (s) => (
                     <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-sm font-semibold text-hills-text">
-                          {s.substituteDeliveryBoyName} covering for {s.absentDeliveryBoyName}
-                        </p>
-                        {isExpired ? <StatusBadge label="Ended" tone="neutral" /> : null}
-                      </div>
-                      <p className="text-xs text-hills-secondary">
-                        {s.startDate} to {s.endDate}
-                        {s.zoneName ? ` · ${s.zoneName}` : ''}
-                        {s.reason ? ` · ${s.reason}` : ''}
-                      </p>
+                      <p className="font-medium text-hills-text">{s.absentDeliveryBoyName}</p>
+                      {s.zoneName ? (
+                        <p className="text-[11px] text-hills-muted">{s.zoneName}</p>
+                      ) : null}
                     </div>
-                    {!isExpired ? (
+                  ),
+                },
+                {
+                  key: 'dates',
+                  header: 'Cover Dates',
+                  sortValue: (s) => s.startDate,
+                  render: (s) => (
+                    <div className="text-xs">
+                      <p className="tabular-nums font-medium text-hills-text">
+                        {s.startDate} → {s.endDate}
+                      </p>
+                      {s.reason ? (
+                        <p className="text-[11px] text-hills-secondary">{s.reason}</p>
+                      ) : null}
+                    </div>
+                  ),
+                },
+                {
+                  key: 'status',
+                  header: 'Status',
+                  sortValue: (s) => (s.endDate < todayIst ? 0 : 1),
+                  render: (s) =>
+                    s.endDate < todayIst ? (
+                      <StatusBadge label="Ended" tone="neutral" />
+                    ) : (
+                      <StatusBadge label="Active" tone="green" />
+                    ),
+                },
+                {
+                  key: 'actions',
+                  header: 'Actions',
+                  align: 'right',
+                  render: (s) =>
+                    s.endDate >= todayIst ? (
                       <button
                         type="button"
                         disabled={busyAction}
                         onClick={() => setCancelSubTarget(s)}
                         aria-label="Cancel substitution"
-                        className="rounded-lg border border-red-200 bg-red-50 p-1.5 text-hills-danger hover:bg-red-100"
+                        className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-hills-danger hover:bg-red-100"
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Cancel
                       </button>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
+                    ) : (
+                      <span className="text-xs text-hills-muted">—</span>
+                    ),
+                },
+              ])()}
+              rows={visibleSubs}
+              rowKey={(s) => s.id}
+              defaultSort={{ key: 'dates', order: 'desc' }}
+              clientPagination
+              defaultPageSize={10}
+            />
           )}
         </div>
       </div>

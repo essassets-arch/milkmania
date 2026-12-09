@@ -292,6 +292,7 @@ function ReviewsPageContent() {
     {
       key: 'customer',
       header: 'Customer',
+      sortValue: (r) => r.customerName,
       render: (r) => (
         <div className="min-w-[150px]">
           <p className="font-semibold text-hills-text">{r.customerName}</p>
@@ -303,6 +304,7 @@ function ReviewsPageContent() {
     {
       key: 'product',
       header: 'Product / Order',
+      sortValue: (r) => r.productName ?? 'Daily Milk / Store',
       render: (r) => (
         <div className="space-y-1 min-w-[150px]">
           {r.productName ? (
@@ -329,6 +331,7 @@ function ReviewsPageContent() {
     {
       key: 'review',
       header: 'Rating & Feedback',
+      sortValue: (r) => r.rating,
       render: (r) => (
         <div className="max-w-md space-y-1">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -368,6 +371,7 @@ function ReviewsPageContent() {
     {
       key: 'reply',
       header: 'Official Reply',
+      sortValue: (r) => (r.adminReply ? 1 : 0),
       render: (r) => (
         <div className="max-w-[220px]">
           {r.adminReply ? (
@@ -388,6 +392,7 @@ function ReviewsPageContent() {
     {
       key: 'status',
       header: 'Website Status',
+      sortValue: (r) => (r.isApproved ? 1 : 0),
       render: (r) => (
         <StatusBadge
           label={r.isApproved ? 'Published' : 'Waiting for approval'}

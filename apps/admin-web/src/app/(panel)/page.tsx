@@ -49,6 +49,7 @@ import type {
   VendorDemandDto,
   VendorReconciliationDto,
 } from '@/lib/types';
+import { DataTable, type TableColumn } from '@/components/ui/DataTable';
 import { CardGridSkeleton, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
 
 type RangePreset = 'today' | 'last7' | 'month';
@@ -728,31 +729,60 @@ export default function AdminOverviewPage() {
             No recent activity recorded yet.
           </div>
         ) : (
-          <div className="overflow-hidden rounded-xl border border-hills-border bg-hills-surface shadow-sm">
-            <div className="divide-y divide-hills-border">
-              {recentActivity.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex flex-col justify-between gap-2 px-4 py-3 sm:flex-row sm:items-center"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-hills-text">
+          <DataTable<AuditLogDto>
+            columns={((): TableColumn<AuditLogDto>[] => [
+              {
+                key: 'action',
+                header: 'Activity',
+                sortValue: (item) => formatAuditAction(item.action),
+                render: (item) => (
+                  <div>
+                    <p className="font-medium text-hills-text">
                       {formatAuditAction(item.action)}
                     </p>
-                    <p className="text-xs text-hills-secondary">
-                      {formatEntityType(item.entityType)}
-                      {item.actorUser ? ` · by ${item.actorUser.fullName}` : ''}
-                      {item.reason ? ` · "${item.reason}"` : ''}
-                    </p>
+                    {item.reason ? (
+                      <p className="text-xs text-hills-secondary">Note: {item.reason}</p>
+                    ) : null}
                   </div>
-                  <div className="flex items-center gap-1.5 text-xs text-hills-muted whitespace-nowrap">
+                ),
+              },
+              {
+                key: 'area',
+                header: 'Area',
+                sortValue: (item) => formatEntityType(item.entityType),
+                render: (item) => (
+                  <span className="text-xs text-hills-secondary">
+                    {formatEntityType(item.entityType)}
+                  </span>
+                ),
+              },
+              {
+                key: 'actor',
+                header: 'Done By',
+                sortValue: (item) => item.actorUser?.fullName ?? 'System',
+                render: (item) => (
+                  <span className="text-xs text-hills-secondary">
+                    {item.actorUser?.fullName ?? 'System'}
+                  </span>
+                ),
+              },
+              {
+                key: 'when',
+                header: 'When',
+                align: 'right',
+                sortValue: (item) => new Date(item.createdAt).getTime(),
+                render: (item) => (
+                  <div className="inline-flex items-center gap-1.5 text-xs text-hills-muted whitespace-nowrap">
                     <Clock className="h-3.5 w-3.5" />
                     <span>{formatIstDateTime(item.createdAt)}</span>
                   </div>
-                </div>
-              ))}
-            </div>
-          </div>
+                ),
+              },
+            ])()}
+            rows={recentActivity}
+            rowKey={(item) => item.id}
+            defaultSort={{ key: 'when', order: 'desc' }}
+          />
         )}
       </section>
     </div>

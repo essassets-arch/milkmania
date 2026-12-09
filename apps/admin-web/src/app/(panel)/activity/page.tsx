@@ -100,6 +100,7 @@ export default function ActivityLogPage() {
     {
       key: 'action',
       header: 'Activity',
+      sortValue: (r) => formatAuditAction(r.action),
       render: (r) => (
         <div>
           <p className="font-semibold text-hills-text">
@@ -114,6 +115,7 @@ export default function ActivityLogPage() {
     {
       key: 'target',
       header: 'Area',
+      sortValue: (r) => formatEntityType(r.entityType),
       render: (r) => (
         <span className="text-sm text-hills-secondary">
           {formatEntityType(r.entityType)}
@@ -123,6 +125,7 @@ export default function ActivityLogPage() {
     {
       key: 'actor',
       header: 'Done By',
+      sortValue: (r) => r.actorUser?.fullName ?? 'System',
       render: (r) => (
         <div>
           <p className="text-sm text-hills-text">
@@ -138,6 +141,7 @@ export default function ActivityLogPage() {
     {
       key: 'time',
       header: 'When',
+      sortValue: (r) => new Date(r.createdAt).getTime(),
       render: (r) => (
         <span className="text-xs text-hills-muted">
           {formatIstDateTime(r.createdAt)}

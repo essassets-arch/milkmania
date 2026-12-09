@@ -22,6 +22,7 @@ import { couponsApi, customersApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import type { CouponDto, CustomerDto } from '@/lib/types';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { DataTable, type TableColumn } from '@/components/ui/DataTable';
 import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
@@ -495,212 +496,241 @@ export default function CouponsPage() {
 
       {errorMsg ? <ErrorBanner message={errorMsg} onRetry={() => void loadData()} /> : null}
 
-      <div className="rounded-2xl border border-hills-border bg-hills-surface p-5">
-        {loading ? (
-          <TableSkeleton rows={4} cols={6} />
-        ) : filteredItems.length === 0 ? (
-          <EmptyState
-            title={
-              activeTab === 'vouchers'
-                ? 'No customer vouchers created yet'
-                : 'No coupons created yet'
-            }
-            description={
-              activeTab === 'vouchers'
-                ? 'Create a personal voucher code and share it with a specific customer via WhatsApp or SMS.'
-                : 'Create promotional codes like FRESH10 or MANGO100 to boost seasonal orders.'
-            }
-            actionLabel={activeTab === 'vouchers' ? 'Create Voucher' : 'Create Coupon'}
-            onAction={() => openCreateModal(activeTab === 'vouchers' ? 'voucher' : 'coupon')}
-          />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-hills-border text-xs uppercase tracking-wider text-hills-muted">
-                  <th className="py-2.5 pr-4">Code &amp; Type</th>
-                  <th className="py-2.5 px-3">Assigned Customer</th>
-                  <th className="py-2.5 px-3">Discount</th>
-                  <th className="py-2.5 px-3 text-right">Used</th>
-                  <th className="py-2.5 px-3">Status</th>
-                  <th className="py-2.5 pl-3 text-right">Share &amp; Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-hills-border">
-                {filteredItems.map((c) => {
-                  const isExpired = Boolean(c.endsAt && new Date(c.endsAt) < new Date());
-                  const isUsedUp = c.usageLimit !== null && c.usedCount >= c.usageLimit;
-                  return (
-                    <tr key={c.id} className="hover:bg-hills-canvas/40">
-                      <td className="py-3 pr-4">
-                        <div className="flex items-center gap-2">
-                          <span className="inline-flex items-center gap-1.5 font-bold text-hills-text">
-                            {c.isVoucher ? (
-                              <Gift className="h-3.5 w-3.5 text-amber-600" />
-                            ) : (
-                              <Tag className="h-3.5 w-3.5 text-hills-green" />
-                            )}
-                            {c.code}
-                          </span>
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                              c.isVoucher
-                                ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                                : 'bg-emerald-50 text-hills-green border border-emerald-200'
-                            }`}
-                          >
-                            {c.isVoucher ? 'Voucher' : 'Coupon'}
-                          </span>
-                        </div>
-                        {c.description ? (
-                          <p className="mt-0.5 text-xs text-hills-muted">{c.description}</p>
-                        ) : null}
-                        {c.endsAt ? (
-                          <p className="mt-0.5 text-[11px] text-hills-muted">
-                            Expires:{' '}
-                            {new Date(c.endsAt).toLocaleDateString('en-IN', {
-                              day: 'numeric',
-                              month: 'short',
-                              year: 'numeric',
-                            })}
-                          </p>
-                        ) : null}
-                      </td>
-                      <td className="py-3 px-3">
-                        {c.assignedCustomer ? (
-                          <div>
-                            <p className="inline-flex items-center gap-1 text-xs font-semibold text-hills-text">
-                              <User className="h-3 w-3 text-hills-green" />
-                              {c.assignedCustomer.fullName}
-                            </p>
-                            <p className="text-[11px] text-hills-secondary">
-                              {c.assignedCustomer.phone}
-                            </p>
-                          </div>
-                        ) : (
-                          <span className="text-xs text-hills-muted">Any customer</span>
-                        )}
-                      </td>
-                      <td className="py-3 px-3 font-medium">
-                        <p>
-                          {c.type === 'PERCENTAGE'
-                            ? `${c.value}% off${c.maxDiscountMinor ? ` (max ${formatInrFromMinor(c.maxDiscountMinor)})` : ''}`
-                            : `${formatInrFromMinor(c.value)} flat off`}
-                        </p>
-                        <p className="text-[11px] text-hills-muted">
-                          {c.minOrderMinor > 0
-                            ? `Min order: ${formatInrFromMinor(c.minOrderMinor)}`
-                            : 'No min order'}
-                        </p>
-                      </td>
-                      <td className="py-3 px-3 text-right tabular-nums">
-                        {c.usedCount}
-                        {c.usageLimit ? ` / ${c.usageLimit}` : ''}
-                      </td>
-                      <td className="py-3 px-3">
-                        <div className="flex flex-col items-start gap-1">
-                          <StatusBadge
-                            label={
-                              isUsedUp
-                                ? 'Redeemed'
-                                : isExpired
-                                  ? 'Expired'
-                                  : c.isActive
-                                    ? 'Active'
-                                    : 'Paused'
-                            }
-                            tone={
-                              isUsedUp
-                                ? 'neutral'
-                                : isExpired
-                                  ? 'amber'
-                                  : c.isActive
-                                    ? 'green'
-                                    : 'neutral'
-                            }
-                          />
-                          {c.sharedAt ? (
-                            <span className="text-[10px] font-medium text-hills-green">
-                              Shared ✓
-                            </span>
-                          ) : null}
-                        </div>
-                      </td>
-                      <td className="py-3 pl-3 text-right">
-                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => void handleShareWhatsApp(c)}
-                            title="Share via WhatsApp"
-                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-hills-green hover:bg-emerald-100"
-                          >
-                            <MessageCircle className="h-3.5 w-3.5" />
-                            WhatsApp
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void handleCopyText(
-                                buildShareMessage(c),
-                                `msg-${c.id}`,
-                                `Copied share message for ${c.code}.`,
-                                c,
-                              )
-                            }
-                            title="Copy share message"
-                            className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
-                          >
-                            {copiedId === `msg-${c.id}` ? (
-                              <Check className="h-3.5 w-3.5 text-hills-green" />
-                            ) : (
-                              <Copy className="h-3.5 w-3.5" />
-                            )}
-                            Copy
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(c)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleToggle(c)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium hover:bg-hills-subtle"
-                          >
-                            {c.isActive ? (
-                              <>
-                                <PauseCircle className="h-3.5 w-3.5 text-amber-700" />
-                                Pause
-                              </>
-                            ) : (
-                              <>
-                                <PlayCircle className="h-3.5 w-3.5 text-hills-green" />
-                                Activate
-                              </>
-                            )}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget(c)}
-                            aria-label={`Delete ${c.code}`}
-                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-hills-danger hover:bg-red-100"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            Delete
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      {loading && items.length === 0 ? (
+        <TableSkeleton rows={4} cols={6} />
+      ) : filteredItems.length === 0 ? (
+        <EmptyState
+          title={
+            activeTab === 'vouchers'
+              ? 'No customer vouchers created yet'
+              : 'No coupons created yet'
+          }
+          description={
+            activeTab === 'vouchers'
+              ? 'Create a personal voucher code and share it with a specific customer via WhatsApp or SMS.'
+              : 'Create promotional codes like FRESH10 or MANGO100 to boost seasonal orders.'
+          }
+          actionLabel={activeTab === 'vouchers' ? 'Create Voucher' : 'Create Coupon'}
+          onAction={() => openCreateModal(activeTab === 'vouchers' ? 'voucher' : 'coupon')}
+        />
+      ) : (
+        <DataTable<CouponDto>
+          columns={((): TableColumn<CouponDto>[] => [
+            {
+              key: 'code',
+              header: 'Code & Type',
+              sortValue: (c) => c.code,
+              render: (c) => (
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-bold text-hills-text">
+                      {c.isVoucher ? (
+                        <Gift className="h-3.5 w-3.5 text-amber-600" />
+                      ) : (
+                        <Tag className="h-3.5 w-3.5 text-hills-green" />
+                      )}
+                      {c.code}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        c.isVoucher
+                          ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                          : 'bg-emerald-50 text-hills-green border border-emerald-200'
+                      }`}
+                    >
+                      {c.isVoucher ? 'Voucher' : 'Coupon'}
+                    </span>
+                  </div>
+                  {c.description ? (
+                    <p className="mt-0.5 text-xs text-hills-muted">{c.description}</p>
+                  ) : null}
+                  {c.endsAt ? (
+                    <p className="mt-0.5 text-[11px] text-hills-muted">
+                      Expires:{' '}
+                      {new Date(c.endsAt).toLocaleDateString('en-IN', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                      })}
+                    </p>
+                  ) : null}
+                </div>
+              ),
+            },
+            {
+              key: 'customer',
+              header: 'Assigned Customer',
+              sortValue: (c) => c.assignedCustomer?.fullName ?? null,
+              render: (c) =>
+                c.assignedCustomer ? (
+                  <div>
+                    <p className="inline-flex items-center gap-1 text-xs font-semibold text-hills-text">
+                      <User className="h-3 w-3 text-hills-green" />
+                      {c.assignedCustomer.fullName}
+                    </p>
+                    <p className="text-[11px] text-hills-secondary">
+                      {c.assignedCustomer.phone}
+                    </p>
+                  </div>
+                ) : (
+                  <span className="text-xs text-hills-muted">Any customer</span>
+                ),
+            },
+            {
+              key: 'discount',
+              header: 'Discount',
+              sortValue: (c) => c.value,
+              render: (c) => (
+                <div className="font-medium">
+                  <p>
+                    {c.type === 'PERCENTAGE'
+                      ? `${c.value}% off${c.maxDiscountMinor ? ` (max ${formatInrFromMinor(c.maxDiscountMinor)})` : ''}`
+                      : `${formatInrFromMinor(c.value)} flat off`}
+                  </p>
+                  <p className="text-[11px] text-hills-muted">
+                    {c.minOrderMinor > 0
+                      ? `Min order: ${formatInrFromMinor(c.minOrderMinor)}`
+                      : 'No min order'}
+                  </p>
+                </div>
+              ),
+            },
+            {
+              key: 'used',
+              header: 'Used',
+              align: 'right',
+              sortValue: (c) => c.usedCount,
+              render: (c) => (
+                <span className="tabular-nums">
+                  {c.usedCount}
+                  {c.usageLimit ? ` / ${c.usageLimit}` : ''}
+                </span>
+              ),
+            },
+            {
+              key: 'status',
+              header: 'Status',
+              sortValue: (c) => {
+                const isExpired = Boolean(c.endsAt && new Date(c.endsAt) < new Date());
+                const isUsedUp = c.usageLimit !== null && c.usedCount >= c.usageLimit;
+                return isUsedUp ? 1 : isExpired ? 2 : c.isActive ? 4 : 3;
+              },
+              render: (c) => {
+                const isExpired = Boolean(c.endsAt && new Date(c.endsAt) < new Date());
+                const isUsedUp = c.usageLimit !== null && c.usedCount >= c.usageLimit;
+                return (
+                  <div className="flex flex-col items-start gap-1">
+                    <StatusBadge
+                      label={
+                        isUsedUp
+                          ? 'Redeemed'
+                          : isExpired
+                            ? 'Expired'
+                            : c.isActive
+                              ? 'Active'
+                              : 'Paused'
+                      }
+                      tone={
+                        isUsedUp
+                          ? 'neutral'
+                          : isExpired
+                            ? 'amber'
+                            : c.isActive
+                              ? 'green'
+                              : 'neutral'
+                      }
+                    />
+                    {c.sharedAt ? (
+                      <span className="text-[10px] font-medium text-hills-green">
+                        Shared ✓
+                      </span>
+                    ) : null}
+                  </div>
+                );
+              },
+            },
+            {
+              key: 'actions',
+              header: 'Share & Actions',
+              align: 'right',
+              render: (c) => (
+                <div
+                  className="inline-flex flex-wrap items-center justify-end gap-1.5"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <button
+                    type="button"
+                    onClick={() => void handleShareWhatsApp(c)}
+                    title="Share via WhatsApp"
+                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-hills-green hover:bg-emerald-100"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    WhatsApp
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleCopyText(
+                        buildShareMessage(c),
+                        `msg-${c.id}`,
+                        `Copied share message for ${c.code}.`,
+                        c,
+                      )
+                    }
+                    title="Copy share message"
+                    className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+                  >
+                    {copiedId === `msg-${c.id}` ? (
+                      <Check className="h-3.5 w-3.5 text-hills-green" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                    Copy
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(c)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleToggle(c)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium hover:bg-hills-subtle"
+                  >
+                    {c.isActive ? (
+                      <>
+                        <PauseCircle className="h-3.5 w-3.5 text-amber-700" />
+                        Pause
+                      </>
+                    ) : (
+                      <>
+                        <PlayCircle className="h-3.5 w-3.5 text-hills-green" />
+                        Activate
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(c)}
+                    aria-label={`Delete ${c.code}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-hills-danger hover:bg-red-100"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete
+                  </button>
+                </div>
+              ),
+            },
+          ])()}
+          rows={filteredItems}
+          rowKey={(c) => c.id}
+          onRowClick={openEditModal}
+          clientPagination
+        />
+      )}
 
       <SlideOverDrawer
         open={drawerOpen}

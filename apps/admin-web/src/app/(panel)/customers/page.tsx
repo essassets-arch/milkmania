@@ -591,6 +591,7 @@ function CustomersInner() {
     {
       key: 'area',
       header: 'Area & Partner',
+      sortValue: (row) => row.zone?.name ?? row.assignedDeliveryBoy?.fullName ?? null,
       render: (row) => (
         <div>
           <p className="text-sm text-hills-text">
@@ -643,7 +644,7 @@ function CustomersInner() {
     },
     {
       key: 'actions',
-      header: '',
+      header: 'Actions',
       align: 'right',
       render: (row) => (
         <button

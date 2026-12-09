@@ -408,6 +408,7 @@ function CatalogInner() {
     {
       key: 'name',
       header: 'Product',
+      sortValue: (r) => r.name,
       render: (r) => (
         <div className="flex items-center gap-3">
           {r.imageUrl ? (
@@ -442,17 +443,20 @@ function CatalogInner() {
       key: 'price',
       header: 'Price',
       align: 'right',
+      sortValue: (r) => r.priceMinor,
       render: (r) => <span className="font-semibold">{r.priceFormatted}</span>,
     },
     {
       key: 'stock',
       header: 'Stock Left',
       align: 'right',
+      sortValue: (r) => r.stockQty,
       render: (r) => <span>{r.stockQty}</span>,
     },
     {
       key: 'status',
       header: 'Status',
+      sortValue: (r) => (r.isActive ? 1 : 0),
       render: (r) => (
         <StatusBadge
           label={r.isActive ? 'Active' : 'Hidden'}
@@ -462,7 +466,7 @@ function CatalogInner() {
     },
     {
       key: 'act',
-      header: '',
+      header: 'Actions',
       align: 'right',
       render: (r) => (
         <button
@@ -483,6 +487,7 @@ function CatalogInner() {
     {
       key: 'title',
       header: 'Banner',
+      sortValue: (r) => r.title,
       render: (r) => (
         <div className="flex items-center gap-3">
           {r.imageUrl ? (
@@ -518,6 +523,7 @@ function CatalogInner() {
     {
       key: 'target',
       header: 'Linked Product',
+      sortValue: (r) => r.targetProduct?.name ?? 'General promotion',
       render: (r) => (
         <span className="text-sm text-hills-text">
           {r.targetProduct
@@ -530,11 +536,13 @@ function CatalogInner() {
       key: 'order',
       header: 'Order',
       align: 'right',
+      sortValue: (r) => r.displayOrder,
       render: (r) => <span>{r.displayOrder}</span>,
     },
     {
       key: 'status',
       header: 'Status',
+      sortValue: (r) => (r.isActive ? 1 : 0),
       render: (r) => (
         <StatusBadge
           label={r.isActive ? 'Active' : 'Hidden'}
@@ -544,7 +552,7 @@ function CatalogInner() {
     },
     {
       key: 'act',
-      header: '',
+      header: 'Actions',
       align: 'right',
       render: (r) => (
         <button
@@ -642,6 +650,7 @@ function CatalogInner() {
             rows={products}
             rowKey={(r) => r.id}
             onRowClick={openEditProd}
+            clientPagination
           />
         )
       ) : banners.length === 0 ? (
@@ -657,6 +666,7 @@ function CatalogInner() {
           rows={banners}
           rowKey={(r) => r.id}
           onRowClick={openEditBanner}
+          clientPagination
         />
       )}
 

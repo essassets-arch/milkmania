@@ -320,6 +320,7 @@ function PaymentsInner() {
     {
       key: 'customer',
       header: 'Customer',
+      sortValue: (r) => r.customer.fullName,
       render: (r) => (
         <div>
           <p className="font-semibold text-hills-text">{r.customer.fullName}</p>
@@ -331,11 +332,13 @@ function PaymentsInner() {
       key: 'amount',
       header: 'Amount',
       align: 'right',
+      sortValue: (r) => r.amountMinor,
       render: (r) => <span className="font-semibold">{r.amountFormatted}</span>,
     },
     {
       key: 'note',
       header: 'Reference',
+      sortValue: (r) => r.referenceNote ?? null,
       render: (r) => (
         <span className="text-sm text-hills-secondary">
           {r.referenceNote || '—'}
@@ -345,6 +348,7 @@ function PaymentsInner() {
     {
       key: 'status',
       header: 'Status',
+      sortValue: (r) => P2P_STATUS_LABELS[r.status] ?? r.statusLabel,
       render: (r) => (
         <div className="flex flex-wrap items-center gap-1.5">
           <StatusBadge
@@ -360,6 +364,7 @@ function PaymentsInner() {
     {
       key: 'submitted',
       header: 'Submitted',
+      sortValue: (r) => new Date(r.createdAt).getTime(),
       render: (r) => (
         <span className="text-xs text-hills-muted">
           {formatIstDateTime(r.createdAt)}
@@ -368,7 +373,7 @@ function PaymentsInner() {
     },
     {
       key: 'act',
-      header: '',
+      header: 'Actions',
       align: 'right',
       render: (r) => (
         <button

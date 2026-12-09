@@ -5,7 +5,9 @@ import { HelpCircle, Plus, Trash2 } from 'lucide-react';
 import { v3AdminApi, type FaqAdminDto } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { DataTable, type TableColumn } from '@/components/ui/DataTable';
 import { useToast } from '@/components/ui/ToastProvider';
+import { EmptyState, TableSkeleton } from '@/components/ui/UiStates';
 
 export function FaqManagerPanel({
   onCountChange,
@@ -92,7 +94,7 @@ export function FaqManagerPanel({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <form
           onSubmit={handleAddFaq}
-          className="lg:col-span-5 rounded-2xl border border-hills-border bg-white p-5 space-y-3.5"
+          className="lg:col-span-4 rounded-2xl border border-hills-border bg-white p-5 space-y-3.5 self-start"
         >
           <div className="flex items-center gap-2">
             <HelpCircle className="h-5 w-5 text-hills-green" />
@@ -161,39 +163,74 @@ export function FaqManagerPanel({
           </button>
         </form>
 
-        <div className="lg:col-span-7 space-y-3">
+        <div className="lg:col-span-8 space-y-3">
           {loading ? (
-            <div className="rounded-2xl border border-hills-border bg-white p-8 text-center text-sm text-hills-muted">
-              Loading Help Center FAQs...
-            </div>
+            <TableSkeleton rows={4} cols={4} />
           ) : faqs.length === 0 ? (
-            <div className="rounded-2xl border border-hills-border bg-white p-8 text-center text-sm text-hills-muted">
-              No FAQs published yet. Add your first common customer question on the left.
-            </div>
+            <EmptyState
+              title="No FAQs published yet"
+              description="Add your first common customer question using the form on the left."
+            />
           ) : (
-            faqs.map((faq) => (
-              <div
-                key={faq.id}
-                className="flex items-start justify-between gap-3 rounded-2xl border border-hills-border bg-white p-4"
-              >
-                <div className="space-y-1">
-                  <span className="inline-block rounded-full bg-hills-green-soft px-2 py-0.5 text-[10px] font-bold text-hills-green">
-                    {faq.category}
-                  </span>
-                  <p className="text-sm font-bold text-hills-text">{faq.question}</p>
-                  <p className="text-xs leading-relaxed text-hills-secondary">{faq.answer}</p>
-                </div>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setDeleteTarget(faq)}
-                  aria-label={`Delete FAQ: ${faq.question}`}
-                  className="shrink-0 rounded-lg border border-red-200 p-1.5 text-hills-danger hover:bg-red-50 disabled:opacity-50"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            ))
+            <DataTable<FaqAdminDto>
+              columns={((): TableColumn<FaqAdminDto>[] => [
+                {
+                  key: 'category',
+                  header: 'Category',
+                  sortValue: (faq) => faq.category,
+                  render: (faq) => (
+                    <span className="inline-block rounded-full bg-hills-green-soft px-2.5 py-0.5 text-[11px] font-bold text-hills-green whitespace-nowrap">
+                      {faq.category}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'question',
+                  header: 'Question & Answer',
+                  sortValue: (faq) => faq.question,
+                  render: (faq) => (
+                    <div className="max-w-lg space-y-0.5">
+                      <p className="font-semibold text-hills-text">{faq.question}</p>
+                      <p className="text-xs leading-relaxed text-hills-secondary">
+                        {faq.answer}
+                      </p>
+                    </div>
+                  ),
+                },
+                {
+                  key: 'order',
+                  header: 'Order',
+                  align: 'right',
+                  sortValue: (faq) => faq.sortOrder,
+                  render: (faq) => (
+                    <span className="text-xs tabular-nums text-hills-muted">
+                      {faq.sortOrder}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'actions',
+                  header: 'Actions',
+                  align: 'right',
+                  render: (faq) => (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setDeleteTarget(faq)}
+                      aria-label={`Delete FAQ: ${faq.question}`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-hills-danger hover:bg-red-100 disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Remove
+                    </button>
+                  ),
+                },
+              ])()}
+              rows={faqs}
+              rowKey={(faq) => faq.id}
+              clientPagination
+              defaultPageSize={10}
+            />
           )}
         </div>
       </div>

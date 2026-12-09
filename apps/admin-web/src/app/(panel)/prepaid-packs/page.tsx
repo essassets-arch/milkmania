@@ -28,8 +28,11 @@ import { formatIstDateTime } from '@/lib/format';
 import type { DeliveryZoneDto } from '@/lib/types';
 import { FaqManagerPanel } from '@/components/cms/FaqManagerPanel';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { DataTable, type TableColumn } from '@/components/ui/DataTable';
 import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
+import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
+import { EmptyState, TableSkeleton } from '@/components/ui/UiStates';
 
 function toWhatsAppDigits(phone: string): string {
   const digits = phone.replace(/\D/g, '');
@@ -389,7 +392,7 @@ export default function PrepaidPacksAndPincodesPage() {
           {/* Create Prepaid Offer Form with Live Savings Preview */}
           <form
             onSubmit={handleCreatePack}
-            className="lg:col-span-5 rounded-2xl border border-hills-border bg-white p-5 space-y-3.5"
+            className="lg:col-span-4 rounded-2xl border border-hills-border bg-white p-5 space-y-3.5 self-start"
           >
             <div className="flex items-center gap-2">
               <Wallet className="h-5 w-5 text-hills-green" />
@@ -533,85 +536,150 @@ export default function PrepaidPacksAndPincodesPage() {
             </button>
           </form>
 
-          {/* Existing Prepaid Packs List */}
-          <div className="lg:col-span-7 space-y-3">
+          {/* Existing Prepaid Packs Table */}
+          <div className="lg:col-span-8 space-y-3">
             {loading ? (
-              <div className="rounded-2xl border border-hills-border bg-white p-8 text-center text-sm text-hills-muted">
-                Loading prepaid packs...
-              </div>
+              <TableSkeleton rows={4} cols={6} />
             ) : packs.length === 0 ? (
-              <div className="rounded-2xl border border-hills-border bg-white p-8 text-center text-sm text-hills-muted">
-                No prepaid packs yet. Create your first 30L Saver Pack on the left!
-              </div>
+              <EmptyState
+                title="No prepaid packs yet"
+                description="Create your first 30L Saver Pack using the form on the left."
+              />
             ) : (
-              packs.map((pack) => (
-                <div
-                  key={pack.id}
-                  className="flex flex-col justify-between gap-3 rounded-2xl border border-hills-border bg-white p-4 sm:flex-row sm:items-center"
-                >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-bold text-hills-text">{pack.title}</h3>
-                      {pack.badgeText ? (
-                        <span className="rounded-full bg-hills-green-soft px-2 py-0.5 text-[10px] font-bold text-hills-green">
-                          {pack.badgeText}
-                        </span>
-                      ) : null}
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                          pack.isActive
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-stone-200 text-stone-600'
-                        }`}
+              <DataTable<AdminPrepaidPackDto>
+                columns={((): TableColumn<AdminPrepaidPackDto>[] => [
+                  {
+                    key: 'title',
+                    header: 'Offer',
+                    sortValue: (pack) => pack.title,
+                    render: (pack) => (
+                      <div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-bold text-hills-text">{pack.title}</span>
+                          {pack.badgeText ? (
+                            <span className="rounded-full bg-hills-green-soft px-2 py-0.5 text-[10px] font-bold text-hills-green">
+                              {pack.badgeText}
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="text-[11px] text-hills-muted">
+                          Valid {pack.validityDays} days
+                        </p>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'litres',
+                    header: 'Litres',
+                    align: 'right',
+                    sortValue: (pack) => pack.litresIncluded,
+                    render: (pack) => (
+                      <span className="font-semibold tabular-nums text-hills-text">
+                        {pack.litresIncluded} L
+                      </span>
+                    ),
+                  },
+                  {
+                    key: 'price',
+                    header: 'Offer Price',
+                    align: 'right',
+                    sortValue: (pack) => pack.offerPriceMinor,
+                    render: (pack) => (
+                      <div>
+                        <p className="font-bold tabular-nums text-hills-brown">
+                          {pack.offerPriceFormatted}
+                        </p>
+                        <p className="text-[11px] text-hills-muted line-through">
+                          {pack.regularPriceFormatted}
+                        </p>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'savings',
+                    header: 'Savings',
+                    align: 'right',
+                    sortValue: (pack) => pack.savingsMinor,
+                    render: (pack) => (
+                      <div>
+                        <p className="font-bold tabular-nums text-hills-green">
+                          {pack.savingsFormatted}
+                        </p>
+                        <p className="text-[11px] text-hills-muted">
+                          {pack.effectiveUnitPriceFormatted}/L
+                        </p>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'purchased',
+                    header: 'Bought',
+                    align: 'right',
+                    sortValue: (pack) => pack.purchaseCount,
+                    render: (pack) => (
+                      <span className="font-medium tabular-nums text-hills-secondary">
+                        {pack.purchaseCount}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: 'status',
+                    header: 'Status',
+                    sortValue: (pack) => (pack.isActive ? 1 : 0),
+                    render: (pack) => (
+                      <StatusBadge
+                        label={pack.isActive ? 'Live' : 'Paused'}
+                        tone={pack.isActive ? 'green' : 'neutral'}
+                      />
+                    ),
+                  },
+                  {
+                    key: 'actions',
+                    header: 'Actions',
+                    align: 'right',
+                    render: (pack) => (
+                      <div
+                        className="inline-flex items-center justify-end gap-1.5"
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        {pack.isActive ? 'Live on Store' : 'Paused'}
-                      </span>
-                    </div>
-                    <p className="text-xs text-hills-secondary">
-                      <strong>{pack.litresIncluded}L</strong> · Regular{' '}
-                      <span className="line-through">{pack.regularPriceFormatted}</span> → Offer{' '}
-                      <strong className="text-hills-brown">{pack.offerPriceFormatted}</strong> ·{' '}
-                      <span className="font-bold text-hills-green">
-                        Save {pack.savingsFormatted} ({pack.effectiveUnitPriceFormatted}/L)
-                      </span>
-                    </p>
-                    <p className="text-[11px] text-hills-muted">
-                      Purchased {pack.purchaseCount} times · Valid {pack.validityDays} days
-                    </p>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => openEditPack(pack)}
-                      className="inline-flex items-center gap-1 rounded-xl border border-hills-border px-2.5 py-1.5 text-xs font-semibold text-hills-text hover:bg-hills-subtle"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleTogglePack(pack)}
-                      className="rounded-xl border border-hills-border px-3 py-1.5 text-xs font-semibold hover:bg-hills-subtle"
-                    >
-                      {pack.isActive ? 'Turn Off' : 'Turn On'}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        setDeleteTarget({ kind: 'PACK', id: pack.id, label: pack.title })
-                      }
-                      className="rounded-xl border border-red-200 p-1.5 text-hills-danger hover:bg-red-50"
-                      aria-label={`Delete ${pack.title}`}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-              ))
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => openEditPack(pack)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-semibold text-hills-text hover:bg-hills-subtle"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleTogglePack(pack)}
+                          className="rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-semibold hover:bg-hills-subtle"
+                        >
+                          {pack.isActive ? 'Pause' : 'Enable'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            setDeleteTarget({ kind: 'PACK', id: pack.id, label: pack.title })
+                          }
+                          className="rounded-lg border border-red-200 bg-red-50 p-1.5 text-hills-danger hover:bg-red-100"
+                          aria-label={`Delete ${pack.title}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ),
+                  },
+                ])()}
+                rows={packs}
+                rowKey={(pack) => pack.id}
+                onRowClick={openEditPack}
+                clientPagination
+                defaultPageSize={10}
+              />
             )}
           </div>
         </div>
@@ -716,66 +784,108 @@ export default function PrepaidPacksAndPincodesPage() {
             </div>
           </form>
 
-          <div className="lg:col-span-8 grid grid-cols-1 gap-2.5 sm:grid-cols-2 content-start">
-            {pincodes.map((pc) => (
-              <div
-                key={pc.id}
-                className="flex items-center justify-between gap-2 rounded-2xl border border-hills-border bg-white p-3.5"
-              >
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-extrabold text-hills-text tabular-nums">{pc.pincode}</p>
-                    {pc.zone ? (
-                      <span
-                        className="inline-flex items-center gap-1 rounded-full border border-hills-border bg-hills-canvas px-2 py-0.5 text-[10px] font-semibold text-hills-text"
+          <div className="lg:col-span-8">
+            {loading ? (
+              <TableSkeleton rows={5} cols={4} />
+            ) : pincodes.length === 0 ? (
+              <EmptyState
+                title="No serviceable pincodes yet"
+                description="Add 6-digit pincodes on the left to enable delivery availability checks and auto-route assignment."
+              />
+            ) : (
+              <DataTable<ServiceablePincodeDto>
+                columns={((): TableColumn<ServiceablePincodeDto>[] => [
+                  {
+                    key: 'pincode',
+                    header: 'Pincode',
+                    sortValue: (pc) => pc.pincode,
+                    render: (pc) => (
+                      <span className="font-extrabold tabular-nums text-hills-text">
+                        {pc.pincode}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: 'location',
+                    header: 'City & Area',
+                    sortValue: (pc) => [pc.city, pc.areaName].filter(Boolean).join(' '),
+                    render: (pc) => (
+                      <div>
+                        <p className="font-medium text-hills-text">{pc.city}</p>
+                        {pc.areaName ? (
+                          <p className="text-xs text-hills-secondary">{pc.areaName}</p>
+                        ) : null}
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'zone',
+                    header: 'Linked Delivery Area',
+                    sortValue: (pc) => pc.zone?.name ?? null,
+                    render: (pc) => (
+                      <div className="space-y-1.5 min-w-[180px]">
+                        {pc.zone ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-hills-border bg-hills-canvas px-2 py-0.5 text-[10px] font-semibold text-hills-text">
+                            <span
+                              className="h-2 w-2 rounded-full"
+                              style={{ backgroundColor: pc.zone.color }}
+                            />
+                            {pc.zone.name}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                            Not linked
+                          </span>
+                        )}
+                        {zones.length > 0 ? (
+                          <select
+                            aria-label={`Delivery area for pincode ${pc.pincode}`}
+                            disabled={busy}
+                            value={pc.zone?.id ?? ''}
+                            onChange={(e) => void handleLinkPincodeZone(pc, e.target.value)}
+                            className="block w-full rounded-lg border border-hills-border bg-white px-2 py-1 text-[11px] font-medium text-hills-text focus:border-hills-green focus:outline-none disabled:opacity-50"
+                          >
+                            <option value="">Link to a delivery area...</option>
+                            {zones.map((z) => (
+                              <option key={z.id} value={z.id}>
+                                {z.name}
+                                {z.assignedDeliveryBoy
+                                  ? ` · ${z.assignedDeliveryBoy.fullName}`
+                                  : ''}
+                              </option>
+                            ))}
+                          </select>
+                        ) : null}
+                      </div>
+                    ),
+                  },
+                  {
+                    key: 'actions',
+                    header: 'Actions',
+                    align: 'right',
+                    render: (pc) => (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          setDeleteTarget({ kind: 'PINCODE', id: pc.id, label: pc.pincode })
+                        }
+                        aria-label={`Remove pincode ${pc.pincode}`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-hills-danger hover:bg-red-100"
                       >
-                        <span
-                          className="h-2 w-2 rounded-full"
-                          style={{ backgroundColor: pc.zone.color }}
-                        />
-                        {pc.zone.name}
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                        Not linked to an area
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-hills-secondary">
-                    {pc.areaName ? `${pc.areaName}, ` : ''}
-                    {pc.city}
-                  </p>
-                  {zones.length > 0 ? (
-                    <select
-                      aria-label={`Delivery area for pincode ${pc.pincode}`}
-                      disabled={busy}
-                      value={pc.zone?.id ?? ''}
-                      onChange={(e) => void handleLinkPincodeZone(pc, e.target.value)}
-                      className="w-full rounded-lg border border-hills-border bg-hills-canvas/60 px-2 py-1 text-[11px] font-medium text-hills-text focus:border-hills-green focus:bg-white focus:outline-none disabled:opacity-50"
-                    >
-                      <option value="">Link to a delivery area...</option>
-                      {zones.map((z) => (
-                        <option key={z.id} value={z.id}>
-                          {z.name}
-                          {z.assignedDeliveryBoy ? ` · ${z.assignedDeliveryBoy.fullName}` : ''}
-                        </option>
-                      ))}
-                    </select>
-                  ) : null}
-                </div>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    setDeleteTarget({ kind: 'PINCODE', id: pc.id, label: pc.pincode })
-                  }
-                  aria-label={`Remove pincode ${pc.pincode}`}
-                  className="rounded-lg border border-red-200 p-1.5 text-hills-danger hover:bg-red-50"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Remove
+                      </button>
+                    ),
+                  },
+                ])()}
+                rows={pincodes}
+                rowKey={(pc) => pc.id}
+                defaultSort={{ key: 'pincode', order: 'asc' }}
+                clientPagination
+                defaultPageSize={10}
+              />
+            )}
           </div>
         </div>
       ) : null}
@@ -963,41 +1073,68 @@ export default function PrepaidPacksAndPincodesPage() {
             No waitlist requests yet.
           </p>
         ) : (
-          <div className="space-y-2.5">
-            {waitlistRows.map((w) => {
-              const digits = toWhatsAppDigits(w.phone);
-              const msg = `Hi ${w.fullName || 'there'}, thank you for your interest in Organic HILLS™ fresh farm milk for pincode ${w.pincode}! We're expanding our morning delivery route and will notify you as soon as your area opens.`;
-              return (
-                <div
-                  key={w.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-hills-border bg-hills-canvas/50 p-3.5"
-                >
+          <DataTable<PincodeWaitlistDto>
+            columns={((): TableColumn<PincodeWaitlistDto>[] => [
+              {
+                key: 'pincode',
+                header: 'Pincode',
+                sortValue: (w) => w.pincode,
+                render: (w) => (
+                  <span className="rounded-md bg-hills-green-soft px-2 py-0.5 text-xs font-extrabold tabular-nums text-hills-green">
+                    {w.pincode}
+                  </span>
+                ),
+              },
+              {
+                key: 'customer',
+                header: 'Customer',
+                sortValue: (w) => w.fullName || 'Interested Customer',
+                render: (w) => (
                   <div>
-                    <div className="flex items-center gap-2">
-                      <span className="rounded-md bg-hills-green-soft px-2 py-0.5 text-xs font-extrabold tabular-nums text-hills-green">
-                        {w.pincode}
-                      </span>
-                      <p className="text-sm font-semibold text-hills-text">
-                        {w.fullName || 'Interested Customer'}
-                      </p>
-                    </div>
-                    <p className="mt-0.5 text-xs text-hills-secondary">
-                      {w.phone} · {formatIstDateTime(w.createdAt)}
+                    <p className="font-semibold text-hills-text">
+                      {w.fullName || 'Interested Customer'}
                     </p>
+                    <p className="text-xs text-hills-secondary">{w.phone}</p>
                   </div>
-                  <a
-                    href={`https://wa.me/${digits}?text=${encodeURIComponent(msg)}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-hills-green hover:bg-emerald-100"
-                  >
-                    <MessageCircle className="h-3.5 w-3.5" />
-                    WhatsApp
-                  </a>
-                </div>
-              );
-            })}
-          </div>
+                ),
+              },
+              {
+                key: 'requested',
+                header: 'Requested On',
+                sortValue: (w) => new Date(w.createdAt).getTime(),
+                render: (w) => (
+                  <span className="text-xs text-hills-muted">
+                    {formatIstDateTime(w.createdAt)}
+                  </span>
+                ),
+              },
+              {
+                key: 'actions',
+                header: 'Actions',
+                align: 'right',
+                render: (w) => {
+                  const digits = toWhatsAppDigits(w.phone);
+                  const msg = `Hi ${w.fullName || 'there'}, thank you for your interest in Organic HILLS™ fresh farm milk for pincode ${w.pincode}! We're expanding our morning delivery route and will notify you as soon as your area opens.`;
+                  return (
+                    <a
+                      href={`https://wa.me/${digits}?text=${encodeURIComponent(msg)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-hills-green hover:bg-emerald-100"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      WhatsApp
+                    </a>
+                  );
+                },
+              },
+            ])()}
+            rows={waitlistRows}
+            rowKey={(w) => w.id}
+            defaultSort={{ key: 'requested', order: 'desc' }}
+            clientPagination
+            defaultPageSize={25}
+          />
         )}
       </SlideOverDrawer>
 

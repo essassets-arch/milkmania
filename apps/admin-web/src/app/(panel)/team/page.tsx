@@ -6,6 +6,7 @@ import { STAFF_PERMISSION_LABELS, STAFF_PERMISSIONS } from '@milkmania/shared';
 import { teamApi, type StaffRoleDto, type StaffUserDto } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { DataTable, type TableColumn } from '@/components/ui/DataTable';
 import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
@@ -258,15 +259,19 @@ export default function TeamPage() {
 
       {errorMsg ? <ErrorBanner message={errorMsg} onRetry={() => void loadAll()} /> : null}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="space-y-6">
         {/* Custom Roles */}
-        <div className="rounded-2xl border border-hills-border bg-hills-surface p-5 space-y-4">
-          <div className="flex items-center gap-2">
-            <Shield className="h-5 w-5 text-hills-green" />
-            <h2 className="text-base font-semibold text-hills-text">Custom Roles ({roles.length})</h2>
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Shield className="h-5 w-5 text-hills-green" />
+              <h2 className="text-base font-semibold text-hills-text">
+                Custom Roles ({roles.length})
+              </h2>
+            </div>
           </div>
           {loading ? (
-            <TableSkeleton rows={3} cols={2} />
+            <TableSkeleton rows={3} cols={4} />
           ) : roles.length === 0 ? (
             <EmptyState
               title="No custom roles yet"
@@ -275,19 +280,62 @@ export default function TeamPage() {
               onAction={openCreateRole}
             />
           ) : (
-            <div className="space-y-3">
-              {roles.map((r) => (
-                <div key={r.id} className="rounded-xl border border-hills-border bg-hills-canvas/40 p-3.5 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
+            <DataTable<StaffRoleDto>
+              columns={((): TableColumn<StaffRoleDto>[] => [
+                {
+                  key: 'name',
+                  header: 'Role Name',
+                  sortValue: (r) => r.name,
+                  render: (r) => (
                     <div>
                       <p className="font-semibold text-hills-text">{r.name}</p>
-                      <span className="text-xs text-hills-muted">{r._count?.users ?? 0} users</span>
+                      {r.description ? (
+                        <p className="text-xs text-hills-secondary">{r.description}</p>
+                      ) : null}
                     </div>
-                    <div className="flex items-center gap-1.5">
+                  ),
+                },
+                {
+                  key: 'permissions',
+                  header: 'Allowed Permissions',
+                  sortValue: (r) => r.permissions.length,
+                  render: (r) => (
+                    <div className="flex flex-wrap gap-1.5">
+                      {r.permissions.map((p) => (
+                        <span
+                          key={p}
+                          className="rounded-full bg-hills-green-soft px-2 py-0.5 text-[11px] font-medium text-hills-green"
+                        >
+                          {STAFF_PERMISSION_LABELS[p] ?? p}
+                        </span>
+                      ))}
+                    </div>
+                  ),
+                },
+                {
+                  key: 'users',
+                  header: 'Users',
+                  align: 'right',
+                  sortValue: (r) => r._count?.users ?? 0,
+                  render: (r) => (
+                    <span className="font-semibold tabular-nums text-hills-text">
+                      {r._count?.users ?? 0}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'actions',
+                  header: 'Actions',
+                  align: 'right',
+                  render: (r) => (
+                    <div
+                      className="inline-flex items-center justify-end gap-1.5"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <button
                         type="button"
                         onClick={() => openEditRole(r)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+                        className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
                       >
                         <Pencil className="h-3 w-3" />
                         Edit
@@ -295,35 +343,32 @@ export default function TeamPage() {
                       <button
                         type="button"
                         onClick={() => setDeleteRoleTarget(r)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-xs font-medium text-hills-danger hover:bg-red-100"
+                        className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-hills-danger hover:bg-red-100"
                         aria-label={`Delete role ${r.name}`}
                       >
                         <Trash2 className="h-3 w-3" />
+                        Delete
                       </button>
                     </div>
-                  </div>
-                  {r.description ? <p className="text-xs text-hills-secondary">{r.description}</p> : null}
-                  <div className="flex flex-wrap gap-1.5">
-                    {r.permissions.map((p) => (
-                      <span
-                        key={p}
-                        className="rounded-full bg-hills-green-soft px-2 py-0.5 text-[11px] font-medium text-hills-green"
-                      >
-                        {STAFF_PERMISSION_LABELS[p] ?? p}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
+                  ),
+                },
+              ])()}
+              rows={roles}
+              rowKey={(r) => r.id}
+              onRowClick={openEditRole}
+              clientPagination
+              defaultPageSize={10}
+            />
           )}
-        </div>
+        </section>
 
         {/* Sub-Users */}
-        <div className="rounded-2xl border border-hills-border bg-hills-surface p-5 space-y-4">
-          <h2 className="text-base font-semibold text-hills-text">Sub-Users ({staff.length})</h2>
+        <section className="space-y-3">
+          <h2 className="text-base font-semibold text-hills-text">
+            Sub-Users ({staff.length})
+          </h2>
           {loading ? (
-            <TableSkeleton rows={3} cols={3} />
+            <TableSkeleton rows={3} cols={5} />
           ) : staff.length === 0 ? (
             <EmptyState
               title="No sub-users added yet"
@@ -332,79 +377,111 @@ export default function TeamPage() {
               onAction={openCreateStaff}
             />
           ) : (
-            <div className="space-y-3">
-              {staff.map((u) => (
-                <div
-                  key={u.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hills-border bg-hills-canvas/40 p-3.5"
-                >
-                  <div>
-                    <p className="font-semibold text-hills-text">{u.fullName}</p>
-                    <p className="text-xs text-hills-secondary">
-                      {u.phone} {u.email ? `· ${u.email}` : ''}
-                    </p>
-                    <p className="mt-1 text-xs font-medium text-hills-green">
-                      Role: {u.staffRole?.name ?? 'Unassigned'}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
+            <DataTable<StaffUserDto>
+              columns={((): TableColumn<StaffUserDto>[] => [
+                {
+                  key: 'name',
+                  header: 'Team Member',
+                  sortValue: (u) => u.fullName,
+                  render: (u) => (
+                    <div>
+                      <p className="font-semibold text-hills-text">{u.fullName}</p>
+                      <p className="text-xs text-hills-secondary">
+                        {u.phone} {u.email ? `· ${u.email}` : ''}
+                      </p>
+                    </div>
+                  ),
+                },
+                {
+                  key: 'role',
+                  header: 'Assigned Role',
+                  sortValue: (u) => u.staffRole?.name ?? null,
+                  render: (u) => (
+                    <span className="inline-flex items-center rounded-full bg-hills-green-soft px-2.5 py-0.5 text-xs font-semibold text-hills-green">
+                      {u.staffRole?.name ?? 'Unassigned'}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'status',
+                  header: 'Status',
+                  sortValue: (u) => (u.isActive ? 1 : 0),
+                  render: (u) => (
                     <StatusBadge
                       label={u.isActive ? 'Active' : 'Paused'}
                       tone={u.isActive ? 'green' : 'neutral'}
                     />
-                    <button
-                      type="button"
-                      onClick={() => openEditStaff(u)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+                  ),
+                },
+                {
+                  key: 'actions',
+                  header: 'Actions',
+                  align: 'right',
+                  render: (u) => (
+                    <div
+                      className="inline-flex flex-wrap items-center justify-end gap-1.5"
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      <Pencil className="h-3 w-3" />
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      disabled={togglingStaffId === u.id}
-                      onClick={async () => {
-                        if (togglingStaffId) return;
-                        setTogglingStaffId(u.id);
-                        try {
-                          await teamApi.toggleStaff(u.id, !u.isActive);
-                          showToast(
-                            `${u.fullName} is now ${u.isActive ? 'paused' : 'active'}.`,
-                          );
-                          await loadAll();
-                        } catch (err) {
-                          showToast(
-                            err instanceof ApiClientError
-                              ? err.userMessage
-                              : 'Could not update team member status.',
-                            'error',
-                          );
-                        } finally {
-                          setTogglingStaffId(null);
-                        }
-                      }}
-                      className="rounded-lg border border-hills-border bg-white px-2.5 py-1 text-xs font-medium disabled:opacity-50"
-                    >
-                      {togglingStaffId === u.id
-                        ? 'Updating...'
-                        : u.isActive
-                          ? 'Pause'
-                          : 'Enable'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteStaffTarget(u)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-xs font-medium text-hills-danger hover:bg-red-100"
-                      aria-label={`Remove ${u.fullName}`}
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
+                      <button
+                        type="button"
+                        onClick={() => openEditStaff(u)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+                      >
+                        <Pencil className="h-3 w-3" />
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={togglingStaffId === u.id}
+                        onClick={async () => {
+                          if (togglingStaffId) return;
+                          setTogglingStaffId(u.id);
+                          try {
+                            await teamApi.toggleStaff(u.id, !u.isActive);
+                            showToast(
+                              `${u.fullName} is now ${u.isActive ? 'paused' : 'active'}.`,
+                            );
+                            await loadAll();
+                          } catch (err) {
+                            showToast(
+                              err instanceof ApiClientError
+                                ? err.userMessage
+                                : 'Could not update team member status.',
+                              'error',
+                            );
+                          } finally {
+                            setTogglingStaffId(null);
+                          }
+                        }}
+                        className="rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium hover:bg-hills-subtle disabled:opacity-50"
+                      >
+                        {togglingStaffId === u.id
+                          ? 'Updating...'
+                          : u.isActive
+                            ? 'Pause'
+                            : 'Enable'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteStaffTarget(u)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-hills-danger hover:bg-red-100"
+                        aria-label={`Remove ${u.fullName}`}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        Delete
+                      </button>
+                    </div>
+                  ),
+                },
+              ])()}
+              rows={staff}
+              rowKey={(u) => u.id}
+              onRowClick={openEditStaff}
+              clientPagination
+              defaultPageSize={10}
+            />
           )}
-        </div>
+        </section>
       </div>
 
       {/* Create / Edit Role Drawer */}

@@ -346,6 +346,7 @@ function OrdersInner() {
     {
       key: 'order',
       header: 'Order',
+      sortValue: (r) => new Date(r.createdAt).getTime(),
       render: (r) => (
         <div>
           <p className="font-semibold text-hills-text">{r.orderNumber}</p>
@@ -356,6 +357,7 @@ function OrdersInner() {
     {
       key: 'customer',
       header: 'Customer',
+      sortValue: (r) => r.customer.fullName,
       render: (r) => (
         <div>
           <p className="font-medium text-hills-text">{r.customer.fullName}</p>
@@ -366,6 +368,7 @@ function OrdersInner() {
     {
       key: 'items',
       header: 'Items',
+      sortValue: (r) => r.items.reduce((sum, i) => sum + i.quantity, 0),
       render: (r) => (
         <div className="flex flex-wrap gap-1.5">
           {r.items.map((i) => {
@@ -390,6 +393,9 @@ function OrdersInner() {
     {
       key: 'payment',
       header: 'Payment',
+      sortValue: (r) =>
+        r.paymentMethodLabel ??
+        (r.paymentMethod ? PAYMENT_METHOD_LABELS[r.paymentMethod] : 'Cash on Delivery'),
       render: (r) => (
         <div className="space-y-0.5">
           <p className="text-xs font-medium text-hills-text">
@@ -406,6 +412,7 @@ function OrdersInner() {
       key: 'total',
       header: 'Total',
       align: 'right',
+      sortValue: (r) => r.totalAmountMinor,
       render: (r) => (
         <div>
           <p className="font-semibold tabular-nums">{r.totalAmountFormatted}</p>
@@ -418,6 +425,7 @@ function OrdersInner() {
     {
       key: 'status',
       header: 'Status',
+      sortValue: (r) => ORDER_STATUS_LABELS[r.status] ?? r.statusLabel,
       render: (r) => (
         <StatusBadge
           label={ORDER_STATUS_LABELS[r.status] ?? r.statusLabel}
@@ -427,7 +435,7 @@ function OrdersInner() {
     },
     {
       key: 'act',
-      header: '',
+      header: 'Actions',
       align: 'right',
       render: (r) => (
         <button
