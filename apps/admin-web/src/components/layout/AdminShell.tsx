@@ -756,7 +756,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1400px] min-w-0 flex-1 px-3 py-4 sm:px-6 sm:py-6">
+        <main className="w-full min-w-0 flex-1 px-4 py-4 sm:px-6 sm:py-6">
           {children}
         </main>
       </div>

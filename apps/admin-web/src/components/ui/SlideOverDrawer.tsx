@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowLeft, X } from 'lucide-react';
 
 export function SlideOverDrawer({
@@ -10,7 +11,6 @@ export function SlideOverDrawer({
   subtitle,
   children,
   footer,
-  widthClass = 'max-w-5xl',
 }: {
   open: boolean;
   onClose: () => void;
@@ -41,25 +41,16 @@ export function SlideOverDrawer({
 
   if (!open) return null;
 
-  // Ensure legacy narrow widthClass callers (e.g., max-w-md / max-w-xl / max-w-2xl)
-  // still enjoy a spacious full-screen form layout.
-  const resolvedContainerWidth =
-    widthClass === 'max-w-6xl' || widthClass === 'max-w-7xl' || widthClass === 'max-w-full'
-      ? widthClass
-      : 'max-w-5xl';
-
-  return (
+  const content = (
     <div
-      className="fixed inset-0 z-[70] flex flex-col bg-hills-canvas"
+      className="fixed inset-0 z-[70] !m-0 flex h-dvh w-screen flex-col bg-hills-surface"
       role="dialog"
       aria-modal="true"
       aria-label={title}
     >
-      {/* Sticky Full-Screen Header */}
-      <header className="shrink-0 border-b border-hills-border bg-hills-surface shadow-xs">
-        <div
-          className={`mx-auto flex w-full ${resolvedContainerWidth} items-center justify-between gap-4 px-4 py-3.5 sm:px-6`}
-        >
+      {/* Sticky Edge-to-Edge Full-Screen Header */}
+      <header className="shrink-0 border-b border-hills-border bg-hills-surface">
+        <div className="flex w-full items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -94,23 +85,26 @@ export function SlideOverDrawer({
         </div>
       </header>
 
-      {/* Full-Screen Scrollable Form Body */}
-      <div className="no-scrollbar flex-1 overflow-y-auto overscroll-contain px-4 py-6 sm:px-6 sm:py-8">
-        <div
-          className={`mx-auto w-full ${resolvedContainerWidth} rounded-2xl border border-hills-border bg-hills-surface p-5 shadow-sm sm:p-8`}
-        >
+      {/* Edge-to-Edge Full-Width Scrollable Form Body */}
+      <div className="no-scrollbar flex-1 overflow-y-auto overscroll-contain bg-hills-surface">
+        <div className="w-full px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
           {children}
         </div>
       </div>
 
-      {/* Optional Sticky Full-Screen Footer */}
+      {/* Optional Sticky Edge-to-Edge Footer */}
       {footer ? (
-        <footer className="shrink-0 border-t border-hills-border bg-hills-surface/95 backdrop-blur-xs">
-          <div className={`mx-auto w-full ${resolvedContainerWidth} px-4 py-3.5 sm:px-6`}>
+        <footer className="shrink-0 border-t border-hills-border bg-hills-canvas/60">
+          <div className="w-full px-4 py-3.5 sm:px-6 lg:px-8">
             {footer}
           </div>
         </footer>
       ) : null}
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(content, document.body);
+  }
+  return content;
 }
