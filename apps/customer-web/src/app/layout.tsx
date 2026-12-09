@@ -1,13 +1,13 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import React from 'react';
 import { CookieConsentBanner } from '@/components/CookieConsentBanner';
 import { StoreProvider } from '@/components/StoreContext';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Organic HILLS™ — Fresh Farm Milk, A2 Desi Ghee & Organic Produce',
+  title: 'Organic HILLS™ — Fresh Gir Cow A2 Milk, Bilona Ghee & Farm Harvest',
   description:
-    'Daily morning cow milk delivery, traditionally churned desi A2 ghee, farm-fresh organic vegetables, and seasonal fruits from Organic HILLS.',
+    'Daily morning A2 cow milk delivery, traditionally hand-churned Bilona desi ghee, organic vegetables, and seasonal farm fruits from Organic HILLS™.',
   alternates: {
     languages: {
       'en-IN': '/',
@@ -16,13 +16,20 @@ export const metadata: Metadata = {
     },
   },
   openGraph: {
-    title: 'Organic HILLS™ — Fresh Farm Milk, A2 Desi Ghee & Organic Produce',
+    title: 'Organic HILLS™ — Fresh Gir Cow A2 Milk, Bilona Ghee & Farm Harvest',
     description:
-      'Pure farm-to-doorstep cow milk subscriptions, A2 ghee, and organic produce.',
+      'Pure farm-to-doorstep A2 cow milk subscriptions, Bilona ghee, and organic farm produce.',
     type: 'website',
     locale: 'en_IN',
     siteName: 'Organic HILLS™',
   },
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: '#056340',
 };
 
 const ORG_JSON_LD = {
@@ -30,7 +37,7 @@ const ORG_JSON_LD = {
   '@type': 'LocalBusiness',
   name: 'Organic HILLS™',
   description:
-    'Daily farm-fresh cow milk delivery, A2 ghee, organic vegetables, and seasonal fruits.',
+    'Daily farm-fresh A2 cow milk delivery, Bilona desi ghee, organic vegetables, and seasonal farm fruits.',
   priceRange: '₹₹',
   areaServed: 'IN',
 };
@@ -43,10 +50,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
           rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,300..600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
         />
       </head>
-      <body className="min-h-screen bg-hills-canvas font-sans text-hills-text antialiased">
+      <body className="min-h-screen bg-white font-sans text-hills-text antialiased">
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(ORG_JSON_LD) }}

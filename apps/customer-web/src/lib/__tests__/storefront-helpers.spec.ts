@@ -1,0 +1,148 @@
+import { describe, expect, it } from 'vitest';
+import type { PublicCatalogProduct } from '../store-api';
+import {
+  computeBundleSummary,
+  computeFreeDeliveryProgress,
+  filterAndSortProducts,
+  pickCrossSellProducts,
+} from '../storefront-helpers';
+
+function makeProduct(overrides: Partial<PublicCatalogProduct> & { id: string }): PublicCatalogProduct {
+  return {
+    id: overrides.id,
+    name: overrides.name ?? `Product ${overrides.id}`,
+    category: overrides.category ?? 'DAIRY',
+    categoryLabel: overrides.categoryLabel ?? 'Dairy & Ghee',
+    unitLabel: overrides.unitLabel ?? '500 ml',
+    description: overrides.description ?? 'Fresh farm produce',
+    priceMinor: overrides.priceMinor ?? 50000,
+    priceFormatted: overrides.priceFormatted ?? '₹500.00',
+    mrpMinor: overrides.mrpMinor,
+    mrpFormatted: overrides.mrpFormatted,
+    discountPercent: overrides.discountPercent,
+    stockQty: overrides.stockQty ?? 10,
+    allowCod: overrides.allowCod ?? true,
+    allowPartialCod: overrides.allowPartialCod ?? false,
+    partialCodBps: overrides.partialCodBps ?? 0,
+    minOrderQty: overrides.minOrderQty ?? 1,
+    minOrderAmountMinor: overrides.minOrderAmountMinor ?? 0,
+    imageUrl: overrides.imageUrl ?? null,
+    averageRating: overrides.averageRating,
+    reviewCount: overrides.reviewCount,
+  };
+}
+
+describe('storefront-helpers', () => {
+  it('computes integer-paise bundle summary and savings accurately', () => {
+    const ghee = makeProduct({ id: 'ghee', priceMinor: 149900, mrpMinor: 169900 });
+    const honey = makeProduct({ id: 'honey', priceMinor: 45000, mrpMinor: 50000 });
+
+    const partial = computeBundleSummary([ghee, honey, null], 3);
+    expect(partial.itemCount).toBe(2);
+    expect(partial.totalMinor).toBe(194900);
+    expect(partial.totalMrpMinor).toBe(219900);
+    expect(partial.savingsMinor).toBe(25000);
+    expect(partial.isComplete).toBe(false);
+    expect(partial.fillPercent).toBe(67);
+
+    const full = computeBundleSummary([ghee, honey, honey], 3);
+    expect(full.isComplete).toBe(true);
+    expect(full.fillPercent).toBe(100);
+    expect(full.totalMinor).toBe(239900);
+  });
+
+  it('filters by category, saved wishlist, stock, price ceiling, search, and sorts cleanly', () => {
+    const products: PublicCatalogProduct[] = [
+      makeProduct({
+        id: 'a',
+        name: 'A2 Gir Cow Bilona Ghee',
+        category: 'DAIRY',
+        priceMinor: 149900,
+        discountPercent: 12,
+        averageRating: 4.9,
+        reviewCount: 40,
+      }),
+      makeProduct({
+        id: 'b',
+        name: 'Organic Farm Tomatoes',
+        category: 'VEGETABLES',
+        priceMinor: 8500,
+        discountPercent: 20,
+        averageRating: 4.5,
+        reviewCount: 12,
+      }),
+      makeProduct({
+        id: 'c',
+        name: 'Kesar Gir Mangoes',
+        category: 'FRUITS',
+        priceMinor: 95000,
+        stockQty: 0,
+        discountPercent: 5,
+        averageRating: 5.0,
+        reviewCount: 3,
+      }),
+    ];
+
+    expect(
+      filterAndSortProducts(products, {
+        category: 'ALL',
+        inStockOnly: true,
+        maxPriceMinor: 50000,
+      }).map((p) => p.id),
+    ).toEqual(['b']);
+
+    expect(
+      filterAndSortProducts(products, {
+        category: 'SAVED',
+        wishlistIds: ['a', 'c'],
+        sortBy: 'PRICE_ASC',
+      }).map((p) => p.id),
+    ).toEqual(['c', 'a']);
+
+    expect(
+      filterAndSortProducts(products, {
+        category: 'ALL',
+        searchQuery: 'bilona',
+      }).map((p) => p.id),
+    ).toEqual(['a']);
+
+    expect(
+      filterAndSortProducts(products, {
+        category: 'ALL',
+        sortBy: 'RATING',
+      }).map((p) => p.id),
+    ).toEqual(['c', 'a', 'b']);
+  });
+
+  it('picks in-stock cross-sell products excluding items already in the cart', () => {
+    const products = [
+      makeProduct({ id: 'in-cart', category: 'DAIRY', stockQty: 5, averageRating: 5 }),
+      makeProduct({ id: 'sold-out', category: 'DAIRY', stockQty: 0, averageRating: 5 }),
+      makeProduct({ id: 'veg', category: 'VEGETABLES', stockQty: 8, averageRating: 4.8 }),
+      makeProduct({ id: 'ghee-2', category: 'DAIRY', stockQty: 4, averageRating: 4.7 }),
+    ];
+
+    const recs = pickCrossSellProducts(products, { 'in-cart': 2 }, 3);
+    expect(recs.map((p) => p.id)).toEqual(['ghee-2', 'veg']);
+  });
+
+  it('calculates free-delivery progress strictly in integer paise', () => {
+    expect(computeFreeDeliveryProgress(25000, 50000)).toEqual({
+      unlocked: false,
+      remainingMinor: 25000,
+      percent: 50,
+    });
+
+    expect(computeFreeDeliveryProgress(50000, 50000)).toEqual({
+      unlocked: true,
+      remainingMinor: 0,
+      percent: 100,
+    });
+
+    expect(computeFreeDeliveryProgress(0, 0)).toEqual({
+      unlocked: true,
+      remainingMinor: 0,
+      percent: 100,
+    });
+  });
+});

@@ -1,29 +1,35 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
+  ArrowRight,
+  ArrowUp,
   CalendarDays,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Clock,
   Globe,
+  Headphones,
   Leaf,
   LifeBuoy,
   LogOut,
   MapPin,
+  Menu,
+  MessageCircle,
   Package,
+  Search,
   ShieldCheck,
   ShoppingBag,
-  Star,
   Store,
-  Truck,
   User,
   Wallet,
+  X,
 } from 'lucide-react';
 import { formatInrFromMinor, STORE_TRANSLATIONS } from '@milkmania/shared';
-import { resolvePublicAsset } from '@/lib/env';
+import { resolvePublicAsset, resolveStoreMediaUrl } from '@/lib/env';
+import type { PublicCatalogProduct } from '@/lib/store-api';
 import { useStore } from '@/components/StoreContext';
 import { AuthOtpModal } from '@/components/AuthOtpModal';
 import { CartCheckoutDrawer } from '@/components/CartCheckoutDrawer';
@@ -34,24 +40,222 @@ export function FreshnessAnnouncementBar() {
   const cutoff = catalog?.operationalRules.cutoffLabel ?? '7:00 PM IST';
   const freeThreshold = catalog?.businessProfile?.freeDeliveryThresholdMinor ?? 50000;
 
+  const items = [
+    freeThreshold > 0
+      ? `Free Delivery on Store Orders above ${formatInrFromMinor(freeThreshold)}`
+      : 'Free Morning Farm-to-Doorstep Delivery',
+    'Fresh Gir Cow A2 Milk Dropped Daily 5:30 AM – 7:30 AM',
+    `Pause or Edit Milk Calendar Daily Before ${cutoff}`,
+    '100% Pure Single-Origin Farm Produce · Zero Preservatives',
+  ];
+
   return (
-    <div className="bg-hills-forest text-emerald-50">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-5 gap-y-1 px-3 py-2 text-[11px] font-medium sm:justify-between sm:px-5 sm:text-xs">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex h-2 w-2 rounded-full bg-emerald-400" />
-          <span>Farm-fresh morning doorstep drop · 5:30 AM – 7:30 AM</span>
-        </div>
-        <div className="hidden items-center gap-4 md:flex">
-          <span className="inline-flex items-center gap-1 text-amber-200">
-            <Clock className="h-3.5 w-3.5" />
-            Edit milk plan daily before {cutoff}
-          </span>
-          {freeThreshold > 0 ? (
-            <span className="inline-flex items-center gap-1 text-emerald-200">
-              <Truck className="h-3.5 w-3.5" />
-              Free store delivery above {formatInrFromMinor(freeThreshold)}
+    <div className="overflow-hidden bg-[#056340] py-2 text-white">
+      <div className="animate-oh-marquee items-center gap-10 whitespace-nowrap text-xs font-medium tracking-wide sm:text-[13px]">
+        {[...items, ...items].map((msg, idx) => (
+          <span key={idx} className="inline-flex items-center gap-3">
+            <span>{msg}</span>
+            <span className="text-emerald-300/70" aria-hidden="true">
+              •
             </span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function PredictiveSearchModal({
+  open,
+  onClose,
+}: {
+  open: boolean;
+  onClose: () => void;
+}) {
+  const { catalog, cart, adjustCart } = useStore();
+  const [query, setQuery] = useState('');
+
+  const matchingProducts = useMemo<PublicCatalogProduct[]>(() => {
+    const all = catalog?.products ?? [];
+    const q = query.trim().toLowerCase();
+    if (!q) return all.slice(0, 6);
+    return all
+      .filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.categoryLabel.toLowerCase().includes(q) ||
+          p.unitLabel.toLowerCase().includes(q) ||
+          (p.description ?? '').toLowerCase().includes(q),
+      )
+      .slice(0, 8);
+  }, [catalog?.products, query]);
+
+  const matchingPouches = useMemo(() => {
+    const all = catalog?.milkPouches ?? [];
+    const q = query.trim().toLowerCase();
+    if (!q) return all.slice(0, 3);
+    return all.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        (p.description ?? '').toLowerCase().includes(q) ||
+        'milk a2 cow'.includes(q),
+    );
+  }, [catalog?.milkPouches, query]);
+
+  if (!open) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center bg-[#00422B]/50 px-3 pt-16 backdrop-blur-sm sm:pt-24"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Search Organic HILLS store"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-2xl overflow-hidden rounded-3xl border border-hills-border bg-white shadow-elevated animate-fade-up"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center gap-2.5 border-b border-hills-border px-4 py-3.5">
+          <Search className="h-5 w-5 shrink-0 text-[#056340]" />
+          <input
+            type="search"
+            autoFocus
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search A2 milk, bilona ghee, vegetables, fruits..."
+            aria-label="Search Organic HILLS products"
+            className="w-full bg-transparent text-base text-hills-text placeholder:text-hills-muted focus:outline-none sm:text-sm"
+          />
+          {query ? (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              className="rounded-lg px-2 py-1 text-xs font-semibold text-hills-muted hover:bg-hills-subtle"
+            >
+              Clear
+            </button>
           ) : null}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close search"
+            className="rounded-xl p-1.5 text-hills-muted hover:bg-hills-subtle"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="max-h-[68vh] space-y-5 overflow-y-auto p-4 sm:p-5">
+          {matchingPouches.length > 0 ? (
+            <div className="space-y-2">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#056340]">
+                Daily Farm Milk Subscriptions
+              </p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {matchingPouches.map((pouch) => (
+                  <Link
+                    key={pouch.id}
+                    href="/milk-plan"
+                    onClick={onClose}
+                    className="flex items-center justify-between gap-3 rounded-2xl border border-[#056340]/20 bg-[#FFFFF0] p-3 transition hover:border-[#056340]"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-display text-sm font-semibold italic text-[#056340]">
+                        {pouch.name}
+                      </p>
+                      <p className="text-xs font-bold tabular-nums text-hills-text">
+                        {pouch.priceFormatted}
+                      </p>
+                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#A03315] px-3 py-1 text-[11px] font-bold text-white">
+                      Milk Plan
+                      <ArrowRight className="h-3 w-3" />
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#A03315]">
+                {query.trim() ? `Matching Farm Products (${matchingProducts.length})` : 'Popular Farm Essentials'}
+              </p>
+              <Link
+                href={query.trim() ? `/shop?q=${encodeURIComponent(query.trim())}` : '/shop'}
+                onClick={onClose}
+                className="text-xs font-bold text-[#056340] hover:underline"
+              >
+                View All in Shop →
+              </Link>
+            </div>
+
+            {matchingProducts.length === 0 ? (
+              <p className="rounded-2xl border border-hills-border bg-hills-subtle/50 p-6 text-center text-sm text-hills-secondary">
+                No products matched &ldquo;{query}&rdquo;. Try searching for ghee, paneer, vegetables, or fruits.
+              </p>
+            ) : (
+              <div className="divide-y divide-hills-border/80 rounded-2xl border border-hills-border bg-white">
+                {matchingProducts.map((product) => {
+                  const imgSrc = resolveStoreMediaUrl(product.imageUrl);
+                  const qty = cart[product.id] ?? 0;
+                  return (
+                    <div
+                      key={product.id}
+                      className="flex items-center justify-between gap-3 p-3 hover:bg-[#FFFFF0]/60"
+                    >
+                      <Link
+                        href={`/shop?q=${encodeURIComponent(product.name)}`}
+                        onClick={onClose}
+                        className="flex min-w-0 flex-1 items-center gap-3"
+                      >
+                        <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-[#A03315]/25 bg-[#F5EFE6]">
+                          {imgSrc ? (
+                            <img
+                              src={imgSrc}
+                              alt={product.name}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center">
+                              <Leaf className="h-5 w-5 text-[#056340]/50" />
+                            </div>
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="truncate font-display text-sm font-semibold italic text-[#056340]">
+                            {product.name}
+                          </p>
+                          <p className="text-xs text-hills-muted">
+                            {product.unitLabel} ·{' '}
+                            <strong className="tabular-nums text-hills-text">
+                              {product.priceFormatted}
+                            </strong>
+                          </p>
+                        </div>
+                      </Link>
+                      <button
+                        type="button"
+                        disabled={product.stockQty <= 0}
+                        onClick={() =>
+                          adjustCart(product.id, product.minOrderQty, product.minOrderQty)
+                        }
+                        className="btn-terra shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold disabled:opacity-45"
+                      >
+                        {product.stockQty <= 0
+                          ? 'Sold Out'
+                          : qty > 0
+                            ? `In Cart (${qty})`
+                            : 'Add'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -73,13 +277,16 @@ export function StoreHeader() {
   } = useStore();
 
   const t = STORE_TRANSLATIONS[locale];
-  const isHome = pathname === '/' || pathname === '/store';
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+
+  const isShop = pathname.includes('/shop');
   const isMilkPlan = pathname.includes('/milk-plan');
+  const isAbout = pathname.includes('/about');
+  const isDeliveryAreas = pathname.includes('/delivery-areas');
   const isOrders = pathname.includes('/orders');
   const isReviews = pathname.includes('/reviews');
-  const isSupport = pathname.includes('/support');
-
-  const [signingOut, setSigningOut] = useState(false);
 
   const handleSignOut = async () => {
     if (signingOut) return;
@@ -91,17 +298,14 @@ export function StoreHeader() {
     }
   };
 
-  const ordersNavLabel =
-    locale === 'gu' ? 'ઓર્ડર અને વોલેટ' : locale === 'hi' ? 'ऑर्डर और वॉलेट' : 'Orders & Wallet';
-  const reviewsNavLabel =
-    locale === 'gu' ? 'રિવ્યુ' : locale === 'hi' ? 'रिव्यू' : 'Reviews';
-
   const navItems = [
-    { href: '/', label: t.farmStore, active: isHome },
-    { href: '/milk-plan', label: t.milkCalendar, active: isMilkPlan },
-    { href: '/orders', label: ordersNavLabel, active: isOrders },
-    { href: '/reviews', label: reviewsNavLabel, active: isReviews },
-    { href: '/support', label: t.billsHelp, active: isSupport },
+    { href: '/shop', label: 'Shop', active: isShop },
+    { href: '/milk-plan', label: 'A2 Milk', active: isMilkPlan },
+    { href: '/shop?category=DAIRY', label: 'A2 Ghee & Dairy', active: false },
+    { href: '/about', label: 'About Us', active: isAbout },
+    { href: '/delivery-areas', label: 'Delivery Areas', active: isDeliveryAreas },
+    { href: '/reviews', label: 'Reviews', active: isReviews },
+    { href: '/orders', label: 'Orders', active: isOrders },
   ];
 
   const locationLabel = checkedPincode
@@ -117,325 +321,588 @@ export function StoreHeader() {
     : '';
 
   return (
-    <header className="sticky top-0 z-30 border-b border-hills-border/80 bg-hills-canvas/90 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-3 sm:h-[72px] sm:gap-3 sm:px-4">
-        {/* Brand + Pincode Location Pill */}
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
-          <Link href="/" className="flex shrink-0 items-center gap-2 group sm:gap-2.5">
-            <img
-              src={resolvePublicAsset('/brand/organic-hills-emblem-square-512.png')}
-              alt="Organic HILLS"
-              className="h-8 w-8 shrink-0 rounded-xl border border-hills-border bg-white object-contain p-0.5 shadow-soft transition group-hover:scale-105 sm:h-10 sm:w-10"
-            />
-            <div className="min-w-0 leading-tight">
-              <p className="font-display whitespace-nowrap text-[14px] font-bold tracking-tight text-hills-brown sm:text-lg">
-                Organic HILLS™
-              </p>
-              <p className="hidden text-[10px] font-semibold text-hills-green sm:block">
-                || सर्वे संतु निरामया ||
-              </p>
-            </div>
-          </Link>
-
-          <button
-            type="button"
-            onClick={openPincodeModal}
-            title="Set or check your delivery pincode"
-            className={`hidden shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-semibold transition sm:inline-flex ${
-              checkedPincode?.serviceable
-                ? 'border-emerald-200 bg-hills-green-soft/80 text-hills-forest hover:bg-hills-green-soft'
-                : 'border-hills-border bg-white text-hills-secondary hover:border-hills-green/50 hover:text-hills-text'
-            }`}
-          >
-            <MapPin className="h-3.5 w-3.5 shrink-0 text-hills-green" />
-            <span className="max-w-[96px] truncate">{locationLabel}</span>
-            <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
-          </button>
-        </div>
-
-        {/* Center Desktop Navigation (xl+ single-line, zero wrap) */}
-        <nav
-          aria-label="Storefront navigation"
-          className="hidden shrink-0 items-center gap-0.5 xl:flex"
-        >
-          {navItems.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`whitespace-nowrap rounded-full px-2.5 py-1.5 text-[13px] font-semibold transition ${
-                item.active
-                  ? 'bg-hills-green-soft text-hills-forest'
-                  : 'text-hills-secondary hover:bg-hills-subtle/70 hover:text-hills-text'
-              }`}
-            >
-              {item.label}
-            </Link>
-          ))}
-        </nav>
-
-        {/* Right Utility Actions */}
-        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-          {/* Compact mobile pincode trigger */}
-          <button
-            type="button"
-            onClick={openPincodeModal}
-            aria-label="Check delivery pincode"
-            className="inline-flex items-center justify-center rounded-xl border border-hills-border bg-white p-1.5 text-hills-green hover:bg-hills-subtle sm:hidden"
-          >
-            <MapPin className="h-4 w-4" />
-          </button>
-
-          {/* Language Switcher */}
-          <button
-            type="button"
-            onClick={() => setLocale(locale === 'en' ? 'gu' : locale === 'gu' ? 'hi' : 'en')}
-            title="Switch language (English / ગુજરાતી / हिन्दी)"
-            className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-hills-border bg-white px-2 py-1.5 text-[11px] font-bold text-hills-brown transition hover:bg-hills-subtle sm:px-2.5 sm:text-xs"
-          >
-            <Globe className="hidden h-3.5 w-3.5 text-hills-green sm:inline" />
-            <span>{locale === 'en' ? 'EN' : locale === 'gu' ? 'ગુજ' : 'हिं'}</span>
-          </button>
-
-          {/* Wallet Pill */}
-          {user?.customerProfile ? (
-            <Link
-              href="/orders"
-              title="Wallet Balance & Payments"
-              className="hidden shrink-0 items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-900 transition hover:bg-emerald-100 md:inline-flex"
-            >
-              <Wallet className="h-3.5 w-3.5 text-hills-green" />
-              <span className="whitespace-nowrap tabular-nums">
-                {formatInrFromMinor(user.customerProfile.balanceMinor)}
-              </span>
-            </Link>
-          ) : null}
-
-          {/* Basket Button */}
-          <button
-            type="button"
-            onClick={openCart}
-            aria-label="Open farm basket"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-hills-border bg-white px-2 py-1.5 text-xs font-bold text-hills-text shadow-soft transition hover:border-hills-green/50 hover:bg-hills-green-soft/40 sm:px-3 sm:text-xs"
-          >
-            <ShoppingBag className="h-4 w-4 shrink-0 text-hills-green" />
-            <span className="hidden whitespace-nowrap min-[440px]:inline">{t.cart}</span>
-            {totalCartCount > 0 ? (
-              <span className="rounded-full bg-hills-green px-1.5 py-0.5 text-[11px] font-extrabold leading-none text-white tabular-nums">
-                {totalCartCount}
-              </span>
-            ) : null}
-          </button>
-
-          {/* Auth Controls */}
-          {user ? (
-            <div className="flex shrink-0 items-center gap-1">
-              <Link
-                href="/orders"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green-soft px-2.5 py-1.5 text-xs font-bold text-hills-forest transition hover:bg-emerald-100"
-              >
-                <User className="h-3.5 w-3.5 shrink-0 text-hills-green" />
-                <span className="max-w-[68px] truncate whitespace-nowrap">
-                  {accountDisplayName}
-                </span>
-              </Link>
-              <button
-                type="button"
-                disabled={signingOut}
-                onClick={() => void handleSignOut()}
-                title="Sign out"
-                aria-label="Sign out"
-                className="inline-flex items-center justify-center rounded-xl border border-hills-border bg-white p-1.5 text-hills-secondary transition hover:border-red-200 hover:bg-red-50 hover:text-hills-danger disabled:opacity-50"
-              >
-                <LogOut className="h-4 w-4" />
-              </button>
-            </div>
-          ) : (
+    <>
+      <header className="sticky top-0 z-30 border-b border-hills-border/90 bg-white/98 shadow-[0_2px_12px_rgba(16,16,16,0.04)] backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-[1380px] items-center justify-between gap-2 px-3 sm:h-[78px] sm:gap-4 sm:px-6">
+          {/* Left: Mobile Hamburger + Brand Logo + Pincode Pill */}
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <button
               type="button"
-              onClick={() => openAuthModal({ step: 'PHONE' })}
-              className="whitespace-nowrap rounded-xl bg-hills-green px-2.5 py-1.5 text-xs font-bold text-white shadow-soft transition hover:bg-hills-green-hover sm:px-3.5"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open menu"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-hills-border bg-white text-[#056340] hover:bg-hills-subtle xl:hidden"
             >
-              {t.signIn}
+              <Menu className="h-5 w-5" />
             </button>
-          )}
-        </div>
-      </div>
 
-      {/* Tablet / Compact Laptop Nav Row (visible md..xl when center nav is hidden) */}
-      <div className="hidden border-t border-hills-border/60 bg-white/75 px-4 py-1.5 md:flex xl:hidden">
-        <div className="mx-auto flex max-w-6xl items-center justify-center gap-2">
-          {navItems.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`whitespace-nowrap rounded-full px-3.5 py-1 text-xs font-semibold transition ${
-                item.active
-                  ? 'bg-hills-green-soft text-hills-forest'
-                  : 'text-hills-secondary hover:bg-hills-subtle/70'
+            <Link href="/" className="group flex shrink-0 items-center gap-2 sm:gap-2.5">
+              <img
+                src={resolvePublicAsset('/brand/organic-hills-emblem-square-512.png')}
+                alt="Organic HILLS"
+                className="h-9 w-9 shrink-0 rounded-xl border border-hills-border bg-white object-contain p-0.5 transition group-hover:scale-105 sm:h-11 sm:w-11"
+              />
+              <div className="min-w-0 leading-tight">
+                <p className="font-display whitespace-nowrap text-[16px] font-bold tracking-tight text-[#056340] sm:text-xl">
+                  Organic HILLS™
+                </p>
+                <p className="hidden text-[10px] font-semibold tracking-wider text-[#A03315] sm:block">
+                  PURE FARM TO HOME
+                </p>
+              </div>
+            </Link>
+
+            <button
+              type="button"
+              onClick={openPincodeModal}
+              title="Set or check your delivery pincode"
+              className={`hidden shrink-0 items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-semibold transition md:inline-flex ${
+                checkedPincode?.serviceable
+                  ? 'border-[#056340]/30 bg-[#E7F4EE] text-[#00422B] hover:bg-emerald-100'
+                  : 'border-hills-border bg-[#FFFFF0] text-hills-secondary hover:border-[#A03315] hover:text-[#A03315]'
               }`}
             >
-              {item.label}
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-[#A03315]" />
+              <span className="max-w-[100px] truncate">{locationLabel}</span>
+              <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
+            </button>
+          </div>
+
+          {/* Center: Clean Flat GauNeeti-Style Nav Links (xl+) */}
+          <nav
+            aria-label="Storefront navigation"
+            className="hidden items-center gap-5 xl:flex"
+          >
+            {navItems.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`relative whitespace-nowrap py-2 text-[14px] font-semibold transition ${
+                  item.active
+                    ? 'text-[#A03315] after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:rounded-full after:bg-[#A03315]'
+                    : 'text-[#00422B] hover:text-[#A03315]'
+                }`}
+              >
+                {item.label}
+              </Link>
+            ))}
+          </nav>
+
+          {/* Right Utility Cluster */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+            {/* Help / Contact Link */}
+            <Link
+              href="/support"
+              className="hidden items-center gap-1 text-xs font-bold uppercase tracking-wide text-[#A03315] underline-offset-4 hover:underline 2xl:inline-flex"
+            >
+              <Headphones className="h-3.5 w-3.5" />
+              <span>How Can We Help?</span>
             </Link>
-          ))}
+
+            {/* Mobile Pincode Trigger */}
+            <button
+              type="button"
+              onClick={openPincodeModal}
+              aria-label="Check delivery pincode"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-hills-border bg-white text-[#A03315] hover:bg-hills-subtle md:hidden"
+            >
+              <MapPin className="h-4 w-4" />
+            </button>
+
+            {/* Search Button */}
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              aria-label="Search products"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-hills-border bg-white px-2.5 text-xs font-bold uppercase tracking-wide text-[#00422B] transition hover:border-[#056340] hover:text-[#056340] sm:px-3.5"
+            >
+              <Search className="h-4 w-4" />
+              <span className="hidden sm:inline">Search</span>
+            </button>
+
+            {/* Language Switcher */}
+            <button
+              type="button"
+              onClick={() => setLocale(locale === 'en' ? 'gu' : locale === 'gu' ? 'hi' : 'en')}
+              title="Switch language (English / ગુજરાતી / हिन्दी)"
+              className="hidden h-9 shrink-0 items-center gap-1 rounded-full border border-hills-border bg-white px-2.5 text-xs font-bold text-[#00422B] transition hover:border-[#056340] sm:inline-flex"
+            >
+              <Globe className="h-3.5 w-3.5 text-[#056340]" />
+              <span>{locale === 'en' ? 'EN' : locale === 'gu' ? 'ગુજ' : 'हिं'}</span>
+            </button>
+
+            {/* Wallet Pill */}
+            {user?.customerProfile ? (
+              <Link
+                href="/orders"
+                title="Wallet Balance & Payments"
+                className="hidden h-9 shrink-0 items-center gap-1 rounded-full border border-[#056340]/25 bg-[#E7F4EE] px-3 text-xs font-bold text-[#00422B] transition hover:bg-emerald-100 lg:inline-flex"
+              >
+                <Wallet className="h-3.5 w-3.5 text-[#056340]" />
+                <span className="whitespace-nowrap tabular-nums">
+                  {formatInrFromMinor(user.customerProfile.balanceMinor)}
+                </span>
+              </Link>
+            ) : null}
+
+            {/* Account / OTP Sign In */}
+            {user ? (
+              <div className="flex shrink-0 items-center gap-1">
+                <Link
+                  href="/orders"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#056340]/25 bg-[#E7F4EE] px-2.5 text-xs font-bold text-[#00422B] transition hover:bg-emerald-100 sm:px-3"
+                >
+                  <User className="h-3.5 w-3.5 shrink-0 text-[#056340]" />
+                  <span className="hidden max-w-[70px] truncate sm:inline">
+                    {accountDisplayName}
+                  </span>
+                </Link>
+                <button
+                  type="button"
+                  disabled={signingOut}
+                  onClick={() => void handleSignOut()}
+                  title="Sign out"
+                  aria-label="Sign out"
+                  className="hidden h-9 w-9 items-center justify-center rounded-full border border-hills-border bg-white text-hills-secondary transition hover:border-red-200 hover:bg-red-50 hover:text-hills-danger sm:inline-flex"
+                >
+                  <LogOut className="h-4 w-4" />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => openAuthModal({ step: 'PHONE' })}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#056340] bg-white px-3 text-xs font-bold text-[#056340] transition hover:bg-[#056340] hover:text-white"
+              >
+                <User className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{t.signIn}</span>
+              </button>
+            )}
+
+            {/* Basket Button */}
+            <button
+              type="button"
+              onClick={openCart}
+              aria-label="Open farm basket"
+              className="relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#056340] px-3 text-xs font-bold text-white shadow-soft transition hover:bg-[#00422B] sm:px-3.5"
+            >
+              <ShoppingBag className="h-4 w-4 shrink-0" />
+              <span className="hidden sm:inline">Basket</span>
+              {totalCartCount > 0 ? (
+                <span className="rounded-full bg-[#A03315] px-1.5 py-0.5 text-[11px] font-extrabold leading-none text-white tabular-nums">
+                  {totalCartCount}
+                </span>
+              ) : null}
+            </button>
+          </div>
         </div>
-      </div>
-    </header>
+      </header>
+
+      {/* Mobile Slide-Out Menu Drawer */}
+      {mobileMenuOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex bg-[#00422B]/50 backdrop-blur-sm xl:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Storefront menu"
+          onClick={() => setMobileMenuOpen(false)}
+        >
+          <div
+            className="flex h-full w-80 max-w-[85vw] flex-col bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-hills-border px-5 py-4">
+              <div className="flex items-center gap-2.5">
+                <img
+                  src={resolvePublicAsset('/brand/organic-hills-emblem-square-512.png')}
+                  alt="Organic HILLS"
+                  className="h-9 w-9 rounded-xl border border-hills-border p-0.5 object-contain"
+                />
+                <div>
+                  <p className="font-display text-base font-bold text-[#056340]">
+                    Organic HILLS™
+                  </p>
+                  <p className="text-[10px] font-semibold text-[#A03315]">PURE FARM TO HOME</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Close menu"
+                className="rounded-xl p-1.5 text-hills-muted hover:bg-hills-subtle"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-1 overflow-y-auto p-4">
+              {navItems.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`flex items-center justify-between rounded-2xl px-4 py-3 text-sm font-bold transition ${
+                    item.active
+                      ? 'bg-[#FFF0E0] text-[#A03315]'
+                      : 'text-[#00422B] hover:bg-hills-subtle'
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  <ChevronRight className="h-4 w-4 opacity-50" />
+                </Link>
+              ))}
+              <Link
+                href="/support"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center justify-between rounded-2xl px-4 py-3 text-sm font-bold text-[#00422B] hover:bg-hills-subtle"
+              >
+                <span>Help Desk &amp; Monthly Bills</span>
+                <ChevronRight className="h-4 w-4 opacity-50" />
+              </Link>
+            </div>
+
+            <div className="space-y-2.5 border-t border-hills-border bg-[#FFFFF0] p-4">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  openPincodeModal();
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#056340]/30 bg-white px-3 py-2.5 text-xs font-bold text-[#056340]"
+              >
+                <MapPin className="h-4 w-4 text-[#A03315]" />
+                Delivering to: {locationLabel}
+              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLocale(locale === 'en' ? 'gu' : locale === 'gu' ? 'hi' : 'en')
+                  }
+                  className="flex-1 rounded-xl border border-hills-border bg-white py-2 text-xs font-bold text-[#00422B]"
+                >
+                  Language: {locale === 'en' ? 'English' : locale === 'gu' ? 'ગુજરાતી' : 'हिन्दी'}
+                </button>
+                {user ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      void handleSignOut();
+                    }}
+                    className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-hills-danger"
+                  >
+                    Sign Out
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      <PredictiveSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
+    </>
   );
 }
 
 export function StoreFooter() {
   const { catalog, openPincodeModal } = useStore();
   const profile = catalog?.businessProfile;
-  const cutoff = catalog?.operationalRules.cutoffLabel ?? '7:00 PM IST';
+  const [subEmail, setSubEmail] = useState('');
+  const [subscribed, setSubscribed] = useState(false);
+
+  const handleSubscribe = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!subEmail.trim()) return;
+    setSubscribed(true);
+    setSubEmail('');
+  };
 
   return (
-    <footer className="mt-12 bg-hills-forest text-emerald-50/90">
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:py-14">
-        <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4">
-          {/* Brand Column */}
-          <div className="space-y-3.5">
-            <div className="flex items-center gap-3">
-              <img
-                src={resolvePublicAsset('/brand/organic-hills-emblem-square-512.png')}
-                alt="Organic HILLS"
-                className="h-11 w-11 rounded-2xl bg-white p-1 object-contain shadow-sm"
-              />
-              <div>
-                <p className="font-display text-lg font-bold text-white">
-                  {profile?.businessName ?? 'Organic HILLS™'}
-                </p>
-                <p className="text-[11px] font-semibold text-amber-300">
-                  || सर्वे संतु निरामया ||
-                </p>
-              </div>
-            </div>
-            <p className="text-xs leading-relaxed text-emerald-100/80">
-              Pure single-origin Gir farm milk, traditionally churned A2 bilona ghee, and seasonal
-              organic produce delivered chilled from our farms to your doorstep every morning.
-            </p>
-            <button
-              type="button"
-              onClick={openPincodeModal}
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-white/20"
-            >
-              <MapPin className="h-3.5 w-3.5 text-amber-300" />
-              Check Your Delivery Pincode
-            </button>
-          </div>
-
-          {/* Explore */}
-          <div className="space-y-3">
-            <p className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
-              Explore Farm Store
-            </p>
-            <ul className="space-y-2 text-xs">
-              <li>
-                <Link href="/#milk-pouches" className="hover:text-white hover:underline">
-                  Daily Farm Milk Pouches
-                </Link>
-              </li>
-              <li>
-                <Link href="/#prepaid-packs" className="hover:text-white hover:underline">
-                  Prepaid Milk Saver Packs
-                </Link>
-              </li>
-              <li>
-                <Link href="/#farm-catalog" className="hover:text-white hover:underline">
-                  Desi Ghee &amp; Organic Produce
-                </Link>
-              </li>
-              <li>
-                <Link href="/milk-plan" className="hover:text-white hover:underline">
-                  Interactive Milk Calendar
-                </Link>
-              </li>
-              <li>
-                <Link href="/reviews" className="hover:text-white hover:underline">
-                  Customer Reviews &amp; Stories
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          {/* Customer Care */}
-          <div className="space-y-3">
-            <p className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
-              Account &amp; Support
-            </p>
-            <ul className="space-y-2 text-xs">
-              <li>
-                <Link href="/orders" className="hover:text-white hover:underline">
-                  Track Orders &amp; Invoices
-                </Link>
-              </li>
-              <li>
-                <Link href="/orders" className="hover:text-white hover:underline">
-                  Wallet Balance &amp; Vouchers
-                </Link>
-              </li>
-              <li>
-                <Link href="/support" className="hover:text-white hover:underline">
-                  Monthly Milk Statement PDF
-                </Link>
-              </li>
-              <li>
-                <Link href="/support" className="hover:text-white hover:underline">
-                  Help Desk &amp; Store Rules
-                </Link>
-              </li>
-              <li>
-                <Link href="/privacy" className="hover:text-white hover:underline">
-                  Privacy, Cookies &amp; Permissions
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          {/* Farm Promise & Compliance */}
-          <div className="space-y-3">
-            <p className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
-              Our Morning Promise
-            </p>
-            <div className="space-y-2 text-xs text-emerald-100/85">
-              <p className="flex items-start gap-2">
-                <Leaf className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-300" />
-                <span>Zero preservatives, zero hormones, zero middlemen.</span>
+    <footer className="mt-12 bg-[#A2C4ED] text-[#00422B]">
+      {/* Top Bento Content Container */}
+      <div className="mx-auto max-w-[1380px] px-4 pt-12 sm:px-6 sm:pt-14">
+        {/* Top Row: Logo + Newsletter Bar */}
+        <div className="flex flex-col items-start justify-between gap-6 pb-8 lg:flex-row lg:items-center">
+          <Link href="/" className="flex items-center gap-3">
+            <img
+              src={resolvePublicAsset('/brand/organic-hills-emblem-square-512.png')}
+              alt="Organic HILLS"
+              className="h-14 w-14 rounded-2xl border border-white/60 bg-white object-contain p-1 shadow-soft"
+            />
+            <div>
+              <p className="font-display text-2xl font-bold text-[#00422B]">
+                {profile?.businessName ?? 'Organic HILLS™'}
               </p>
-              <p className="flex items-start gap-2">
-                <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
-                <span>Pause or edit tomorrow&apos;s milk before {cutoff}.</span>
-              </p>
-              <p className="flex items-start gap-2">
-                <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-300" />
-                <span>Transparent monthly billing with instant PDF statements.</span>
+              <p className="text-xs font-bold tracking-wide text-[#056340]">
+                || सर्वे संतु निरामया || · BACK TO PURE LIVING
               </p>
             </div>
-            {(profile?.fssaiNumber || profile?.gstNumber) ? (
-              <div className="pt-2 flex flex-wrap gap-2">
-                {profile.fssaiNumber ? (
-                  <span className="rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-100">
-                    FSSAI: {profile.fssaiNumber}
-                  </span>
-                ) : null}
-                {profile.gstNumber ? (
-                  <span className="rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-100">
-                    GSTIN: {profile.gstNumber}
-                  </span>
-                ) : null}
+          </Link>
+
+          <div className="w-full max-w-lg space-y-2 lg:text-right">
+            <p className="text-sm font-semibold text-white drop-shadow-[0_1px_1px_rgba(0,66,43,0.2)]">
+              Join our farm family for fresh harvest alerts &amp; seasonal offers.
+            </p>
+            {subscribed ? (
+              <div className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#056340] shadow-soft">
+                <CheckCircle2 className="h-4 w-4 text-[#056340]" />
+                Thank you! You&apos;re subscribed to Organic HILLS™ farm updates.
               </div>
-            ) : null}
+            ) : (
+              <form
+                onSubmit={handleSubscribe}
+                className="flex flex-col gap-2 sm:flex-row sm:justify-end"
+              >
+                <input
+                  type="email"
+                  required
+                  value={subEmail}
+                  onChange={(e) => setSubEmail(e.target.value)}
+                  placeholder="Enter your email address *"
+                  aria-label="Email for newsletter"
+                  className="min-h-[44px] flex-1 rounded-full border border-[#00422B] bg-white px-4 py-2 text-sm text-[#101010] placeholder:text-hills-muted focus:outline-none focus:ring-2 focus:ring-[#056340]/30"
+                />
+                <button
+                  type="submit"
+                  className="btn-terra min-h-[44px] shrink-0 rounded-full px-6 py-2 text-sm font-bold shadow-soft"
+                >
+                  Subscribe
+                </button>
+              </form>
+            )}
           </div>
         </div>
 
-        <div className="mt-10 flex flex-col items-center justify-between gap-2 border-t border-white/15 pt-6 text-[11px] text-emerald-200/75 sm:flex-row">
-          <p>
-            © {new Date().getFullYear()} {profile?.businessName ?? 'Organic HILLS™'}. All rights
-            reserved.
-          </p>
-          <p>Crafted for pure, honest Indian households.</p>
+        {/* Main 3-Block Bento Row */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          {/* Block 1: Dark Forest Green 3-Column Links Card */}
+          <div className="grid grid-cols-1 gap-8 rounded-3xl bg-[#056340] p-7 text-white shadow-elevated sm:grid-cols-3 lg:col-span-7 lg:p-9">
+            <div className="space-y-3">
+              <p className="font-display text-lg font-medium italic text-white">Categories</p>
+              <ul className="space-y-2.5 text-sm text-emerald-50/90">
+                <li>
+                  <Link href="/milk-plan" className="hover:text-amber-200 hover:underline">
+                    Fresh A2 Cow Milk
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/shop?category=DAIRY" className="hover:text-amber-200 hover:underline">
+                    A2 Bilona Ghee &amp; Dairy
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/shop?category=VEGETABLES"
+                    className="hover:text-amber-200 hover:underline"
+                  >
+                    Organic Vegetables
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/shop?category=FRUITS" className="hover:text-amber-200 hover:underline">
+                    Fresh Seasonal Fruits
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/#prepaid-packs" className="hover:text-amber-200 hover:underline">
+                    Prepaid Saver Packs
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            <div className="space-y-3">
+              <p className="font-display text-lg font-medium italic text-white">Quick Links</p>
+              <ul className="space-y-2.5 text-sm text-emerald-50/90">
+                <li>
+                  <Link href="/" className="hover:text-amber-200 hover:underline">
+                    Home
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/shop" className="hover:text-amber-200 hover:underline">
+                    Shop All Harvest
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/about" className="hover:text-amber-200 hover:underline">
+                    About Organic HILLS™
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/delivery-areas" className="hover:text-amber-200 hover:underline">
+                    Delivery Areas
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/reviews" className="hover:text-amber-200 hover:underline">
+                    Customer Reviews
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/orders" className="hover:text-amber-200 hover:underline">
+                    Orders &amp; Wallet
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            <div className="space-y-3">
+              <p className="font-display text-lg font-medium italic text-white">
+                Support &amp; Policies
+              </p>
+              <ul className="space-y-2.5 text-sm text-emerald-50/90">
+                <li>
+                  <Link href="/support" className="hover:text-amber-200 hover:underline">
+                    Help Desk &amp; FAQs
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/support" className="hover:text-amber-200 hover:underline">
+                    Monthly Milk Bills PDF
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/privacy" className="hover:text-amber-200 hover:underline">
+                    Privacy &amp; Cookie Policy
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/support" className="hover:text-amber-200 hover:underline">
+                    Shipping &amp; Return Rules
+                  </Link>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          {/* Block 2: White Terracotta-Bordered Farm Contact & FSSAI Card */}
+          <div className="flex flex-col justify-between space-y-5 rounded-3xl border border-[#A03315] bg-white p-7 text-[#056340] shadow-soft lg:col-span-4">
+            <div className="space-y-3.5 text-sm">
+              <div>
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#A03315]">
+                  Our Farm Promise
+                </p>
+                <p className="mt-1 leading-relaxed text-[#00422B]">
+                  Single-origin Gir farm milk, traditionally hand-churned A2 Bilona ghee, and clean
+                  organic produce chilled within hours of harvest.
+                </p>
+              </div>
+              <div className="space-y-1.5 text-xs font-semibold text-[#00422B]">
+                <p className="flex items-center gap-2">
+                  <MapPin className="h-4 w-4 shrink-0 text-[#A03315]" />
+                  <span>Direct Morning Delivery · Gujarat &amp; Partner Cities</span>
+                </p>
+                <p className="flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#056340]" />
+                  <span>Zero Hormones · Zero Adulterants · Zero Middlemen</span>
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-3 border-t border-hills-border pt-4">
+              <button
+                type="button"
+                onClick={openPincodeModal}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-[#056340] bg-[#FFFFF0] px-4 py-2 text-xs font-bold text-[#056340] transition hover:bg-[#056340] hover:text-white"
+              >
+                <MapPin className="h-3.5 w-3.5" />
+                Check Your Delivery Pincode
+              </button>
+
+              {profile?.fssaiNumber || profile?.gstNumber ? (
+                <div className="flex flex-wrap gap-2">
+                  {profile.fssaiNumber ? (
+                    <span className="rounded-lg border border-[#056340]/25 bg-[#E7F4EE] px-2.5 py-1 text-[11px] font-bold text-[#00422B]">
+                      FSSAI: {profile.fssaiNumber}
+                    </span>
+                  ) : null}
+                  {profile.gstNumber ? (
+                    <span className="rounded-lg border border-[#056340]/25 bg-[#E7F4EE] px-2.5 py-1 text-[11px] font-bold text-[#00422B]">
+                      GSTIN: {profile.gstNumber}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          </div>
+
+          {/* Block 3: Utility Action Stack (Quick Links + Scroll to Top) */}
+          <div className="flex flex-row items-center justify-between gap-3 lg:col-span-1 lg:flex-col">
+            <div className="flex flex-row items-center gap-2 rounded-full bg-[#056340] p-2.5 text-white shadow-soft lg:flex-col">
+              <Link
+                href="/reviews"
+                title="Customer Stories & Reviews"
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 transition hover:bg-white/25"
+              >
+                <Leaf className="h-4 w-4" />
+              </Link>
+              <Link
+                href="/support"
+                title="Customer Support & WhatsApp"
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 transition hover:bg-white/25"
+              >
+                <MessageCircle className="h-4 w-4" />
+              </Link>
+              <Link
+                href="/milk-plan"
+                title="Daily Milk Calendar"
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 transition hover:bg-white/25"
+              >
+                <CalendarDays className="h-4 w-4" />
+              </Link>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+              aria-label="Back to top"
+              className="flex h-12 w-12 items-center justify-center rounded-full border border-[#A03315]/40 bg-white text-[#A03315] shadow-soft transition hover:-translate-y-0.5 hover:bg-[#A03315] hover:text-white"
+            >
+              <ArrowUp className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Seamless Edge-to-Edge Illustrated Farm & Gir Cow Hills Panorama */}
+      <div className="relative mt-6 w-full overflow-hidden">
+        <div
+          className="pointer-events-none absolute inset-x-0 top-0 z-10 h-16 bg-gradient-to-b from-[#A2C4ED] to-transparent"
+          aria-hidden="true"
+        />
+        <img
+          src={resolvePublicAsset('/images/footer-farm-panorama.jpg')}
+          alt="Organic HILLS Gir cows grazing on sunlit green organic farm hills"
+          className="block max-h-[380px] w-full object-cover object-bottom"
+        />
+        <div className="bg-[#00422B] px-4 py-3 text-center text-[11px] font-medium text-emerald-100/90">
+          <div className="mx-auto flex max-w-[1380px] flex-col items-center justify-between gap-1 sm:flex-row">
+            <p>
+              © {new Date().getFullYear()} {profile?.businessName ?? 'Organic HILLS™'}. All rights
+              reserved.
+            </p>
+            <p>Crafted with purity for honest Indian households.</p>
+          </div>
         </div>
       </div>
     </footer>
+  );
+}
+
+export function FloatingHelpWidget() {
+  const { totalCartCount } = useStore();
+  return (
+    <Link
+      href="/support"
+      aria-label="Need help? Open Organic HILLS support"
+      className={`fixed right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-[#25D366] text-white shadow-elevated transition hover:scale-105 active:scale-95 md:bottom-6 md:right-6 md:h-14 md:w-14 ${
+        totalCartCount > 0 ? 'bottom-[136px]' : 'bottom-[78px]'
+      }`}
+    >
+      <MessageCircle className="h-6 w-6 fill-current" />
+    </Link>
   );
 }
 
@@ -444,21 +911,21 @@ export function StickyMobileCartBar() {
   if (totalCartCount <= 0) return null;
 
   return (
-    <div className="fixed inset-x-3 bottom-[68px] z-30 md:hidden">
+    <div className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 md:hidden">
       <button
         type="button"
         onClick={openCart}
-        className="flex w-full items-center justify-between rounded-2xl bg-hills-forest px-4 py-3 text-white shadow-elevated transition active:scale-[0.99]"
+        className="flex w-full items-center justify-between rounded-2xl bg-[#056340] px-4 py-3 text-white shadow-elevated transition active:scale-[0.99]"
       >
         <div className="flex items-center gap-2.5">
-          <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-hills-green text-xs font-extrabold tabular-nums">
+          <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#A03315] text-xs font-extrabold tabular-nums">
             {totalCartCount}
           </span>
           <div className="text-left leading-tight">
             <p className="text-xs font-bold">
               {totalCartCount} {totalCartCount === 1 ? 'item' : 'items'} in basket
             </p>
-            <p className="text-[11px] text-emerald-200 tabular-nums">
+            <p className="text-[11px] text-emerald-100 tabular-nums">
               {formatInrFromMinor(cartSubtotalMinor)}
             </p>
           </div>
@@ -477,13 +944,19 @@ export function MobileBottomNav() {
   const tabs = [
     {
       href: '/',
-      label: 'Store',
+      label: 'Home',
       icon: Store,
       active: pathname === '/' || pathname === '/store',
     },
     {
+      href: '/shop',
+      label: 'Shop',
+      icon: ShoppingBag,
+      active: pathname.includes('/shop'),
+    },
+    {
       href: '/milk-plan',
-      label: 'Milk Plan',
+      label: 'A2 Milk',
       icon: CalendarDays,
       active: pathname.includes('/milk-plan'),
     },
@@ -494,38 +967,39 @@ export function MobileBottomNav() {
       active: pathname.includes('/orders'),
     },
     {
-      href: '/reviews',
-      label: 'Reviews',
-      icon: Star,
-      active: pathname.includes('/reviews'),
-    },
-    {
       href: '/support',
       label: 'Help',
       icon: LifeBuoy,
-      active: pathname.includes('/support') || pathname.includes('/privacy'),
+      active:
+        pathname.includes('/support') ||
+        pathname.includes('/privacy') ||
+        pathname.includes('/delivery-areas'),
     },
   ];
 
   return (
     <nav
       aria-label="Mobile storefront navigation"
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-hills-border bg-white/95 backdrop-blur-md md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-hills-border bg-white/98 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(16,16,16,0.06)] backdrop-blur-md md:hidden"
     >
-      <div className="mx-auto grid max-w-md grid-cols-5 px-1.5 py-1.5">
+      <div className="grid w-full grid-cols-5 px-1 py-1.5">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           return (
             <Link
               key={tab.href}
               href={tab.href}
-              className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-bold transition ${
-                tab.active
-                  ? 'bg-hills-green-soft text-hills-forest'
-                  : 'text-hills-secondary hover:text-hills-text'
+              className={`flex min-h-[50px] flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold transition ${
+                tab.active ? 'text-[#056340]' : 'text-hills-muted'
               }`}
             >
-              <Icon className={`h-4 w-4 ${tab.active ? 'text-hills-green' : ''}`} />
+              <span
+                className={`flex h-7 w-11 items-center justify-center rounded-full ${
+                  tab.active ? 'bg-[#E7F4EE] text-[#056340]' : ''
+                }`}
+              >
+                <Icon className="h-[18px] w-[18px]" strokeWidth={tab.active ? 2.4 : 2} />
+              </span>
               <span className="truncate">{tab.label}</span>
             </Link>
           );
@@ -537,7 +1011,7 @@ export function MobileBottomNav() {
 
 export function StoreShell({
   children,
-  mainClassName = 'mx-auto w-full max-w-6xl flex-1 px-3 py-6 sm:px-4 sm:py-8',
+  mainClassName = 'mx-auto w-full max-w-[1380px] flex-1 px-4 py-6 sm:px-6 sm:py-8',
 }: {
   children: React.ReactNode;
   mainClassName?: string;
@@ -545,7 +1019,7 @@ export function StoreShell({
   const { totalCartCount } = useStore();
   return (
     <div
-      className={`min-h-screen flex flex-col ${
+      className={`flex min-h-screen flex-col bg-white ${
         totalCartCount > 0 ? 'pb-36 md:pb-0' : 'pb-20 md:pb-0'
       }`}
     >
@@ -553,6 +1027,7 @@ export function StoreShell({
       <StoreHeader />
       <main className={mainClassName}>{children}</main>
       <StoreFooter />
+      <FloatingHelpWidget />
       <StickyMobileCartBar />
       <MobileBottomNav />
       <AuthOtpModal />

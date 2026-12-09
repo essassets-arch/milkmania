@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   CheckCircle2,
+  Leaf,
   Minus,
   Plus,
   ShieldCheck,
@@ -21,6 +22,7 @@ import {
 } from '@milkmania/shared';
 import { resolveStoreMediaUrl } from '@/lib/env';
 import { storeApi } from '@/lib/store-api';
+import { computeFreeDeliveryProgress, pickCrossSellProducts } from '@/lib/storefront-helpers';
 import { useStore } from '@/components/StoreContext';
 
 export function CartCheckoutDrawer() {
@@ -28,6 +30,7 @@ export function CartCheckoutDrawer() {
     catalog,
     user,
     locale,
+    cart,
     cartItems,
     cartSubtotalMinor,
     adjustCart,
@@ -77,16 +80,16 @@ export function CartCheckoutDrawer() {
     return () => clearTimeout(timer);
   }, [cartOpen, cartItems, paymentMethod, couponCode]);
 
+  const crossSellProducts = useMemo(
+    () => pickCrossSellProducts(catalog?.products ?? [], cart, 3),
+    [catalog?.products, cart],
+  );
+
   if (!cartOpen) return null;
 
   const freeThresholdMinor = catalog?.businessProfile?.freeDeliveryThresholdMinor ?? 50000;
   const effectiveSubtotalMinor = quote?.subtotalMinor ?? cartSubtotalMinor;
-  const remainingForFreeMinor = Math.max(0, freeThresholdMinor - effectiveSubtotalMinor);
-  const freeProgressPct =
-    freeThresholdMinor > 0
-      ? Math.min(100, Math.round((effectiveSubtotalMinor / freeThresholdMinor) * 100))
-      : 100;
-  const freeDeliveryUnlocked = freeThresholdMinor <= 0 || remainingForFreeMinor === 0;
+  const freeProgress = computeFreeDeliveryProgress(effectiveSubtotalMinor, freeThresholdMinor);
 
   const handlePlaceOrder = async () => {
     if (cartItems.length === 0 || placing) return;
@@ -133,18 +136,18 @@ export function CartCheckoutDrawer() {
       onClick={closeCart}
     >
       <div
-        className="flex h-full w-full max-w-md flex-col bg-hills-canvas shadow-2xl"
+        className="flex h-full w-full max-w-md flex-col bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-hills-border bg-white px-5 py-4">
+        {/* Clean White Header */}
+        <div className="flex items-center justify-between border-b border-[#E8D9C6] bg-white px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-hills-green-soft text-hills-green">
-              <ShoppingBag className="h-4 w-4" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#E7F4EE] text-[#056340]">
+              <ShoppingBag className="h-4.5 w-4.5" />
             </div>
             <div>
-              <h2 className="font-display text-lg font-bold text-hills-text">Your Farm Basket</h2>
-              <p className="text-[11px] text-hills-muted">
+              <h2 className="oh-editorial-heading text-xl">Your Farm Basket</h2>
+              <p className="text-[11px] text-[#727373]">
                 Fresh harvest packed directly at our farm
               </p>
             </div>
@@ -153,71 +156,70 @@ export function CartCheckoutDrawer() {
             type="button"
             onClick={closeCart}
             aria-label="Close basket"
-            className="rounded-xl p-1.5 text-hills-muted hover:bg-hills-subtle"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E8D9C6] text-[#101010] hover:bg-[#FFFFF0]"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Dynamic Free-Delivery Progress Bar */}
         {cartItems.length > 0 && !orderSuccess && freeThresholdMinor > 0 ? (
-          <div className="border-b border-hills-border bg-white px-5 py-3">
+          <div className="border-b border-[#E8D9C6] bg-[#FFFFF0] px-5 py-3">
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-hills-text">
-                {freeDeliveryUnlocked ? (
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[#101010]">
+                {freeProgress.unlocked ? (
                   <>
-                    <Sparkles className="h-3.5 w-3.5 text-hills-green" />
-                    <span className="text-hills-green">
+                    <Sparkles className="h-3.5 w-3.5 text-[#056340]" />
+                    <span className="text-[#056340]">
                       You unlocked FREE doorstep delivery!
                     </span>
                   </>
                 ) : (
                   <>
-                    <Truck className="h-3.5 w-3.5 text-hills-accent" />
+                    <Truck className="h-3.5 w-3.5 text-[#A03315]" />
                     <span>
                       Add{' '}
-                      <strong className="text-hills-brown tabular-nums">
-                        {formatInrFromMinor(remainingForFreeMinor)}
+                      <strong className="tabular-nums text-[#A03315]">
+                        {formatInrFromMinor(freeProgress.remainingMinor)}
                       </strong>{' '}
                       more for FREE delivery
                     </span>
                   </>
                 )}
               </span>
-              <span className="text-[11px] font-bold text-hills-green tabular-nums">
-                {freeProgressPct}%
+              <span className="text-[11px] font-bold tabular-nums text-[#056340]">
+                {freeProgress.percent}%
               </span>
             </div>
-            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-hills-subtle">
+            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#E8D9C6]">
               <div
                 className={`h-full rounded-full transition-all duration-500 ${
-                  freeDeliveryUnlocked ? 'bg-hills-green' : 'bg-hills-accent'
+                  freeProgress.unlocked ? 'bg-[#056340]' : 'bg-[#A03315]'
                 }`}
-                style={{ width: `${freeProgressPct}%` }}
+                style={{ width: `${freeProgress.percent}%` }}
               />
             </div>
           </div>
         ) : null}
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        <div className="flex-1 space-y-4 overflow-y-auto p-5">
           {orderSuccess ? (
-            <div className="rounded-3xl border border-emerald-200 bg-white p-6 text-center shadow-soft space-y-3">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-hills-green-soft text-hills-green">
+            <div className="space-y-3 rounded-3xl border border-[#056340]/30 bg-[#FFFFF0] p-6 text-center shadow-soft">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#E7F4EE] text-[#056340]">
                 <CheckCircle2 className="h-8 w-8" />
               </div>
-              <h3 className="font-display text-xl font-bold text-hills-text">
-                Order Confirmed!
-              </h3>
-              <p className="inline-block rounded-full bg-hills-cream px-3 py-1 text-xs font-bold text-hills-brown">
+              <h3 className="oh-editorial-heading text-2xl">Order Confirmed!</h3>
+              <p className="inline-block rounded-full bg-white px-3.5 py-1 text-xs font-bold text-[#056340] ring-1 ring-[#056340]/20">
                 Order #{orderSuccess.orderNumber}
               </p>
-              <p className="text-sm text-hills-secondary">
-                Total: <strong className="text-hills-text">{orderSuccess.totalAmountFormatted}</strong>{' '}
-                · {orderSuccess.paymentMethodLabel}
+              <p className="text-sm text-[#4E4C4A]">
+                Total:{' '}
+                <strong className="text-[#101010]">{orderSuccess.totalAmountFormatted}</strong> ·{' '}
+                {orderSuccess.paymentMethodLabel}
               </p>
               {orderSuccess.hasOnlineSession ? (
-                <p className="rounded-xl bg-hills-green-soft px-3 py-2 text-xs font-semibold text-hills-green">
+                <p className="rounded-xl bg-[#E7F4EE] px-3 py-2 text-xs font-semibold text-[#056340]">
                   Your secure online payment session is ready on the Orders page.
                 </p>
               ) : null}
@@ -228,7 +230,7 @@ export function CartCheckoutDrawer() {
                     setOrderSuccess(null);
                     closeCart();
                   }}
-                  className="rounded-2xl bg-hills-green px-5 py-2.5 text-xs font-bold text-white shadow-soft hover:bg-hills-green-hover"
+                  className="rounded-full bg-[#056340] px-5 py-2.5 text-xs font-bold text-white shadow-soft hover:bg-[#00422B]"
                 >
                   Track My Order →
                 </Link>
@@ -238,31 +240,29 @@ export function CartCheckoutDrawer() {
                     setOrderSuccess(null);
                     closeCart();
                   }}
-                  className="rounded-2xl border border-hills-border bg-white px-4 py-2.5 text-xs font-semibold text-hills-text hover:bg-hills-subtle"
+                  className="rounded-full border border-[#E8D9C6] bg-white px-4 py-2.5 text-xs font-semibold text-[#101010] hover:bg-[#FFFFF0]"
                 >
                   Continue Shopping
                 </button>
               </div>
             </div>
           ) : cartItems.length === 0 ? (
-            <div className="rounded-3xl border border-hills-border bg-white px-6 py-12 text-center shadow-soft space-y-3">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-hills-cream text-hills-brown">
+            <div className="space-y-3 rounded-3xl border border-[#E8D9C6] bg-[#FFFFF0] px-6 py-10 text-center shadow-soft">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#FFF0E0] text-[#A03315]">
                 <ShoppingBag className="h-6 w-6" />
               </div>
-              <p className="font-display text-lg font-bold text-hills-text">
-                Your basket is empty
-              </p>
-              <p className="text-xs leading-relaxed text-hills-muted">
+              <p className="oh-editorial-heading text-xl">Your basket is empty</p>
+              <p className="text-xs leading-relaxed text-[#727373]">
                 Add A2 Bilona Ghee, fresh organic vegetables, or seasonal farm fruits to enjoy
                 early-morning delivery.
               </p>
-              <button
-                type="button"
+              <Link
+                href="/shop"
                 onClick={closeCart}
-                className="inline-flex items-center justify-center rounded-2xl bg-hills-green px-5 py-2.5 text-xs font-bold text-white hover:bg-hills-green-hover"
+                className="btn-terra inline-flex items-center justify-center rounded-full px-6 py-2.5 text-xs font-bold"
               >
                 Explore Farm Store
-              </button>
+              </Link>
             </div>
           ) : (
             <>
@@ -275,47 +275,49 @@ export function CartCheckoutDrawer() {
                   return (
                     <div
                       key={ci.addonProductId}
-                      className="flex items-center gap-3 rounded-2xl border border-hills-border bg-white p-3 shadow-soft"
+                      className="flex items-center gap-3 rounded-2xl border border-[#A03315]/35 bg-white p-3 shadow-soft"
                     >
                       {imgSrc ? (
                         <img
                           src={imgSrc}
                           alt={prod.name}
-                          className="h-14 w-14 shrink-0 rounded-xl border border-hills-border/70 object-cover"
+                          className="h-15 w-15 shrink-0 rounded-xl border border-[#E8D9C6] object-cover"
                         />
                       ) : (
-                        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-hills-cream text-xs font-bold text-hills-brown">
-                          {prod.categoryLabel.slice(0, 3)}
+                        <div className="flex h-15 w-15 shrink-0 items-center justify-center rounded-xl bg-[#FFF0E0] text-[#056340]">
+                          <Leaf className="h-5 w-5" />
                         </div>
                       )}
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-bold text-hills-text">{prod.name}</p>
-                        <p className="text-[11px] text-hills-muted">
+                        <p className="truncate font-display text-sm font-semibold italic text-[#056340]">
+                          {prod.name}
+                        </p>
+                        <p className="text-[11px] text-[#727373]">
                           {prod.unitLabel} · {prod.priceFormatted}
                         </p>
-                        <p className="mt-0.5 text-xs font-extrabold text-hills-brown tabular-nums">
+                        <p className="mt-0.5 text-xs font-extrabold tabular-nums text-[#101010]">
                           {formatInrFromMinor(prod.priceMinor * ci.quantity)}
                         </p>
                       </div>
-                      <div className="inline-flex items-center gap-1.5 rounded-xl border border-hills-green/40 bg-hills-green-soft px-1.5 py-1">
+                      <div className="inline-flex items-center gap-1 rounded-full border border-[#056340] bg-[#E7F4EE] px-1.5 py-1">
                         <button
                           type="button"
                           onClick={() => adjustCart(prod.id, -1)}
                           aria-label={`Remove one ${prod.name}`}
-                          className="rounded-lg p-1 text-hills-green hover:bg-white"
+                          className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-[#056340] hover:bg-[#056340] hover:text-white"
                         >
-                          <Minus className="h-3.5 w-3.5" />
+                          <Minus className="h-3 w-3" />
                         </button>
-                        <span className="min-w-[20px] text-center text-xs font-extrabold text-hills-forest tabular-nums">
+                        <span className="min-w-[20px] text-center text-xs font-extrabold tabular-nums text-[#00422B]">
                           {ci.quantity}
                         </span>
                         <button
                           type="button"
                           onClick={() => adjustCart(prod.id, 1)}
                           aria-label={`Add one ${prod.name}`}
-                          className="rounded-lg p-1 text-hills-green hover:bg-white"
+                          className="flex h-6 w-6 items-center justify-center rounded-full bg-[#056340] text-white hover:bg-[#00422B]"
                         >
-                          <Plus className="h-3.5 w-3.5" />
+                          <Plus className="h-3 w-3" />
                         </button>
                       </div>
                     </div>
@@ -324,20 +326,20 @@ export function CartCheckoutDrawer() {
               </div>
 
               {/* Coupon / Voucher */}
-              <div className="rounded-2xl border border-hills-border bg-white p-3.5 space-y-2 shadow-soft">
+              <div className="space-y-2 rounded-2xl border border-[#E8D9C6] bg-[#FFFFF0]/60 p-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <label
                     htmlFor="drawer-coupon-input"
-                    className="flex items-center gap-1.5 text-xs font-bold text-hills-text"
+                    className="flex items-center gap-1.5 text-xs font-bold text-[#101010]"
                   >
-                    <Tag className="h-3.5 w-3.5 text-hills-green" />
+                    <Tag className="h-3.5 w-3.5 text-[#A03315]" />
                     Have a Coupon or Voucher Code?
                   </label>
                   {couponCode.trim() ? (
                     <button
                       type="button"
                       onClick={() => setCouponCode('')}
-                      className="text-[11px] font-semibold text-hills-muted hover:text-hills-danger"
+                      className="text-[11px] font-semibold text-[#727373] hover:text-hills-danger"
                     >
                       Clear
                     </button>
@@ -349,10 +351,10 @@ export function CartCheckoutDrawer() {
                   value={couponCode}
                   onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
                   placeholder="Enter code (e.g. FRESH10)"
-                  className="w-full rounded-xl border border-hills-border bg-hills-canvas/50 px-3 py-2 text-xs font-bold uppercase tracking-wider text-hills-text focus:border-hills-green focus:bg-white focus:outline-none"
+                  className="w-full rounded-xl border border-[#E8D9C6] bg-white px-3 py-2 text-xs font-bold uppercase tracking-wider text-[#101010] focus:border-[#056340] focus:outline-none"
                 />
                 {quote && quote.discountMinor > 0 && quote.appliedCouponCode ? (
-                  <p className="text-xs font-bold text-hills-green">
+                  <p className="text-xs font-bold text-[#056340]">
                     ✓ {quote.appliedCouponCode} applied — saving{' '}
                     {formatInrFromMinor(quote.discountMinor)}!
                   </p>
@@ -360,10 +362,10 @@ export function CartCheckoutDrawer() {
               </div>
 
               {/* Optional Delivery Note */}
-              <div className="rounded-2xl border border-hills-border bg-white p-3.5 space-y-1.5 shadow-soft">
+              <div className="space-y-1.5 rounded-2xl border border-[#E8D9C6] bg-white p-3.5">
                 <label
                   htmlFor="drawer-delivery-note"
-                  className="text-xs font-bold text-hills-text"
+                  className="text-xs font-bold text-[#101010]"
                 >
                   Delivery Instruction (Optional)
                 </label>
@@ -374,13 +376,13 @@ export function CartCheckoutDrawer() {
                   value={deliveryNote}
                   onChange={(e) => setDeliveryNote(e.target.value)}
                   placeholder="e.g. Hang bag on main gate, do not ring bell"
-                  className="w-full rounded-xl border border-hills-border bg-hills-canvas/50 px-3 py-2 text-xs text-hills-text focus:border-hills-green focus:bg-white focus:outline-none"
+                  className="w-full rounded-xl border border-[#E8D9C6] bg-[#FFFFF0]/50 px-3 py-2 text-xs text-[#101010] focus:border-[#056340] focus:bg-white focus:outline-none"
                 />
               </div>
 
               {/* Payment Method */}
-              <div className="rounded-2xl border border-hills-border bg-white p-3.5 space-y-2 shadow-soft">
-                <p className="text-xs font-bold text-hills-text">Choose Payment Option</p>
+              <div className="space-y-2 rounded-2xl border border-[#E8D9C6] bg-white p-3.5">
+                <p className="text-xs font-bold text-[#101010]">Choose Payment Option</p>
                 {(['CASHFREE_ONLINE', 'PARTIAL_COD', 'COD'] as PaymentMethod[]).map((method) => {
                   const disabled =
                     (method === 'COD' && quote !== null && !quote.allowCod) ||
@@ -405,20 +407,20 @@ export function CartCheckoutDrawer() {
                       onClick={() => setPaymentMethod(method)}
                       className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left transition ${
                         paymentMethod === method
-                          ? 'border-hills-green bg-hills-green-soft/80 text-hills-forest'
-                          : 'border-hills-border bg-hills-canvas/40 text-hills-text hover:bg-hills-subtle/60'
+                          ? 'border-[#056340] bg-[#E7F4EE] text-[#00422B]'
+                          : 'border-[#E8D9C6] bg-[#FFFFF0]/40 text-[#101010] hover:bg-[#FFFFF0]'
                       } disabled:cursor-not-allowed disabled:opacity-40`}
                     >
                       <div>
                         <p className="text-xs font-bold">{title}</p>
-                        <p className="text-[11px] text-hills-muted">{sub}</p>
+                        <p className="text-[11px] text-[#727373]">{sub}</p>
                       </div>
                       {disabled ? (
-                        <span className="shrink-0 rounded-full bg-hills-subtle px-2 py-0.5 text-[10px] font-semibold text-hills-muted">
+                        <span className="shrink-0 rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-semibold text-[#727373]">
                           Unavailable
                         </span>
                       ) : paymentMethod === method ? (
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-hills-green" />
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-[#056340]" />
                       ) : null}
                     </button>
                   );
@@ -427,32 +429,32 @@ export function CartCheckoutDrawer() {
 
               {/* Itemized Bill Summary */}
               {quote ? (
-                <div className="rounded-2xl border border-hills-border bg-white p-4 text-xs shadow-soft space-y-2">
-                  <div className="flex justify-between text-hills-secondary">
+                <div className="space-y-2 rounded-2xl border border-[#E8D9C6] bg-[#FFFFF0] p-4 text-xs">
+                  <div className="flex justify-between text-[#4E4C4A]">
                     <span>Items Subtotal</span>
-                    <span className="font-semibold text-hills-text tabular-nums">
+                    <span className="font-semibold tabular-nums text-[#101010]">
                       {formatInrFromMinor(quote.subtotalMinor)}
                     </span>
                   </div>
                   {quote.discountMinor > 0 ? (
-                    <div className="flex justify-between font-bold text-hills-green">
+                    <div className="flex justify-between font-bold text-[#056340]">
                       <span>Coupon Savings ({quote.appliedCouponCode})</span>
                       <span className="tabular-nums">− {formatInrFromMinor(quote.discountMinor)}</span>
                     </div>
                   ) : null}
                   {quote.gstMinor > 0 ? (
-                    <div className="flex justify-between text-hills-secondary">
+                    <div className="flex justify-between text-[#4E4C4A]">
                       <span>{t.gstLabel}</span>
                       <span className="tabular-nums">+ {formatInrFromMinor(quote.gstMinor)}</span>
                     </div>
                   ) : null}
-                  <div className="flex justify-between text-hills-secondary">
+                  <div className="flex justify-between text-[#4E4C4A]">
                     <span>{t.deliveryFee}</span>
                     <span
                       className={
                         quote.deliveryFeeMinor === 0
-                          ? 'font-extrabold text-hills-green'
-                          : 'font-semibold text-hills-text tabular-nums'
+                          ? 'font-extrabold text-[#056340]'
+                          : 'font-semibold tabular-nums text-[#101010]'
                       }
                     >
                       {quote.deliveryFeeMinor === 0
@@ -460,14 +462,14 @@ export function CartCheckoutDrawer() {
                         : `+ ${formatInrFromMinor(quote.deliveryFeeMinor)}`}
                     </span>
                   </div>
-                  <div className="flex justify-between border-t border-hills-border pt-2.5 text-sm font-extrabold text-hills-text">
+                  <div className="flex justify-between border-t border-[#E8D9C6] pt-2.5 text-sm font-extrabold text-[#101010]">
                     <span>{t.grandTotal}</span>
                     <span className="tabular-nums">
                       {formatInrFromMinor(quote.totalAmountMinor)}
                     </span>
                   </div>
                   {quote.onlinePayableMinor > 0 && quote.codPayableMinor > 0 ? (
-                    <p className="rounded-xl bg-hills-cream px-3 py-2 text-[11px] font-medium text-hills-brown">
+                    <p className="rounded-xl bg-[#FFF0E0] px-3 py-2 text-[11px] font-medium text-[#A03315]">
                       Pay <strong>{formatInrFromMinor(quote.onlinePayableMinor)}</strong> online now
                       + <strong>{formatInrFromMinor(quote.codPayableMinor)}</strong> cash at
                       doorstep.
@@ -488,27 +490,77 @@ export function CartCheckoutDrawer() {
               ) : null}
             </>
           )}
+
+          {/* GauNeeti-Inspired "You May Also Like!" Cross-Sell Strip */}
+          {!orderSuccess && crossSellProducts.length > 0 ? (
+            <div className="space-y-2.5 border-t border-[#E8D9C6] pt-4">
+              <p className="oh-editorial-heading text-base">You May Also Like!</p>
+              <div className="space-y-2">
+                {crossSellProducts.map((rec) => {
+                  const recImg = resolveStoreMediaUrl(rec.imageUrl);
+                  return (
+                    <div
+                      key={rec.id}
+                      className="flex items-center gap-3 rounded-xl border border-[#E8D9C6] bg-[#FFFFF0]/60 p-2.5"
+                    >
+                      <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-[#EFE3D4]">
+                        {recImg ? (
+                          <img src={recImg} alt={rec.name} className="h-full w-full object-cover" />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center text-[#056340]">
+                            <Leaf className="h-4 w-4" />
+                          </div>
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-bold text-[#101010]">{rec.name}</p>
+                        <p className="text-[11px] text-[#727373]">
+                          {rec.unitLabel} ·{' '}
+                          <strong className="tabular-nums text-[#056340]">
+                            {rec.priceFormatted}
+                          </strong>
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => adjustCart(rec.id, rec.minOrderQty, rec.minOrderQty)}
+                        className="btn-terra shrink-0 rounded-full px-3 py-1.5 text-[11px] font-bold"
+                      >
+                        + Add
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
         </div>
 
         {/* Sticky Checkout CTA */}
         {cartItems.length > 0 && !orderSuccess ? (
-          <div className="border-t border-hills-border bg-white p-4 space-y-2">
+          <div className="space-y-2.5 border-t border-[#E8D9C6] bg-white p-4">
             <button
               type="button"
               disabled={placing || (quote?.violations.length ?? 0) > 0}
               onClick={() => void handlePlaceOrder()}
-              className="w-full rounded-2xl bg-hills-green py-3.5 text-sm font-bold text-white shadow-soft transition hover:bg-hills-green-hover disabled:opacity-50"
+              className="w-full rounded-full bg-[#056340] py-3.5 text-sm font-bold text-white shadow-soft transition hover:bg-[#00422B] disabled:opacity-50"
             >
               {placing
                 ? 'Confirming Your Order...'
                 : user
-                  ? `Place Order · ${formatInrFromMinor(quote?.totalAmountMinor ?? cartSubtotalMinor)}`
-                  : 'Verify Mobile & Place Order'}
+                  ? `Checkout Now · ${formatInrFromMinor(quote?.totalAmountMinor ?? cartSubtotalMinor)}`
+                  : 'Verify Mobile & Checkout'}
             </button>
-            <p className="flex items-center justify-center gap-1.5 text-[11px] text-hills-muted">
-              <ShieldCheck className="h-3.5 w-3.5 text-hills-green" />
-              100% Farm Freshness Promise · Easy Replacement via Help Desk
-            </p>
+            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] font-semibold text-[#727373]">
+              <span className="inline-flex items-center gap-1">
+                <ShieldCheck className="h-3 w-3 text-[#056340]" />
+                Freshness Guaranteed
+              </span>
+              <span>·</span>
+              <span>Honest Billing</span>
+              <span>·</span>
+              <span>Secure Payments</span>
+            </div>
           </div>
         ) : null}
       </div>
