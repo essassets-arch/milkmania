@@ -126,6 +126,14 @@ export class CreateDeliveryBoyDto {
   panNumber?: string;
 
   @IsOptional()
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim() || undefined : value,
+  )
+  @IsString()
+  @MaxLength(80)
+  nonCriminalCertNumber?: string;
+
+  @IsOptional()
   @Transform(trimString)
   @IsString()
   @MaxLength(300)

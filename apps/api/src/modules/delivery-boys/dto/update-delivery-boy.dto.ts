@@ -136,6 +136,15 @@ export class UpdateDeliveryBoyDto {
   panNumber?: string | null;
 
   @IsOptional()
+  @ValidateIf((_obj, value) => value !== null && value !== undefined)
+  @Transform(({ value }) =>
+    value === null ? null : typeof value === 'string' ? value.trim() || null : value,
+  )
+  @IsString()
+  @MaxLength(80)
+  nonCriminalCertNumber?: string | null;
+
+  @IsOptional()
   @Transform(trimString)
   @IsString()
   @MaxLength(300)

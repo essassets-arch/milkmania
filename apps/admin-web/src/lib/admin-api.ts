@@ -118,6 +118,7 @@ export const deliveryBoysApi = {
     address?: string;
     aadhaarNumber?: string;
     panNumber?: string;
+    nonCriminalCertNumber?: string;
     salaryMode?: 'PER_LITRE' | 'PERCENTAGE';
     ratePerLitreMinor?: number;
     commissionBps?: number;
@@ -147,6 +148,7 @@ export const deliveryBoysApi = {
       address: string | null;
       aadhaarNumber: string | null;
       panNumber: string | null;
+      nonCriminalCertNumber: string | null;
       salaryMode: 'PER_LITRE' | 'PERCENTAGE';
       ratePerLitreMinor: number;
       commissionBps: number;
@@ -163,7 +165,7 @@ export const deliveryBoysApi = {
       body,
     });
   },
-  uploadDocument(id: string, docType: 'aadhaar' | 'pan', file: File) {
+  uploadDocument(id: string, docType: 'aadhaar' | 'pan' | 'non-criminal', file: File) {
     const formData = new FormData();
     formData.append('file', file);
     return apiRequest<DeliveryBoyDto>(`/delivery-boys/${id}/documents/${docType}`, {
@@ -171,10 +173,14 @@ export const deliveryBoysApi = {
       body: formData,
     });
   },
-  getDocumentBlob(id: string, docType: 'aadhaar' | 'pan', signal?: AbortSignal) {
+  getDocumentBlob(
+    id: string,
+    docType: 'aadhaar' | 'pan' | 'non-criminal',
+    signal?: AbortSignal,
+  ) {
     return apiFetchBlob(`/delivery-boys/${id}/documents/${docType}`, signal);
   },
-  deleteDocument(id: string, docType: 'aadhaar' | 'pan') {
+  deleteDocument(id: string, docType: 'aadhaar' | 'pan' | 'non-criminal') {
     return apiRequest<DeliveryBoyDto>(`/delivery-boys/${id}/documents/${docType}`, {
       method: 'DELETE',
     });

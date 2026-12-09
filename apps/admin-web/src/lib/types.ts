@@ -73,6 +73,9 @@ export interface DeliveryBoyDto {
   aadhaarImageMime: string | null;
   hasPanImage: boolean;
   panImageMime: string | null;
+  nonCriminalCertNumber?: string | null;
+  hasNonCriminalCertImage?: boolean;
+  nonCriminalCertImageMime?: string | null;
   salaryMode?: 'PER_LITRE' | 'PERCENTAGE';
   ratePerLitreMinor?: number;
   commissionBps?: number;

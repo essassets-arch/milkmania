@@ -30,13 +30,13 @@ import { ListDeliveryBoysDto } from './dto/list-delivery-boys.dto';
 import { UpdateDeliveryBoyDto } from './dto/update-delivery-boy.dto';
 
 function parseDocType(docType: string): DeliveryBoyDocType {
-  if (docType === 'aadhaar' || docType === 'pan') {
+  if (docType === 'aadhaar' || docType === 'pan' || docType === 'non-criminal') {
     return docType;
   }
   throw new BadRequestException({
     code: 'VALIDATION_ERROR',
-    message: 'Document type must be aadhaar or pan.',
-    userMessage: 'Please choose Aadhaar Card or PAN Card.',
+    message: 'Document type must be aadhaar, pan, or non-criminal.',
+    userMessage: 'Please choose Aadhaar Card, PAN Card, or Non-Criminal Certificate.',
   });
 }
 

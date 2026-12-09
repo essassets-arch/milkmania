@@ -11,6 +11,7 @@ import {
   FileText,
   IdCard,
   Plus,
+  ShieldCheck,
   Trash2,
   Upload,
   X,
@@ -113,14 +114,17 @@ function DeliveryBoysInner() {
   const [address, setAddress] = useState('');
   const [aadhaarNumber, setAadhaarNumber] = useState('');
   const [panNumber, setPanNumber] = useState('');
+  const [nonCriminalCertNumber, setNonCriminalCertNumber] = useState('');
   const [aadhaarFile, setAadhaarFile] = useState<File | null>(null);
   const [aadhaarPreviewUrl, setAadhaarPreviewUrl] = useState<string | null>(null);
   const [panFile, setPanFile] = useState<File | null>(null);
   const [panPreviewUrl, setPanPreviewUrl] = useState<string | null>(null);
+  const [nonCriminalFile, setNonCriminalFile] = useState<File | null>(null);
+  const [nonCriminalPreviewUrl, setNonCriminalPreviewUrl] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const formErrorRef = useRef<HTMLDivElement | null>(null);
-  const [removingDoc, setRemovingDoc] = useState<'aadhaar' | 'pan' | null>(null);
+  const [removingDoc, setRemovingDoc] = useState<'aadhaar' | 'pan' | 'non-criminal' | null>(null);
   const [docPreview, setDocPreview] = useState<{
     url: string;
     title: string;
@@ -199,17 +203,35 @@ function DeliveryBoysInner() {
     };
   }, [panPreviewUrl]);
 
-  const handleSelectProofFile = (docType: 'aadhaar' | 'pan', file: File | null) => {
-    const errKey = docType === 'aadhaar' ? 'aadhaarFile' : 'panFile';
+  useEffect(() => {
+    return () => {
+      if (nonCriminalPreviewUrl) URL.revokeObjectURL(nonCriminalPreviewUrl);
+    };
+  }, [nonCriminalPreviewUrl]);
+
+  const handleSelectProofFile = (
+    docType: 'aadhaar' | 'pan' | 'non-criminal',
+    file: File | null,
+  ) => {
+    const errKey =
+      docType === 'aadhaar'
+        ? 'aadhaarFile'
+        : docType === 'pan'
+          ? 'panFile'
+          : 'nonCriminalFile';
     if (!file) {
       if (docType === 'aadhaar') {
         if (aadhaarPreviewUrl) URL.revokeObjectURL(aadhaarPreviewUrl);
         setAadhaarFile(null);
         setAadhaarPreviewUrl(null);
-      } else {
+      } else if (docType === 'pan') {
         if (panPreviewUrl) URL.revokeObjectURL(panPreviewUrl);
         setPanFile(null);
         setPanPreviewUrl(null);
+      } else {
+        if (nonCriminalPreviewUrl) URL.revokeObjectURL(nonCriminalPreviewUrl);
+        setNonCriminalFile(null);
+        setNonCriminalPreviewUrl(null);
       }
       setFieldErrors((prev) => {
         const next = { ...prev };
@@ -247,10 +269,14 @@ function DeliveryBoysInner() {
       if (aadhaarPreviewUrl) URL.revokeObjectURL(aadhaarPreviewUrl);
       setAadhaarFile(file);
       setAadhaarPreviewUrl(preview);
-    } else {
+    } else if (docType === 'pan') {
       if (panPreviewUrl) URL.revokeObjectURL(panPreviewUrl);
       setPanFile(file);
       setPanPreviewUrl(preview);
+    } else {
+      if (nonCriminalPreviewUrl) URL.revokeObjectURL(nonCriminalPreviewUrl);
+      setNonCriminalFile(file);
+      setNonCriminalPreviewUrl(preview);
     }
   };
 
@@ -270,12 +296,16 @@ function DeliveryBoysInner() {
     setAddress('');
     setAadhaarNumber('');
     setPanNumber('');
+    setNonCriminalCertNumber('');
     if (aadhaarPreviewUrl) URL.revokeObjectURL(aadhaarPreviewUrl);
     if (panPreviewUrl) URL.revokeObjectURL(panPreviewUrl);
+    if (nonCriminalPreviewUrl) URL.revokeObjectURL(nonCriminalPreviewUrl);
     setAadhaarFile(null);
     setAadhaarPreviewUrl(null);
     setPanFile(null);
     setPanPreviewUrl(null);
+    setNonCriminalFile(null);
+    setNonCriminalPreviewUrl(null);
     setFieldErrors({});
     setFormError(null);
     setSalaryMode('PER_LITRE');
@@ -342,12 +372,16 @@ function DeliveryBoysInner() {
     setAddress(boy.address ?? '');
     setAadhaarNumber(boy.aadhaarNumber ?? '');
     setPanNumber(boy.panNumber ?? '');
+    setNonCriminalCertNumber(boy.nonCriminalCertNumber ?? '');
     if (aadhaarPreviewUrl) URL.revokeObjectURL(aadhaarPreviewUrl);
     if (panPreviewUrl) URL.revokeObjectURL(panPreviewUrl);
+    if (nonCriminalPreviewUrl) URL.revokeObjectURL(nonCriminalPreviewUrl);
     setAadhaarFile(null);
     setAadhaarPreviewUrl(null);
     setPanFile(null);
     setPanPreviewUrl(null);
+    setNonCriminalFile(null);
+    setNonCriminalPreviewUrl(null);
     setFieldErrors({});
     setFormError(null);
     setSalaryMode(boy.salaryMode ?? 'PER_LITRE');
@@ -365,16 +399,22 @@ function DeliveryBoysInner() {
 
   const handleViewDocument = async (
     boy: DeliveryBoyDto,
-    docType: 'aadhaar' | 'pan',
+    docType: 'aadhaar' | 'pan' | 'non-criminal',
   ) => {
     try {
       const blob = await deliveryBoysApi.getDocumentBlob(boy.id, docType);
       const url = URL.createObjectURL(blob);
       const isPdf = blob.type === 'application/pdf';
       if (docPreview?.url) URL.revokeObjectURL(docPreview.url);
+      const docLabel =
+        docType === 'aadhaar'
+          ? 'Aadhaar Card'
+          : docType === 'pan'
+            ? 'PAN Card'
+            : 'Non-Criminal Certificate';
       setDocPreview({
         url,
-        title: `${boy.fullName} — ${docType === 'aadhaar' ? 'Aadhaar Card' : 'PAN Card'}`,
+        title: `${boy.fullName} — ${docLabel}`,
         isPdf,
       });
     } catch (err) {
@@ -387,15 +427,19 @@ function DeliveryBoysInner() {
     }
   };
 
-  const handleRemoveDocument = async (docType: 'aadhaar' | 'pan') => {
+  const handleRemoveDocument = async (docType: 'aadhaar' | 'pan' | 'non-criminal') => {
     if (!editing || removingDoc) return;
     setRemovingDoc(docType);
     try {
       const updated = await deliveryBoysApi.deleteDocument(editing.id, docType);
       setEditing(updated);
-      showToast(
-        `Removed ${docType === 'aadhaar' ? 'Aadhaar Card' : 'PAN Card'} document.`,
-      );
+      const docLabel =
+        docType === 'aadhaar'
+          ? 'Aadhaar Card'
+          : docType === 'pan'
+            ? 'PAN Card'
+            : 'Non-Criminal Certificate';
+      showToast(`Removed ${docLabel} document.`);
       await loadBoys();
     } catch (err) {
       showToast(
@@ -480,6 +524,7 @@ function DeliveryBoysInner() {
           address: address.trim() || null,
           aadhaarNumber: cleanAadhaar || null,
           panNumber: cleanPan || null,
+          nonCriminalCertNumber: nonCriminalCertNumber.trim() || null,
           salaryMode,
           ratePerLitreMinor: parsedRateMinor,
           commissionBps: parsedCommissionBps,
@@ -506,6 +551,7 @@ function DeliveryBoysInner() {
           address: address.trim() || undefined,
           aadhaarNumber: cleanAadhaar || undefined,
           panNumber: cleanPan || undefined,
+          nonCriminalCertNumber: nonCriminalCertNumber.trim() || undefined,
           salaryMode,
           ratePerLitreMinor: parsedRateMinor,
           commissionBps: parsedCommissionBps,
@@ -537,6 +583,15 @@ function DeliveryBoysInner() {
           );
         }
       }
+      if (nonCriminalFile) {
+        try {
+          saved = await deliveryBoysApi.uploadDocument(saved.id, 'non-criminal', nonCriminalFile);
+        } catch (err) {
+          uploadErrors.push(
+            `Non-Criminal Certificate upload failed: ${err instanceof ApiClientError ? err.userMessage : 'please try again'}`,
+          );
+        }
+      }
 
       if (uploadErrors.length > 0) {
         showToast(
@@ -553,6 +608,7 @@ function DeliveryBoysInner() {
 
       setAadhaarFile(null);
       setPanFile(null);
+      setNonCriminalFile(null);
       setDrawerOpen(false);
       await loadBoys();
     } catch (err) {
@@ -682,6 +738,19 @@ function DeliveryBoysInner() {
             >
               <FileText className="h-3 w-3" />
               PAN
+            </button>
+          ) : null}
+          {row.hasNonCriminalCertImage ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                void handleViewDocument(row, 'non-criminal');
+              }}
+              className="inline-flex items-center gap-1 rounded-md border border-hills-border bg-white px-2 py-0.5 text-[11px] font-medium text-hills-green hover:bg-hills-subtle"
+            >
+              <ShieldCheck className="h-3 w-3" />
+              Non-Criminal
             </button>
           ) : null}
         </div>
@@ -847,21 +916,14 @@ function DeliveryBoysInner() {
         subtitle="Delivery partners sign in on the Delivery Mobile App with their phone or email"
         footer={
           editing ? (
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-start">
               <button
                 type="button"
                 onClick={() => setDeleteTarget(editing)}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-hills-danger hover:bg-red-100"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                Delete
-              </button>
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(false)}
-                className="rounded-lg border border-hills-border bg-white px-3.5 py-2 text-xs font-medium"
-              >
-                Close
+                Delete Partner
               </button>
             </div>
           ) : undefined
@@ -1340,6 +1402,96 @@ function DeliveryBoysInner() {
                     type="button"
                     onClick={() => handleSelectProofFile('pan', null)}
                     aria-label="Clear selected PAN file"
+                    className="rounded p-1 text-hills-muted hover:bg-hills-subtle hover:text-hills-text"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : null}
+            </div>
+
+            {/* Non-Criminal Certificate */}
+            <div className="rounded-xl border border-hills-border bg-white p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="boy-non-criminal-num"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-hills-text"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5 text-hills-green" />
+                  <span>Non-Criminal Certificate (Police Verification)</span>
+                </label>
+                {editing?.hasNonCriminalCertImage ? (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void handleViewDocument(editing, 'non-criminal')}
+                      className="rounded-md border border-hills-border px-2 py-0.5 text-xs font-medium text-hills-green hover:bg-hills-subtle"
+                    >
+                      View Uploaded
+                    </button>
+                    <button
+                      type="button"
+                      disabled={removingDoc === 'non-criminal'}
+                      onClick={() => void handleRemoveDocument('non-criminal')}
+                      className="rounded-md border border-red-200 px-2 py-0.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                    >
+                      {removingDoc === 'non-criminal' ? 'Removing...' : 'Remove'}
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+              <input
+                id="boy-non-criminal-num"
+                type="text"
+                autoComplete="off"
+                maxLength={80}
+                value={nonCriminalCertNumber}
+                onChange={(e) => setNonCriminalCertNumber(e.target.value)}
+                placeholder="Certificate / Police Verification Reference No. (optional)"
+                className="w-full rounded-lg border border-hills-border px-3 py-1.5 text-sm"
+              />
+              <label className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-dashed border-hills-border bg-hills-canvas/40 px-3 py-2 text-xs text-hills-secondary hover:bg-hills-subtle">
+                <span className="inline-flex items-center gap-1.5 truncate">
+                  <Upload className="h-3.5 w-3.5 shrink-0 text-hills-green" />
+                  {nonCriminalFile
+                    ? `${nonCriminalFile.name} (${(nonCriminalFile.size / 1024).toFixed(0)} KB)`
+                    : editing?.hasNonCriminalCertImage
+                      ? 'Replace Non-Criminal Certificate image or PDF (max 5 MB)'
+                      : 'Upload Non-Criminal Certificate image or PDF (JPG, PNG, WebP, PDF · max 5 MB)'}
+                </span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,application/pdf"
+                  className="hidden"
+                  onChange={(e) => {
+                    handleSelectProofFile('non-criminal', e.target.files?.[0] ?? null);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+              {fieldErrors.nonCriminalFile ? (
+                <p className="text-xs text-hills-danger">{fieldErrors.nonCriminalFile}</p>
+              ) : null}
+              {nonCriminalFile ? (
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-hills-border bg-hills-canvas/30 p-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {nonCriminalPreviewUrl ? (
+                      <img
+                        src={nonCriminalPreviewUrl}
+                        alt="Non-Criminal Certificate preview"
+                        className="h-12 w-16 shrink-0 rounded object-cover border border-hills-border"
+                      />
+                    ) : (
+                      <FileText className="h-6 w-6 shrink-0 text-hills-green" />
+                    )}
+                    <p className="truncate text-xs font-medium text-hills-text">
+                      Ready to upload: {nonCriminalFile.name}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectProofFile('non-criminal', null)}
+                    aria-label="Clear selected Non-Criminal Certificate file"
                     className="rounded p-1 text-hills-muted hover:bg-hills-subtle hover:text-hills-text"
                   >
                     <X className="h-3.5 w-3.5" />

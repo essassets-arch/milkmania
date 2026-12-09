@@ -19,7 +19,7 @@ import type { CreateDeliveryBoyDto } from './dto/create-delivery-boy.dto';
 import type { ListDeliveryBoysDto } from './dto/list-delivery-boys.dto';
 import type { UpdateDeliveryBoyDto } from './dto/update-delivery-boy.dto';
 
-export type DeliveryBoyDocType = 'aadhaar' | 'pan';
+export type DeliveryBoyDocType = 'aadhaar' | 'pan' | 'non-criminal';
 
 @Injectable()
 export class DeliveryBoysService {
@@ -46,6 +46,9 @@ export class DeliveryBoysService {
     aadhaarImageMime?: string | null;
     panImageKey?: string | null;
     panImageMime?: string | null;
+    nonCriminalCertNumber?: string | null;
+    nonCriminalCertImageKey?: string | null;
+    nonCriminalCertImageMime?: string | null;
     salaryMode?: SalaryMode;
     ratePerLitreMinor?: number;
     commissionBps?: number;
@@ -92,6 +95,9 @@ export class DeliveryBoysService {
       aadhaarImageMime: profile.aadhaarImageMime ?? null,
       hasPanImage: Boolean(profile.panImageKey),
       panImageMime: profile.panImageMime ?? null,
+      nonCriminalCertNumber: profile.nonCriminalCertNumber ?? null,
+      hasNonCriminalCertImage: Boolean(profile.nonCriminalCertImageKey),
+      nonCriminalCertImageMime: profile.nonCriminalCertImageMime ?? null,
       salaryMode: profile.salaryMode ?? SalaryMode.PER_LITRE,
       ratePerLitreMinor: profile.ratePerLitreMinor ?? 1200,
       commissionBps: profile.commissionBps ?? 0,
@@ -357,6 +363,7 @@ export class DeliveryBoysService {
           address: dto.address?.trim() || null,
           aadhaarNumber: dto.aadhaarNumber?.replace(/\s+/g, '').trim() || null,
           panNumber: dto.panNumber?.replace(/\s+/g, '').trim().toUpperCase() || null,
+          nonCriminalCertNumber: dto.nonCriminalCertNumber?.trim() || null,
           salaryMode: dto.salaryMode ?? SalaryMode.PER_LITRE,
           ratePerLitreMinor: dto.ratePerLitreMinor ?? 1200,
           commissionBps: dto.commissionBps ?? 0,
@@ -610,6 +617,9 @@ export class DeliveryBoysService {
           ...(dto.panNumber !== undefined
             ? { panNumber: dto.panNumber?.replace(/\s+/g, '').trim().toUpperCase() || null }
             : {}),
+          ...(dto.nonCriminalCertNumber !== undefined
+            ? { nonCriminalCertNumber: dto.nonCriminalCertNumber?.trim() || null }
+            : {}),
           ...(dto.salaryMode !== undefined
             ? { salaryMode: dto.salaryMode }
             : {}),
@@ -788,6 +798,7 @@ export class DeliveryBoysService {
         id: true,
         aadhaarImageKey: true,
         panImageKey: true,
+        nonCriminalCertImageKey: true,
       },
     });
     if (!existing) {
@@ -799,7 +810,12 @@ export class DeliveryBoysService {
     }
 
     const stored = await this.storage.saveValidatedReceipt(file);
-    const previousKey = docType === 'aadhaar' ? existing.aadhaarImageKey : existing.panImageKey;
+    const previousKey =
+      docType === 'aadhaar'
+        ? existing.aadhaarImageKey
+        : docType === 'pan'
+          ? existing.panImageKey
+          : existing.nonCriminalCertImageKey;
 
     try {
       const updated = await this.prisma.runInTransaction(async (tx) => {
@@ -808,7 +824,12 @@ export class DeliveryBoysService {
           data:
             docType === 'aadhaar'
               ? { aadhaarImageKey: stored.fileKey, aadhaarImageMime: stored.mimeType }
-              : { panImageKey: stored.fileKey, panImageMime: stored.mimeType },
+              : docType === 'pan'
+                ? { panImageKey: stored.fileKey, panImageMime: stored.mimeType }
+                : {
+                    nonCriminalCertImageKey: stored.fileKey,
+                    nonCriminalCertImageMime: stored.mimeType,
+                  },
           include: {
             user: {
               select: {
@@ -868,6 +889,8 @@ export class DeliveryBoysService {
         aadhaarImageMime: true,
         panImageKey: true,
         panImageMime: true,
+        nonCriminalCertImageKey: true,
+        nonCriminalCertImageMime: true,
       },
     });
     if (!existing) {
@@ -878,10 +901,18 @@ export class DeliveryBoysService {
       });
     }
 
-    const fileKey = docType === 'aadhaar' ? existing.aadhaarImageKey : existing.panImageKey;
+    const fileKey =
+      docType === 'aadhaar'
+        ? existing.aadhaarImageKey
+        : docType === 'pan'
+          ? existing.panImageKey
+          : existing.nonCriminalCertImageKey;
     const mimeType =
-      (docType === 'aadhaar' ? existing.aadhaarImageMime : existing.panImageMime) ||
-      'application/octet-stream';
+      (docType === 'aadhaar'
+        ? existing.aadhaarImageMime
+        : docType === 'pan'
+          ? existing.panImageMime
+          : existing.nonCriminalCertImageMime) || 'application/octet-stream';
 
     if (!fileKey) {
       throw new NotFoundException({
@@ -906,6 +937,7 @@ export class DeliveryBoysService {
         id: true,
         aadhaarImageKey: true,
         panImageKey: true,
+        nonCriminalCertImageKey: true,
       },
     });
     if (!existing) {
@@ -916,7 +948,12 @@ export class DeliveryBoysService {
       });
     }
 
-    const previousKey = docType === 'aadhaar' ? existing.aadhaarImageKey : existing.panImageKey;
+    const previousKey =
+      docType === 'aadhaar'
+        ? existing.aadhaarImageKey
+        : docType === 'pan'
+          ? existing.panImageKey
+          : existing.nonCriminalCertImageKey;
 
     const updated = await this.prisma.runInTransaction(async (tx) => {
       const profile = await tx.deliveryBoyProfile.update({
@@ -924,7 +961,9 @@ export class DeliveryBoysService {
         data:
           docType === 'aadhaar'
             ? { aadhaarImageKey: null, aadhaarImageMime: null }
-            : { panImageKey: null, panImageMime: null },
+            : docType === 'pan'
+              ? { panImageKey: null, panImageMime: null }
+              : { nonCriminalCertImageKey: null, nonCriminalCertImageMime: null },
         include: {
           user: {
             select: {
