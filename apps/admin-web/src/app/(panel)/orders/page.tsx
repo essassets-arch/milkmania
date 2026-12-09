@@ -2,9 +2,11 @@
 
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Download, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, Package, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import {
+  addDaysIst,
   formatInrFromMinor,
+  getTodayIst,
   PAYMENT_METHOD_LABELS,
   type AddonOrderStatus,
 } from '@milkmania/shared';
@@ -17,7 +19,12 @@ import {
 import { ApiClientError } from '@/lib/api-client';
 import { ORDER_STATUS_LABELS } from '@/lib/copy';
 import { formatIstDateTime } from '@/lib/format';
-import type { AddonOrderDto, AddonProductDto, CustomerDto } from '@/lib/types';
+import type {
+  AddonOrderDto,
+  AddonProductDto,
+  CustomerDto,
+  ProductDemandResponseDto,
+} from '@/lib/types';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { DataTable, type TableColumn } from '@/components/ui/DataTable';
 import { SearchFilterBar, type ActiveFilterChip } from '@/components/ui/SearchFilterBar';
@@ -35,6 +42,35 @@ const ORDER_TABS: Array<{ id: '' | AddonOrderStatus; label: string }> = [
   { id: 'CANCELLED', label: 'Cancelled' },
 ];
 
+type DemandPeriod = '' | 'today' | 'yesterday' | '7d' | 'month';
+
+const DEMAND_PERIOD_LABELS: Record<DemandPeriod, string> = {
+  '': 'All Dates',
+  today: 'Today',
+  yesterday: 'Yesterday',
+  '7d': 'Last 7 Days',
+  month: 'This Month',
+};
+
+function resolvePeriodDateRange(period: DemandPeriod): {
+  fromDate?: string;
+  toDate?: string;
+} {
+  if (!period) return {};
+  const today = getTodayIst();
+  if (period === 'today') {
+    return { fromDate: today, toDate: today };
+  }
+  if (period === 'yesterday') {
+    const yesterday = addDaysIst(today, -1);
+    return { fromDate: yesterday, toDate: yesterday };
+  }
+  if (period === '7d') {
+    return { fromDate: addDaysIst(today, -6), toDate: today };
+  }
+  return { fromDate: `${today.slice(0, 7)}-01`, toDate: today };
+}
+
 function OrdersInner() {
   const router = useRouter();
   const pathname = usePathname();
@@ -42,9 +78,16 @@ function OrdersInner() {
   const { showToast } = useToast();
 
   const statusFilter = (searchParams.get('status') ?? '') as '' | AddonOrderStatus;
+  const productFilter = searchParams.get('productId') ?? '';
+  const periodFilter = (searchParams.get('period') ?? '') as DemandPeriod;
   const searchQuery = searchParams.get('search') ?? '';
   const page = Math.max(1, Number(searchParams.get('page') ?? '1') || 1);
   const limit = Math.min(100, Math.max(1, Number(searchParams.get('limit') ?? '25') || 25));
+
+  const dateRange = useMemo(
+    () => resolvePeriodDateRange(periodFilter),
+    [periodFilter],
+  );
 
   const updateParams = useCallback(
     (updates: Record<string, string | number | undefined>) => {
@@ -64,6 +107,7 @@ function OrdersInner() {
 
   const [rows, setRows] = useState<AddonOrderDto[]>([]);
   const [meta, setMeta] = useState({ page: 1, limit: 25, total: 0, totalPages: 0 });
+  const [demandData, setDemandData] = useState<ProductDemandResponseDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [selected, setSelected] = useState<AddonOrderDto | null>(null);
@@ -90,19 +134,35 @@ function OrdersInner() {
       setLoading(true);
       setErrorMsg(null);
       try {
-        const res = await ordersApi.list(
-          {
-            page,
-            limit,
-            search: searchQuery || undefined,
-            status: statusFilter || undefined,
-            sortBy: 'createdAt',
-            sortOrder: 'desc',
-          },
-          signal,
-        );
+        const [res, demandRes] = await Promise.all([
+          ordersApi.list(
+            {
+              page,
+              limit,
+              search: searchQuery || undefined,
+              status: statusFilter || undefined,
+              productId: productFilter || undefined,
+              fromDate: dateRange.fromDate,
+              toDate: dateRange.toDate,
+              sortBy: 'createdAt',
+              sortOrder: 'desc',
+            },
+            signal,
+          ),
+          ordersApi.productDemand(
+            {
+              search: searchQuery || undefined,
+              status: statusFilter || undefined,
+              productId: productFilter || undefined,
+              fromDate: dateRange.fromDate,
+              toDate: dateRange.toDate,
+            },
+            signal,
+          ),
+        ]);
         setRows(res.items);
         setMeta(res.meta);
+        setDemandData(demandRes);
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
         setErrorMsg(
@@ -114,7 +174,7 @@ function OrdersInner() {
         setLoading(false);
       }
     },
-    [page, limit, searchQuery, statusFilter],
+    [page, limit, searchQuery, statusFilter, productFilter, dateRange.fromDate, dateRange.toDate],
   );
 
   useEffect(() => {
@@ -249,12 +309,36 @@ function OrdersInner() {
     }
   };
 
+  const selectedDemandProduct = demandData?.selectedProduct ?? null;
+  const demandedProductsList = useMemo(
+    () => (demandData?.products ?? []).filter((p) => p.totalDemandQty > 0),
+    [demandData],
+  );
+
   const chips: ActiveFilterChip[] = [];
   if (statusFilter) {
     chips.push({
       key: 'status',
       label: `Status: ${ORDER_STATUS_LABELS[statusFilter]}`,
       onRemove: () => updateParams({ status: undefined, page: 1 }),
+    });
+  }
+  if (productFilter) {
+    const matchedName =
+      selectedDemandProduct?.productName ??
+      demandData?.products.find((p) => p.addonProductId === productFilter)?.productName ??
+      'Selected product';
+    chips.push({
+      key: 'productId',
+      label: `Product: ${matchedName}`,
+      onRemove: () => updateParams({ productId: undefined, page: 1 }),
+    });
+  }
+  if (periodFilter) {
+    chips.push({
+      key: 'period',
+      label: `Period: ${DEMAND_PERIOD_LABELS[periodFilter] ?? periodFilter}`,
+      onRemove: () => updateParams({ period: undefined, page: 1 }),
     });
   }
 
@@ -283,11 +367,24 @@ function OrdersInner() {
       key: 'items',
       header: 'Items',
       render: (r) => (
-        <span className="text-sm text-hills-secondary">
-          {r.items
-            .map((i) => `${i.quantity}x ${i.productNameSnapshot}`)
-            .join(', ')}
-        </span>
+        <div className="flex flex-wrap gap-1.5">
+          {r.items.map((i) => {
+            const isHighlighted =
+              Boolean(productFilter) && i.addonProductId === productFilter;
+            return (
+              <span
+                key={i.id}
+                className={
+                  isHighlighted
+                    ? 'inline-flex items-center rounded-md border border-emerald-200 bg-hills-green-soft px-2 py-0.5 text-xs font-semibold text-hills-green'
+                    : 'text-sm text-hills-secondary'
+                }
+              >
+                {i.quantity}x {i.productNameSnapshot}
+              </span>
+            );
+          })}
+        </div>
       ),
     },
     {
@@ -401,7 +498,236 @@ function OrdersInner() {
         searchPlaceholder="Search by order number, customer name, or phone..."
         chips={chips}
         onClearAll={() => router.replace(pathname)}
-      />
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex items-center">
+            <Package
+              className="pointer-events-none absolute left-3 h-4 w-4 text-hills-green"
+              aria-hidden="true"
+            />
+            <select
+              aria-label="Check particular product demand"
+              value={productFilter}
+              onChange={(e) =>
+                updateParams({ productId: e.target.value || undefined, page: 1 })
+              }
+              className="min-w-[230px] rounded-lg border border-hills-border bg-white py-2 pl-9 pr-8 text-sm font-medium text-hills-text focus:border-hills-green focus:outline-none focus:ring-2 focus:ring-hills-green/20"
+            >
+              <option value="">All Products (Check Product Demand)</option>
+              {(demandData?.products ?? []).map((p) => (
+                <option key={p.addonProductId} value={p.addonProductId}>
+                  {p.productName} ({p.unitLabel}) — {p.totalDemandQty}{' '}
+                  {p.totalDemandQty === 1 ? 'unit' : 'units'}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <select
+            aria-label="Filter demand timeframe"
+            value={periodFilter}
+            onChange={(e) =>
+              updateParams({
+                period: (e.target.value as DemandPeriod) || undefined,
+                page: 1,
+              })
+            }
+            className="rounded-lg border border-hills-border bg-white px-3 py-2 text-sm font-medium text-hills-text focus:border-hills-green focus:outline-none focus:ring-2 focus:ring-hills-green/20"
+          >
+            <option value="">All Dates</option>
+            <option value="today">Today</option>
+            <option value="yesterday">Yesterday</option>
+            <option value="7d">Last 7 Days</option>
+            <option value="month">This Month</option>
+          </select>
+        </div>
+      </SearchFilterBar>
+
+      {/* Particular Product Demand Card / All-Product Demand Overview */}
+      {demandData ? (
+        selectedDemandProduct ? (
+          <div className="rounded-2xl border border-emerald-200 bg-hills-green-soft/45 p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <div className="mt-0.5 rounded-xl bg-hills-green p-2 text-white">
+                  <Package className="h-4 w-4" />
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-base font-bold text-hills-text">
+                      {selectedDemandProduct.productName}
+                    </h2>
+                    <span className="rounded-full border border-hills-border bg-white px-2.5 py-0.5 text-xs font-medium text-hills-secondary">
+                      {selectedDemandProduct.unitLabel}
+                    </span>
+                    <span className="rounded-full border border-emerald-200 bg-white px-2.5 py-0.5 text-xs font-semibold text-hills-green">
+                      {selectedDemandProduct.categoryLabel}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-xs text-hills-secondary">
+                    Particular product demand summary
+                    {periodFilter
+                      ? ` · ${DEMAND_PERIOD_LABELS[periodFilter]}`
+                      : ' · All dates'}
+                    {statusFilter
+                      ? ` · ${ORDER_STATUS_LABELS[statusFilter]}`
+                      : ' · Active & delivered orders'}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => updateParams({ productId: undefined, page: 1 })}
+                className="rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs font-semibold text-hills-text hover:bg-hills-subtle"
+              >
+                Show All Products
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <div className="rounded-xl border border-hills-border bg-white p-3.5">
+                <p className="text-xs font-medium text-hills-muted">
+                  {statusFilter === 'CANCELLED' ? 'Cancelled Units' : 'Total Product Demand'}
+                </p>
+                <p className="mt-1 text-2xl font-bold tabular-nums text-hills-text">
+                  {selectedDemandProduct.totalDemandQty}{' '}
+                  <span className="text-sm font-medium text-hills-muted">
+                    {selectedDemandProduct.totalDemandQty === 1 ? 'unit' : 'units'}
+                  </span>
+                </p>
+                <p className="mt-0.5 text-xs text-hills-secondary">
+                  Across {selectedDemandProduct.orderCount}{' '}
+                  {selectedDemandProduct.orderCount === 1 ? 'order' : 'orders'}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-hills-border bg-white p-3.5">
+                <p className="text-xs font-medium text-hills-muted">Pending to Dispatch</p>
+                <p className="mt-1 text-2xl font-bold tabular-nums text-hills-green">
+                  {selectedDemandProduct.pendingToDeliverQty}{' '}
+                  <span className="text-sm font-medium text-hills-muted">
+                    {selectedDemandProduct.pendingToDeliverQty === 1 ? 'unit' : 'units'}
+                  </span>
+                </p>
+                <p className="mt-0.5 text-xs text-hills-secondary">
+                  {selectedDemandProduct.placedQty} placed ·{' '}
+                  {selectedDemandProduct.confirmedQty} confirmed ·{' '}
+                  {selectedDemandProduct.outForDeliveryQty} on the way
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-hills-border bg-white p-3.5">
+                <p className="text-xs font-medium text-hills-muted">Already Delivered</p>
+                <p className="mt-1 text-2xl font-bold tabular-nums text-hills-text">
+                  {selectedDemandProduct.deliveredQty}{' '}
+                  <span className="text-sm font-medium text-hills-muted">
+                    {selectedDemandProduct.deliveredQty === 1 ? 'unit' : 'units'}
+                  </span>
+                </p>
+                <p className="mt-0.5 text-xs text-hills-secondary">
+                  Demand value: <strong className="text-hills-text">{selectedDemandProduct.totalValueFormatted}</strong>
+                  {selectedDemandProduct.cancelledQty > 0 && statusFilter !== 'CANCELLED'
+                    ? ` · ${selectedDemandProduct.cancelledQty} cancelled`
+                    : ''}
+                </p>
+              </div>
+
+              <div
+                className={`rounded-xl border p-3.5 ${
+                  selectedDemandProduct.stockShortfallQty > 0
+                    ? 'border-amber-300 bg-amber-50'
+                    : 'border-hills-border bg-white'
+                }`}
+              >
+                <p className="text-xs font-medium text-hills-muted">Current Stock Readiness</p>
+                <p className="mt-1 text-2xl font-bold tabular-nums text-hills-text">
+                  {selectedDemandProduct.currentStockQty}{' '}
+                  <span className="text-sm font-medium text-hills-muted">in stock</span>
+                </p>
+                {selectedDemandProduct.stockShortfallQty > 0 ? (
+                  <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-amber-800">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                    Short by {selectedDemandProduct.stockShortfallQty} to fulfill pending orders
+                  </p>
+                ) : (
+                  <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-hills-green">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                    Enough stock for pending orders
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-hills-border bg-hills-surface p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-hills-text">
+                  <Package className="h-4 w-4 text-hills-green" />
+                  Product Demand Summary
+                </span>
+                <span className="text-hills-muted">·</span>
+                <span className="text-hills-secondary">
+                  <strong className="tabular-nums text-hills-text">
+                    {demandData.summary.totalUnitsDemanded}
+                  </strong>{' '}
+                  total {demandData.summary.totalUnitsDemanded === 1 ? 'unit' : 'units'} across{' '}
+                  <strong className="tabular-nums text-hills-text">
+                    {demandData.summary.totalOrdersCount}
+                  </strong>{' '}
+                  {demandData.summary.totalOrdersCount === 1 ? 'order' : 'orders'}
+                </span>
+                <span className="text-hills-muted">·</span>
+                <span className="font-semibold text-hills-green tabular-nums">
+                  {demandData.summary.pendingUnitsToDeliver} pending dispatch
+                </span>
+                <span className="text-hills-muted">·</span>
+                <span className="font-semibold text-hills-text tabular-nums">
+                  {demandData.summary.totalValueFormatted}
+                </span>
+              </div>
+              <span className="text-xs text-hills-muted">
+                Pick a product above or click a chip below
+              </span>
+            </div>
+
+            {demandedProductsList.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {demandedProductsList.map((prod) => (
+                  <button
+                    key={prod.addonProductId}
+                    type="button"
+                    onClick={() =>
+                      updateParams({ productId: prod.addonProductId, page: 1 })
+                    }
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
+                      prod.stockShortfallQty > 0
+                        ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                        : 'border-hills-border bg-hills-canvas/60 text-hills-text hover:border-hills-green hover:bg-hills-green-soft/60'
+                    }`}
+                  >
+                    <span className="font-semibold">{prod.productName}</span>
+                    <span className="text-hills-muted">({prod.unitLabel})</span>
+                    <span className="rounded-full bg-hills-green px-2 py-0.5 text-[11px] font-bold text-white tabular-nums">
+                      {prod.totalDemandQty}
+                    </span>
+                    {prod.pendingToDeliverQty > 0 ? (
+                      <span className="text-[11px] text-hills-secondary">
+                        {prod.pendingToDeliverQty} pending
+                      </span>
+                    ) : null}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-hills-muted">
+                No product demand recorded for the current filter yet — select any product from the dropdown to inspect its stock and order history.
+              </p>
+            )}
+          </div>
+        )
+      ) : null}
 
       {errorMsg ? (
         <ErrorBanner message={errorMsg} onRetry={() => void loadOrders()} />

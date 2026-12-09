@@ -15,6 +15,7 @@ import {
   PaymentGatewayStatus,
   PaymentMethod,
   Prisma,
+  ProductCategory,
   UserRole,
 } from '@prisma/client';
 import {
@@ -39,9 +40,18 @@ import type {
   CreateOrderDto,
   ListMyOrdersDto,
   ListOrdersDto,
+  ProductDemandQueryDto,
   UpdateOrderStatusDto,
 } from './dto/orders.dto';
 import { assertValidOrderTransition } from './orders-state-machine';
+
+const PRODUCT_CATEGORY_LABELS: Record<ProductCategory, string> = {
+  MILK: 'Milk',
+  DAIRY: 'Dairy & Ghee',
+  VEGETABLES: 'Vegetables',
+  FRUITS: 'Fruits',
+  SEASONAL: 'Seasonal Specials',
+};
 
 const IDEMPOTENCY_KEY_RE = /^[a-zA-Z0-9_.:-]{8,128}$/;
 
@@ -680,7 +690,14 @@ export class OrdersService {
     };
   }
 
-  async listAll(query: ListOrdersDto) {
+  private buildOrderListWhere(query: {
+    status?: AddonOrderStatus;
+    customerId?: string;
+    productId?: string;
+    fromDate?: string;
+    toDate?: string;
+    search?: string;
+  }): Prisma.AddonOrderWhereInput {
     if (
       query.fromDate &&
       query.toDate &&
@@ -696,6 +713,9 @@ export class OrdersService {
     const where: Prisma.AddonOrderWhereInput = {
       ...(query.status ? { status: query.status } : {}),
       ...(query.customerId ? { customerId: query.customerId } : {}),
+      ...(query.productId
+        ? { items: { some: { addonProductId: query.productId } } }
+        : {}),
     };
 
     if (query.fromDate || query.toDate) {
@@ -713,6 +733,12 @@ export class OrdersService {
         { customer: { user: { phone: { contains: q, mode: 'insensitive' } } } },
       ];
     }
+
+    return where;
+  }
+
+  async listAll(query: ListOrdersDto) {
+    const where = this.buildOrderListWhere(query);
 
     let orderBy: Prisma.AddonOrderOrderByWithRelationInput[];
     if (query.sortBy === 'totalAmountMinor') {
@@ -743,6 +769,242 @@ export class OrdersService {
         total,
         totalPages: total === 0 ? 0 : Math.ceil(total / query.limit),
       },
+    };
+  }
+
+  async getProductDemand(query: ProductDemandQueryDto) {
+    // Exclude productId from the order filter so the dropdown always receives
+    // accurate demand numbers for every product while one product is selected.
+    const orderWhere = this.buildOrderListWhere({
+      status: query.status,
+      fromDate: query.fromDate,
+      toDate: query.toDate,
+      search: query.search,
+    });
+
+    const [catalogProducts, orderItems] = await Promise.all([
+      this.prisma.addonProduct.findMany({
+        where: { deletedAt: null },
+        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+        select: {
+          id: true,
+          name: true,
+          unitLabel: true,
+          category: true,
+          stockQty: true,
+          priceMinor: true,
+          isActive: true,
+        },
+      }),
+      this.prisma.addonOrderItem.findMany({
+        where: { addonOrder: orderWhere },
+        select: {
+          addonOrderId: true,
+          addonProductId: true,
+          productNameSnapshot: true,
+          unitLabelSnapshot: true,
+          quantity: true,
+          lineTotalMinor: true,
+          addonOrder: {
+            select: {
+              status: true,
+            },
+          },
+        },
+      }),
+    ]);
+
+    interface ProductDemandBucket {
+      addonProductId: string;
+      productName: string;
+      unitLabel: string;
+      category: ProductCategory | null;
+      categoryLabel: string;
+      currentStockQty: number;
+      unitPriceMinor: number;
+      isActive: boolean;
+      placedQty: number;
+      confirmedQty: number;
+      outForDeliveryQty: number;
+      deliveredQty: number;
+      cancelledQty: number;
+      totalValueMinor: number;
+      orderIds: Set<string>;
+      cancelledOrderIds: Set<string>;
+    }
+
+    const buckets = new Map<string, ProductDemandBucket>();
+    for (const prod of catalogProducts) {
+      buckets.set(prod.id, {
+        addonProductId: prod.id,
+        productName: prod.name,
+        unitLabel: prod.unitLabel,
+        category: prod.category,
+        categoryLabel: PRODUCT_CATEGORY_LABELS[prod.category] ?? 'Farm Store',
+        currentStockQty: prod.stockQty,
+        unitPriceMinor: prod.priceMinor,
+        isActive: prod.isActive,
+        placedQty: 0,
+        confirmedQty: 0,
+        outForDeliveryQty: 0,
+        deliveredQty: 0,
+        cancelledQty: 0,
+        totalValueMinor: 0,
+        orderIds: new Set<string>(),
+        cancelledOrderIds: new Set<string>(),
+      });
+    }
+
+    const includeCancelledInTotals = query.status === AddonOrderStatus.CANCELLED;
+    const distinctActiveOrderIds = new Set<string>();
+    const distinctSelectedOrderIds = new Set<string>();
+
+    for (const item of orderItems) {
+      let bucket = buckets.get(item.addonProductId);
+      if (!bucket) {
+        bucket = {
+          addonProductId: item.addonProductId,
+          productName: item.productNameSnapshot,
+          unitLabel: item.unitLabelSnapshot,
+          category: null,
+          categoryLabel: 'Farm Store',
+          currentStockQty: 0,
+          unitPriceMinor: 0,
+          isActive: false,
+          placedQty: 0,
+          confirmedQty: 0,
+          outForDeliveryQty: 0,
+          deliveredQty: 0,
+          cancelledQty: 0,
+          totalValueMinor: 0,
+          orderIds: new Set<string>(),
+          cancelledOrderIds: new Set<string>(),
+        };
+        buckets.set(item.addonProductId, bucket);
+      }
+
+      const st = item.addonOrder.status;
+      if (st === AddonOrderStatus.PLACED) {
+        bucket.placedQty += item.quantity;
+      } else if (st === AddonOrderStatus.CONFIRMED) {
+        bucket.confirmedQty += item.quantity;
+      } else if (st === AddonOrderStatus.OUT_FOR_DELIVERY) {
+        bucket.outForDeliveryQty += item.quantity;
+      } else if (st === AddonOrderStatus.DELIVERED) {
+        bucket.deliveredQty += item.quantity;
+      } else if (st === AddonOrderStatus.CANCELLED) {
+        bucket.cancelledQty += item.quantity;
+      }
+
+      const countsInPrimary = includeCancelledInTotals
+        ? st === AddonOrderStatus.CANCELLED
+        : st !== AddonOrderStatus.CANCELLED;
+
+      if (countsInPrimary) {
+        bucket.totalValueMinor += item.lineTotalMinor;
+        bucket.orderIds.add(item.addonOrderId);
+        distinctActiveOrderIds.add(item.addonOrderId);
+        if (!query.productId || item.addonProductId === query.productId) {
+          distinctSelectedOrderIds.add(item.addonOrderId);
+        }
+      } else if (st === AddonOrderStatus.CANCELLED) {
+        bucket.cancelledOrderIds.add(item.addonOrderId);
+      }
+    }
+
+    const products = Array.from(buckets.values())
+      .map((b) => {
+        const pendingToDeliverQty =
+          b.placedQty + b.confirmedQty + b.outForDeliveryQty;
+        const totalDemandQty = includeCancelledInTotals
+          ? b.cancelledQty
+          : pendingToDeliverQty + b.deliveredQty;
+        const stockShortfallQty = Math.max(
+          0,
+          pendingToDeliverQty - b.currentStockQty,
+        );
+
+        return {
+          addonProductId: b.addonProductId,
+          productName: b.productName,
+          unitLabel: b.unitLabel,
+          category: b.category,
+          categoryLabel: b.categoryLabel,
+          currentStockQty: b.currentStockQty,
+          unitPriceMinor: b.unitPriceMinor,
+          unitPriceFormatted: formatInrFromMinor(b.unitPriceMinor),
+          isActive: b.isActive,
+          totalDemandQty,
+          pendingToDeliverQty,
+          placedQty: b.placedQty,
+          confirmedQty: b.confirmedQty,
+          outForDeliveryQty: b.outForDeliveryQty,
+          deliveredQty: b.deliveredQty,
+          cancelledQty: b.cancelledQty,
+          orderCount: b.orderIds.size,
+          cancelledOrderCount: b.cancelledOrderIds.size,
+          totalValueMinor: b.totalValueMinor,
+          totalValueFormatted: formatInrFromMinor(b.totalValueMinor),
+          stockShortfallQty,
+        };
+      })
+      .sort((a, b) => {
+        if (b.totalDemandQty !== a.totalDemandQty) {
+          return b.totalDemandQty - a.totalDemandQty;
+        }
+        if (b.pendingToDeliverQty !== a.pendingToDeliverQty) {
+          return b.pendingToDeliverQty - a.pendingToDeliverQty;
+        }
+        return a.productName.localeCompare(b.productName);
+      });
+
+    const selectedProduct = query.productId
+      ? (products.find((p) => p.addonProductId === query.productId) ?? null)
+      : null;
+
+    const scopedList = selectedProduct ? [selectedProduct] : products;
+    const totalUnitsDemanded = scopedList.reduce(
+      (sum, p) => sum + p.totalDemandQty,
+      0,
+    );
+    const pendingUnitsToDeliver = scopedList.reduce(
+      (sum, p) => sum + p.pendingToDeliverQty,
+      0,
+    );
+    const deliveredUnits = scopedList.reduce(
+      (sum, p) => sum + p.deliveredQty,
+      0,
+    );
+    const cancelledUnits = scopedList.reduce(
+      (sum, p) => sum + p.cancelledQty,
+      0,
+    );
+    const totalValueMinor = scopedList.reduce(
+      (sum, p) => sum + p.totalValueMinor,
+      0,
+    );
+
+    return {
+      statusFilter: query.status ?? null,
+      fromDate: query.fromDate ?? null,
+      toDate: query.toDate ?? null,
+      selectedProductId: query.productId ?? null,
+      selectedProduct,
+      summary: {
+        productsWithDemandCount: products.filter((p) => p.totalDemandQty > 0)
+          .length,
+        totalCatalogProducts: products.length,
+        totalOrdersCount: query.productId
+          ? distinctSelectedOrderIds.size
+          : distinctActiveOrderIds.size,
+        totalUnitsDemanded,
+        pendingUnitsToDeliver,
+        deliveredUnits,
+        cancelledUnits,
+        totalValueMinor,
+        totalValueFormatted: formatInrFromMinor(totalValueMinor),
+      },
+      products,
     };
   }
 

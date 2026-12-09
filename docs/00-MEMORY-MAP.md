@@ -113,7 +113,7 @@
   - `GET /api/v1/addons`, `GET /api/v1/addons/:id` (`@Authenticated()`, active-only for `CONSUMER` & `DELIVERY_BOY`); `POST/PATCH/DELETE /api/v1/addons` (`@Roles('SUPER_ADMIN')`, soft-delete)
   - `GET /api/v1/promo-banners`, `GET /api/v1/promo-banners/:id` (`@Authenticated()`, active-only for `CONSUMER` & `DELIVERY_BOY`); `POST/PATCH/DELETE /api/v1/promo-banners` (`@Roles('SUPER_ADMIN')`, soft-delete)
   - `POST /api/v1/orders`, `GET /api/v1/orders/my` (`@Roles('CONSUMER')`, sorted `FOR UPDATE` stock lock + `ADDON_ORDER_CHARGE` debit)
-  - `GET /api/v1/orders` (`@Roles('SUPER_ADMIN', 'FINANCE')`), `GET /api/v1/orders/:id` (`@Roles('CONSUMER', 'SUPER_ADMIN', 'FINANCE')`, IDOR-safe)
+  - `GET /api/v1/orders` (`@Roles('SUPER_ADMIN', 'FINANCE', 'STAFF')`, supports `?productId=...` filter + IST date range), `GET /api/v1/orders/product-demand` (product-wise demand breakdown, pending-to-dispatch counts, stock shortfall readiness, and integer-paise totals), `GET /api/v1/orders/:id` (`@Roles('CONSUMER', 'SUPER_ADMIN', 'FINANCE', 'STAFF')`, IDOR-safe)
   - `PATCH /api/v1/orders/:id/status` (`@Roles('SUPER_ADMIN')`, strict state machine; `CANCELLED` restores stock & credits balance)
 - **Audit Logs (`@Roles('SUPER_ADMIN', 'FINANCE')`):**
   - `GET /api/v1/audit-logs` (`YYYY-MM-DD` normalized to IST day bounds `istDateStartUtc`/`istDateEndUtc`, full ISO-8601 supported, `fromDate > toDate` rejected with `400 INVALID_DATE_RANGE`)

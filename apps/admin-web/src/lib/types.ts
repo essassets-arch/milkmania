@@ -465,6 +465,50 @@ export interface AddonOrderDto {
   updatedAt: string;
 }
 
+export interface ProductDemandRowDto {
+  addonProductId: string;
+  productName: string;
+  unitLabel: string;
+  category: 'MILK' | 'DAIRY' | 'VEGETABLES' | 'FRUITS' | 'SEASONAL' | null;
+  categoryLabel: string;
+  currentStockQty: number;
+  unitPriceMinor: number;
+  unitPriceFormatted: string;
+  isActive: boolean;
+  totalDemandQty: number;
+  pendingToDeliverQty: number;
+  placedQty: number;
+  confirmedQty: number;
+  outForDeliveryQty: number;
+  deliveredQty: number;
+  cancelledQty: number;
+  orderCount: number;
+  cancelledOrderCount: number;
+  totalValueMinor: number;
+  totalValueFormatted: string;
+  stockShortfallQty: number;
+}
+
+export interface ProductDemandResponseDto {
+  statusFilter: AddonOrderStatus | null;
+  fromDate: string | null;
+  toDate: string | null;
+  selectedProductId: string | null;
+  selectedProduct: ProductDemandRowDto | null;
+  summary: {
+    productsWithDemandCount: number;
+    totalCatalogProducts: number;
+    totalOrdersCount: number;
+    totalUnitsDemanded: number;
+    pendingUnitsToDeliver: number;
+    deliveredUnits: number;
+    cancelledUnits: number;
+    totalValueMinor: number;
+    totalValueFormatted: string;
+  };
+  products: ProductDemandRowDto[];
+}
+
 export interface P2pPaymentDto {
   id: string;
   customerId: string;

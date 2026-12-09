@@ -100,6 +100,11 @@ export class ListOrdersDto extends PaginationQueryDto {
   customerId?: string;
 
   @IsOptional()
+  @Transform(trimString)
+  @Matches(ENTITY_ID_REGEX)
+  productId?: string;
+
+  @IsOptional()
   @IsIstDateString()
   fromDate?: string;
 
@@ -110,6 +115,31 @@ export class ListOrdersDto extends PaginationQueryDto {
   @IsOptional()
   @IsIn(['createdAt', 'totalAmountMinor', 'status'])
   sortBy?: 'createdAt' | 'totalAmountMinor' | 'status';
+}
+
+export class ProductDemandQueryDto {
+  @IsOptional()
+  @IsEnum(AddonOrderStatus)
+  status?: AddonOrderStatus;
+
+  @IsOptional()
+  @Transform(trimString)
+  @Matches(ENTITY_ID_REGEX)
+  productId?: string;
+
+  @IsOptional()
+  @IsIstDateString()
+  fromDate?: string;
+
+  @IsOptional()
+  @IsIstDateString()
+  toDate?: string;
+
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(120)
+  search?: string;
 }
 
 export class UpdateOrderStatusDto {

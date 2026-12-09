@@ -40,6 +40,7 @@ import type {
   PartnerCashEntryType,
   PartnerCashPaymentMode,
   PlaceSearchResultDto,
+  ProductDemandResponseDto,
   PromoBannerDto,
   RefundRecordDto,
   SalarySummaryResponseDto,
@@ -658,6 +659,7 @@ export const ordersApi = {
       search?: string;
       status?: AddonOrderStatus | '';
       customerId?: string;
+      productId?: string;
       fromDate?: string;
       toDate?: string;
       sortBy?: 'createdAt' | 'totalAmountMinor' | 'status';
@@ -667,6 +669,21 @@ export const ordersApi = {
   ) {
     return apiRequest<PaginatedResponse<AddonOrderDto>>(
       `/orders${buildQueryString(params)}`,
+      { signal },
+    );
+  },
+  productDemand(
+    params: {
+      status?: AddonOrderStatus | '';
+      productId?: string;
+      fromDate?: string;
+      toDate?: string;
+      search?: string;
+    } = {},
+    signal?: AbortSignal,
+  ) {
+    return apiRequest<ProductDemandResponseDto>(
+      `/orders/product-demand${buildQueryString(params)}`,
       { signal },
     );
   },

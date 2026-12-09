@@ -24,6 +24,7 @@ import {
   CreateOrderDto,
   ListMyOrdersDto,
   ListOrdersDto,
+  ProductDemandQueryDto,
   UpdateOrderStatusDto,
 } from './dto/orders.dto';
 import { OrdersService } from './orders.service';
@@ -76,6 +77,13 @@ export class OrdersController {
   @RequirePermissions('MANAGE_ORDERS')
   async listAll(@Query() query: ListOrdersDto) {
     return this.ordersService.listAll(query);
+  }
+
+  @Get('product-demand')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
+  @RequirePermissions('MANAGE_ORDERS')
+  async getProductDemand(@Query() query: ProductDemandQueryDto) {
+    return this.ordersService.getProductDemand(query);
   }
 
   @Get(':id')
