@@ -49,12 +49,35 @@ import { StatusBadge, approvalTone } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
 
-const STATUS_TABS: Array<{ id: '' | CustomerApprovalStatus; label: string }> = [
-  { id: '', label: 'All' },
-  { id: 'PENDING_APPROVAL', label: 'Waiting for approval' },
-  { id: 'APPROVED', label: 'Active' },
-  { id: 'REJECTED', label: 'Not approved' },
+const STATUS_TABS: Array<{
+  key: string;
+  approvalStatus?: CustomerApprovalStatus;
+  isActive?: 'true' | 'false';
+  label: string;
+}> = [
+  { key: 'ALL', label: 'All' },
+  { key: 'ACTIVE', approvalStatus: 'APPROVED', isActive: 'true', label: 'Active' },
+  { key: 'INACTIVE', approvalStatus: 'APPROVED', isActive: 'false', label: 'Inactive' },
+  { key: 'PENDING', approvalStatus: 'PENDING_APPROVAL', label: 'Waiting for approval' },
+  { key: 'REJECTED', approvalStatus: 'REJECTED', label: 'Not approved' },
 ];
+
+function getCustomerStatusMeta(
+  c: Pick<CustomerDto, 'approvalStatus' | 'approvalStatusLabel' | 'isActive'>,
+): {
+  label: string;
+  tone: ReturnType<typeof approvalTone>;
+} {
+  if (c.approvalStatus === 'APPROVED') {
+    return c.isActive
+      ? { label: 'Active', tone: 'green' }
+      : { label: 'Inactive', tone: 'neutral' };
+  }
+  return {
+    label: APPROVAL_STATUS_LABELS[c.approvalStatus] ?? c.approvalStatusLabel,
+    tone: approvalTone(c.approvalStatus),
+  };
+}
 
 function CustomersInner() {
   const router = useRouter();
@@ -65,6 +88,7 @@ function CustomersInner() {
   const statusFilter = (searchParams.get('approvalStatus') ?? '') as
     | ''
     | CustomerApprovalStatus;
+  const activeFilter = (searchParams.get('isActive') ?? '') as '' | 'true' | 'false';
   const searchQuery = searchParams.get('search') ?? '';
   const zoneFilter = searchParams.get('zoneId') ?? '';
   const boyFilter = searchParams.get('deliveryBoyId') ?? '';
@@ -120,6 +144,7 @@ function CustomersInner() {
   const [editZoneId, setEditZoneId] = useState('');
   const [editBoyId, setEditBoyId] = useState('');
   const [editActive, setEditActive] = useState(true);
+  const [togglingCustomerId, setTogglingCustomerId] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const actionBusyRef = useRef(false);
 
@@ -186,6 +211,7 @@ function CustomersInner() {
             limit,
             search: searchQuery || undefined,
             approvalStatus: statusFilter || undefined,
+            isActive: activeFilter || undefined,
             zoneId: zoneFilter || undefined,
             deliveryBoyId: boyFilter || undefined,
             sortBy,
@@ -206,7 +232,17 @@ function CustomersInner() {
         setLoading(false);
       }
     },
-    [page, limit, searchQuery, statusFilter, zoneFilter, boyFilter, sortBy, sortOrder],
+    [
+      page,
+      limit,
+      searchQuery,
+      statusFilter,
+      activeFilter,
+      zoneFilter,
+      boyFilter,
+      sortBy,
+      sortOrder,
+    ],
   );
 
   useEffect(() => {
@@ -313,7 +349,7 @@ function CustomersInner() {
         r.pincode ?? '',
         r.zone?.name ?? '',
         r.assignedDeliveryBoy?.fullName ?? '',
-        APPROVAL_STATUS_LABELS[r.approvalStatus] ?? r.approvalStatus,
+        getCustomerStatusMeta(r).label,
         (r.balanceMinor / 100).toFixed(2),
       ]),
     );
@@ -444,6 +480,47 @@ function CustomersInner() {
     }
   };
 
+  const handleSetCustomerStatus = async (
+    customer: CustomerDto,
+    nextActive: boolean,
+  ) => {
+    if (
+      customer.approvalStatus !== 'APPROVED' ||
+      customer.isActive === nextActive ||
+      togglingCustomerId
+    ) {
+      return;
+    }
+    setTogglingCustomerId(customer.id);
+    try {
+      const updated = await customersApi.update(customer.id, {
+        isActive: nextActive,
+      });
+      setRows((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      if (selected?.id === updated.id) {
+        setSelected(updated);
+        setEditActive(updated.isActive);
+      }
+      showToast(
+        nextActive
+          ? `"${updated.fullName}" is now Active — deliveries and portal sign-in enabled.`
+          : `"${updated.fullName}" is now Inactive — deliveries and portal sign-in paused.`,
+      );
+      await loadCustomers();
+    } catch (err) {
+      showToast(
+        err instanceof ApiClientError
+          ? err.userMessage
+          : 'Could not update customer active status.',
+        'error',
+      );
+    } finally {
+      setTogglingCustomerId(null);
+    }
+  };
+
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selected || actionBusyRef.current || actionBusy) return;
@@ -552,11 +629,22 @@ function CustomersInner() {
   };
 
   const chips: ActiveFilterChip[] = [];
-  if (statusFilter) {
+  if (statusFilter || activeFilter) {
+    const chipLabel =
+      statusFilter === 'APPROVED' && activeFilter === 'false'
+        ? 'Status: Inactive'
+        : statusFilter === 'APPROVED' && activeFilter === 'true'
+          ? 'Status: Active'
+          : activeFilter === 'false'
+            ? 'Status: Inactive'
+            : activeFilter === 'true'
+              ? 'Status: Active'
+              : `Status: ${APPROVAL_STATUS_LABELS[statusFilter as CustomerApprovalStatus]}`;
     chips.push({
       key: 'status',
-      label: `Status: ${APPROVAL_STATUS_LABELS[statusFilter]}`,
-      onRemove: () => updateParams({ approvalStatus: undefined, page: 1 }),
+      label: chipLabel,
+      onRemove: () =>
+        updateParams({ approvalStatus: undefined, isActive: undefined, page: 1 }),
     });
   }
   if (zoneFilter) {
@@ -608,17 +696,17 @@ function CustomersInner() {
       key: 'status',
       header: 'Status',
       sortKey: 'approvalStatus',
-      render: (row) => (
-        <div className="space-y-1">
-          <StatusBadge
-            label={APPROVAL_STATUS_LABELS[row.approvalStatus] ?? row.approvalStatusLabel}
-            tone={approvalTone(row.approvalStatus)}
-          />
-          <p className="text-[11px] text-hills-muted">
-            {formatSubmissionSource(row.submissionSource)}
-          </p>
-        </div>
-      ),
+      render: (row) => {
+        const badge = getCustomerStatusMeta(row);
+        return (
+          <div className="space-y-1">
+            <StatusBadge label={badge.label} tone={badge.tone} />
+            <p className="text-[11px] text-hills-muted">
+              {formatSubmissionSource(row.submissionSource)}
+            </p>
+          </div>
+        );
+      },
     },
     {
       key: 'balance',
@@ -647,16 +735,52 @@ function CustomersInner() {
       header: 'Actions',
       align: 'right',
       render: (row) => (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            openDetail(row);
-          }}
-          className="rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+        <div
+          className="inline-flex flex-wrap items-center justify-end gap-2"
+          onClick={(e) => e.stopPropagation()}
         >
-          View
-        </button>
+          {row.approvalStatus === 'APPROVED' ? (
+            <div
+              role="group"
+              aria-label={`Account status for ${row.fullName}`}
+              className="inline-flex rounded-lg border border-hills-border bg-white p-0.5"
+            >
+              <button
+                type="button"
+                disabled={togglingCustomerId === row.id}
+                aria-pressed={row.isActive}
+                onClick={() => void handleSetCustomerStatus(row, true)}
+                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition disabled:opacity-60 ${
+                  row.isActive
+                    ? 'bg-hills-green text-white shadow-sm'
+                    : 'text-hills-secondary hover:bg-hills-green-soft hover:text-hills-green'
+                }`}
+              >
+                Active
+              </button>
+              <button
+                type="button"
+                disabled={togglingCustomerId === row.id}
+                aria-pressed={!row.isActive}
+                onClick={() => void handleSetCustomerStatus(row, false)}
+                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition disabled:opacity-60 ${
+                  !row.isActive
+                    ? 'bg-stone-600 text-white shadow-sm'
+                    : 'text-hills-secondary hover:bg-amber-50 hover:text-amber-900'
+                }`}
+              >
+                Inactive
+              </button>
+            </div>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => openDetail(row)}
+            className="rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+          >
+            View
+          </button>
+        </div>
       ),
     },
   ];
@@ -701,20 +825,31 @@ function CustomersInner() {
 
       {/* Status Tabs */}
       <div className="flex flex-wrap gap-2">
-        {STATUS_TABS.map((tab) => (
-          <button
-            key={tab.id || 'all'}
-            type="button"
-            onClick={() => updateParams({ approvalStatus: tab.id || undefined, page: 1 })}
-            className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
-              statusFilter === tab.id
-                ? 'border-hills-green bg-hills-green text-white'
-                : 'border-hills-border bg-white text-hills-secondary hover:bg-hills-subtle'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
+        {STATUS_TABS.map((tab) => {
+          const isSelected =
+            (tab.approvalStatus ?? '') === statusFilter &&
+            (tab.isActive ?? '') === activeFilter;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() =>
+                updateParams({
+                  approvalStatus: tab.approvalStatus,
+                  isActive: tab.isActive,
+                  page: 1,
+                })
+              }
+              className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                isSelected
+                  ? 'border-hills-green bg-hills-green text-white'
+                  : 'border-hills-border bg-white text-hills-secondary hover:bg-hills-subtle'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
       <SearchFilterBar
@@ -815,7 +950,7 @@ function CustomersInner() {
                 className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-hills-danger hover:bg-red-100"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                Deactivate
+                Remove Account
               </button>
               <div className="flex items-center gap-2">
                 {!editMode ? (
@@ -842,13 +977,44 @@ function CustomersInner() {
         {selected ? (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hills-border bg-hills-canvas/70 p-3.5">
-              <div className="flex items-center gap-2.5">
-                <StatusBadge
-                  label={APPROVAL_STATUS_LABELS[selected.approvalStatus]}
-                  tone={approvalTone(selected.approvalStatus)}
-                />
-                {!selected.isActive ? (
-                  <StatusBadge label="Inactive" tone="neutral" />
+              <div className="flex flex-wrap items-center gap-2.5">
+                {(() => {
+                  const badge = getCustomerStatusMeta(selected);
+                  return <StatusBadge label={badge.label} tone={badge.tone} />;
+                })()}
+                {selected.approvalStatus === 'APPROVED' ? (
+                  <div
+                    role="group"
+                    aria-label={`Account status for ${selected.fullName}`}
+                    className="inline-flex rounded-lg border border-hills-border bg-white p-0.5"
+                  >
+                    <button
+                      type="button"
+                      disabled={togglingCustomerId === selected.id}
+                      aria-pressed={selected.isActive}
+                      onClick={() => void handleSetCustomerStatus(selected, true)}
+                      className={`rounded-md px-2.5 py-1 text-xs font-semibold transition disabled:opacity-60 ${
+                        selected.isActive
+                          ? 'bg-hills-green text-white shadow-sm'
+                          : 'text-hills-secondary hover:bg-hills-green-soft hover:text-hills-green'
+                      }`}
+                    >
+                      Active
+                    </button>
+                    <button
+                      type="button"
+                      disabled={togglingCustomerId === selected.id}
+                      aria-pressed={!selected.isActive}
+                      onClick={() => void handleSetCustomerStatus(selected, false)}
+                      className={`rounded-md px-2.5 py-1 text-xs font-semibold transition disabled:opacity-60 ${
+                        !selected.isActive
+                          ? 'bg-stone-600 text-white shadow-sm'
+                          : 'text-hills-secondary hover:bg-amber-50 hover:text-amber-900'
+                      }`}
+                    >
+                      Inactive
+                    </button>
+                  </div>
                 ) : null}
               </div>
               <span className="text-sm font-semibold tabular-nums text-hills-text">

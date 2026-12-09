@@ -298,6 +298,7 @@ export const customersApi = {
       limit?: number;
       search?: string;
       approvalStatus?: CustomerApprovalStatus | '';
+      isActive?: 'true' | 'false' | '';
       submissionSource?: CustomerSubmissionSource | '';
       zoneId?: string;
       deliveryBoyId?: string;

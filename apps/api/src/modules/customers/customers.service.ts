@@ -349,7 +349,14 @@ export class CustomersService {
   async list(query: ListCustomersDto) {
     const where: Prisma.CustomerProfileWhereInput = {
       deletedAt: null,
-      user: { deletedAt: null },
+      user: {
+        deletedAt: null,
+        ...(query.isActive === 'true'
+          ? { isActive: true }
+          : query.isActive === 'false'
+            ? { isActive: false }
+            : {}),
+      },
     };
 
     if (query.approvalStatus) {
@@ -380,7 +387,11 @@ export class CustomersService {
     if (query.sortBy === 'fullName') {
       orderBy = [{ user: { fullName: query.sortOrder } }, { id: 'desc' }];
     } else if (query.sortBy === 'approvalStatus') {
-      orderBy = [{ approvalStatus: query.sortOrder }, { id: 'desc' }];
+      orderBy = [
+        { approvalStatus: query.sortOrder },
+        { user: { isActive: query.sortOrder } },
+        { id: 'desc' },
+      ];
     } else if (query.sortBy === 'balanceMinor') {
       orderBy = [{ balanceMinor: query.sortOrder }, { id: 'desc' }];
     } else {

@@ -16,6 +16,10 @@ export class ListCustomersDto extends PaginationQueryDto {
   approvalStatus?: CustomerApprovalStatus;
 
   @IsOptional()
+  @IsIn(['true', 'false'])
+  isActive?: 'true' | 'false';
+
+  @IsOptional()
   @IsIn(CUSTOMER_SUBMISSION_SOURCES)
   submissionSource?: CustomerSubmissionSource;
 
