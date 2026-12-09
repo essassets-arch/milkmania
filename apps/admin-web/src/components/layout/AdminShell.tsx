@@ -795,7 +795,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="max-h-80 overflow-y-auto p-2">
+            <div className="no-scrollbar max-h-80 overflow-y-auto p-2">
               {quickJumpOptions.length === 0 ? (
                 <p className="px-3 py-6 text-center text-sm text-hills-muted">
                   No matching pages or portals found.

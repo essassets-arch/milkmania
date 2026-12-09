@@ -502,7 +502,7 @@ export default function ZonesPage() {
               </form>
 
               {placeResults.length > 0 ? (
-                <div className="absolute left-0 right-0 z-[500] mt-1.5 max-h-60 overflow-y-auto rounded-xl border border-hills-border bg-white p-1.5 shadow-xl">
+                <div className="no-scrollbar absolute left-0 right-0 z-[500] mt-1.5 max-h-60 overflow-y-auto rounded-xl border border-hills-border bg-white p-1.5 shadow-xl">
                   {placeResults.map((place, idx) => (
                     <button
                       key={`${place.lat}-${place.lng}-${idx}`}
@@ -898,7 +898,7 @@ export default function ZonesPage() {
                 />
               </div>
             ) : (
-              <div className="mt-3 max-h-[340px] space-y-2 overflow-y-auto pr-1">
+              <div className="no-scrollbar mt-3 max-h-[340px] space-y-2 overflow-y-auto pr-1">
                 {zones.map((zone) => {
                   const selected = zone.id === selectedZoneId;
                   return (

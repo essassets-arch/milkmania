@@ -22,7 +22,9 @@ export function SlideOverDrawer({
 }) {
   useEffect(() => {
     if (!open) return;
-    const prevOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
     document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -31,7 +33,8 @@ export function SlideOverDrawer({
     };
     window.addEventListener('keydown', onKey);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
       window.removeEventListener('keydown', onKey);
     };
   }, [open, onClose]);
@@ -47,7 +50,7 @@ export function SlideOverDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-hills-canvas"
+      className="fixed inset-0 z-[70] flex flex-col bg-hills-canvas"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -92,7 +95,7 @@ export function SlideOverDrawer({
       </header>
 
       {/* Full-Screen Scrollable Form Body */}
-      <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 sm:py-8">
+      <div className="no-scrollbar flex-1 overflow-y-auto overscroll-contain px-4 py-6 sm:px-6 sm:py-8">
         <div
           className={`mx-auto w-full ${resolvedContainerWidth} rounded-2xl border border-hills-border bg-hills-surface p-5 shadow-sm sm:p-8`}
         >
