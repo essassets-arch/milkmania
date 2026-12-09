@@ -5,6 +5,7 @@ import {
   computeFreeDeliveryProgress,
   filterAndSortProducts,
   pickCrossSellProducts,
+  resolveProductDisplayImage,
 } from '../storefront-helpers';
 
 function makeProduct(overrides: Partial<PublicCatalogProduct> & { id: string }): PublicCatalogProduct {
@@ -144,5 +145,24 @@ describe('storefront-helpers', () => {
       remainingMinor: 0,
       percent: 100,
     });
+  });
+
+  it('resolves smart studio fallback imagery when a product has no uploaded imageUrl', () => {
+    expect(
+      resolveProductDisplayImage({ name: 'Pure A2 Gir Cow Ghee', category: 'DAIRY', imageUrl: null }),
+    ).toContain('/images/hero-ghee-banner.jpg');
+    expect(
+      resolveProductDisplayImage({ name: 'Organic Tomatoes', category: 'VEGETABLES', imageUrl: null }),
+    ).toContain('/images/cat-vegetables.jpg');
+    expect(
+      resolveProductDisplayImage({ name: 'Kesar Mango', category: 'FRUITS', imageUrl: null }),
+    ).toContain('/images/cat-fruits.jpg');
+    expect(
+      resolveProductDisplayImage({
+        name: 'Custom Item',
+        category: 'DAIRY',
+        imageUrl: 'https://cdn.example.com/custom.jpg',
+      }),
+    ).toBe('https://cdn.example.com/custom.jpg');
   });
 });

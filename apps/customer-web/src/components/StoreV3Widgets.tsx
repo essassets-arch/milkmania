@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { formatInrFromMinor, STORE_TRANSLATIONS, type StoreLocale } from '@milkmania/shared';
 import { resolveStoreMediaUrl } from '@/lib/env';
+import { resolveProductDisplayImage } from '@/lib/storefront-helpers';
 import {
   storeApi,
   type PrepaidPackOfferPublic,
@@ -303,7 +304,7 @@ export function ProductDetailModal({
 
   if (!product) return null;
 
-  const imgSrc = resolveStoreMediaUrl(product.imageUrl);
+  const imgSrc = resolveProductDisplayImage(product);
 
   const handleNotify = async (e: React.FormEvent) => {
     e.preventDefault();

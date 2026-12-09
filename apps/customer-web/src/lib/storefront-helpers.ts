@@ -1,4 +1,34 @@
+import { resolvePublicAsset, resolveStoreMediaUrl } from './env';
 import type { PublicCatalogProduct } from './store-api';
+
+/**
+ * Resolves a product's uploaded image or falls back to curated studio farm photography
+ * matched by product name & category so storefront cards never look like blank placeholders.
+ */
+export function resolveProductDisplayImage(
+  product: Pick<PublicCatalogProduct, 'name' | 'category' | 'imageUrl'>,
+): string {
+  const uploaded = resolveStoreMediaUrl(product.imageUrl);
+  if (uploaded) return uploaded;
+
+  const lowerName = product.name.toLowerCase();
+  if (/ghee|bilona|makkhan|butter/.test(lowerName)) {
+    return resolvePublicAsset('/images/hero-ghee-banner.jpg');
+  }
+  if (/milk|doodh|pouch|can/.test(lowerName)) {
+    return resolvePublicAsset('/images/milk-doorstep-delivery.jpg');
+  }
+  if (product.category === 'VEGETABLES') {
+    return resolvePublicAsset('/images/cat-vegetables.jpg');
+  }
+  if (product.category === 'FRUITS') {
+    return resolvePublicAsset('/images/cat-fruits.jpg');
+  }
+  if (product.category === 'DAIRY') {
+    return resolvePublicAsset('/images/hero-ghee-banner.jpg');
+  }
+  return resolvePublicAsset('/images/farm-purity-story.jpg');
+}
 
 export interface BundleSummary {
   itemCount: number;

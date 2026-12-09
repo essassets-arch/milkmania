@@ -35,7 +35,11 @@ import type {
   PublicCatalogResponse,
   PublicReviewItem,
 } from '@/lib/store-api';
-import { computeBundleSummary, filterAndSortProducts } from '@/lib/storefront-helpers';
+import {
+  computeBundleSummary,
+  filterAndSortProducts,
+  resolveProductDisplayImage,
+} from '@/lib/storefront-helpers';
 import { SignatureProductCard } from './SignatureProductCard';
 
 interface HeroSlide {
@@ -71,8 +75,8 @@ export function HeroBannerCarousel({
         eyebrow: '100% Pure Gir Cow A2 Milk',
         title: 'Fresh A2 Milk, Delivered Daily Before Dawn',
         subtitle: `Chilled within 2 hours of milking and dropped quietly at your doorstep. Pause or edit tomorrow's litres anytime before ${cutoffLabel}.`,
-        imageUrl: resolvePublicAsset('/images/hero-milk-banner.jpg'),
-        primaryLabel: 'Start Milk Plan',
+        imageUrl: resolvePublicAsset('/images/hero-farm-morning.jpg'),
+        primaryLabel: 'Start Daily Milk Plan',
         primaryHref: '/milk-plan',
         secondaryLabel: 'Explore Farm Store',
         secondaryHref: '/shop',
@@ -90,12 +94,12 @@ export function HeroBannerCarousel({
         secondaryHref: '/about',
       },
       {
-        id: 'oh-slide-farm',
-        eyebrow: 'Direct From Our Organic Farm',
+        id: 'oh-slide-doorstep',
+        eyebrow: 'Direct Farm Harvest · Zero Middlemen',
         title: 'Pure Organic Harvest, Picked Every Morning',
         subtitle:
-          'Handpicked organic vegetables, seasonal fruits, and farm-fresh dairy delivered straight from partner fields with transparent monthly billing.',
-        imageUrl: resolvePublicAsset('/images/hero-farm-morning.jpg'),
+          'Insulated dawn doorstep delivery of A2 milk, desi bilona ghee, and seasonal farm produce with one transparent monthly statement.',
+        imageUrl: resolvePublicAsset('/images/milk-doorstep-delivery.jpg'),
         primaryLabel: 'Shop Farm Harvest',
         primaryHref: '/shop',
         secondaryLabel: 'Check Delivery Area',
@@ -105,23 +109,28 @@ export function HeroBannerCarousel({
 
     const customBanners: HeroSlide[] = banners
       .filter((b) => Boolean(b.title?.trim()))
-      .map((b) => ({
-        id: b.id,
-        eyebrow: 'Featured From Organic HILLS™',
-        title: b.title,
-        subtitle:
-          b.subtitle ||
-          `Direct from our farm to your table — manage daily milk and farm essentials before ${cutoffLabel}.`,
-        imageUrl:
-          resolveStoreMediaUrl(b.imageUrl) ?? resolvePublicAsset('/images/hero-farm-morning.jpg'),
-        primaryLabel: b.targetProductId ? 'View Featured Item' : 'Explore Farm Store',
-        primaryHref: '/shop',
-        secondaryLabel: 'Start Milk Plan',
-        secondaryHref: '/milk-plan',
-        targetProductId: b.targetProductId,
-      }));
+      .map((b) => {
+        const lowerTitle = b.title.toLowerCase();
+        const fallbackImg = /ghee|bilona|butter/.test(lowerTitle)
+          ? '/images/hero-ghee-banner.jpg'
+          : '/images/hero-farm-morning.jpg';
+        return {
+          id: b.id,
+          eyebrow: 'Featured From Organic HILLS™',
+          title: b.title,
+          subtitle:
+            b.subtitle ||
+            `Direct from our farm to your table — manage daily milk and farm essentials before ${cutoffLabel}.`,
+          imageUrl: resolveStoreMediaUrl(b.imageUrl) ?? resolvePublicAsset(fallbackImg),
+          primaryLabel: b.targetProductId ? 'View Featured Item' : 'Explore Farm Store',
+          primaryHref: '/shop',
+          secondaryLabel: 'Start Milk Plan',
+          secondaryHref: '/milk-plan',
+          targetProductId: b.targetProductId,
+        };
+      });
 
-    return customBanners.length > 0 ? [...customBanners, ...curated] : curated;
+    return customBanners.length > 0 ? [...curated.slice(0, 1), ...customBanners, ...curated.slice(1)] : curated;
   }, [banners, cutoffLabel]);
 
   const [index, setIndex] = useState(0);
@@ -132,7 +141,7 @@ export function HeroBannerCarousel({
     if (slides.length <= 1 || paused) return;
     const timer = window.setInterval(() => {
       setIndex((prev) => (prev + 1) % slides.length);
-    }, 6200);
+    }, 6500);
     return () => window.clearInterval(timer);
   }, [slides.length, paused]);
 
@@ -143,190 +152,193 @@ export function HeroBannerCarousel({
 
   return (
     <section
-      className="relative w-full overflow-hidden bg-[#FFFFF0]"
+      className="relative w-full overflow-hidden border-b border-[#E8D9C6] bg-gradient-to-br from-[#FFFFF0] via-[#FBF5E8] to-[#F3E3CE]"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       aria-label="Featured Organic HILLS highlights"
     >
-      {/* Desktop Full-Bleed Editorial Banner */}
-      <div className="relative hidden md:block">
-        <div className="relative h-[500px] w-full lg:h-[560px]">
-          <img
-            src={active.imageUrl}
-            alt={active.title}
-            className="h-full w-full object-cover object-center transition-all duration-700"
-          />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#FFFFF0]/95 via-[#FFFFF0]/72 to-transparent" />
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/15 to-transparent" />
+      {/* Subtle Decorative Ambient Glow */}
+      <div
+        className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-[#056340]/[0.06] blur-3xl"
+        aria-hidden="true"
+      />
+      <div
+        className="pointer-events-none absolute -bottom-24 left-1/4 h-80 w-80 rounded-full bg-[#A03315]/[0.06] blur-3xl"
+        aria-hidden="true"
+      />
 
-          <div className="absolute inset-0 mx-auto flex max-w-[1380px] items-center px-8 lg:px-14">
-            <div className="max-w-xl space-y-5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#056340]/25 bg-white/95 px-3.5 py-1 text-xs font-bold text-[#056340] shadow-sm">
-                  <Leaf className="h-3.5 w-3.5 text-[#056340]" />
-                  {active.eyebrow}
-                </span>
-                <button
-                  type="button"
-                  onClick={onOpenPincodeModal}
-                  className="inline-flex items-center gap-1 rounded-full border border-[#A03315]/25 bg-white/90 px-3 py-1 text-[11px] font-bold text-[#A03315] shadow-sm transition hover:bg-white"
-                >
-                  <MapPin className="h-3 w-3" />
-                  {checkedPincode?.serviceable
-                    ? `Delivering to ${checkedPincode.pincode}`
-                    : 'Check Pincode'}
-                </button>
-              </div>
+      <div className="relative mx-auto max-w-[1380px] px-4 py-7 sm:px-6 sm:py-10 lg:py-14">
+        <div className="grid grid-cols-1 items-center gap-7 lg:grid-cols-12 lg:gap-12">
+          {/* Left Editorial Story Column */}
+          <div className="order-2 space-y-5 lg:order-1 lg:col-span-6">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#056340]/20 bg-white px-3.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#056340] shadow-sm">
+                <Leaf className="h-3.5 w-3.5 text-[#056340]" />
+                {active.eyebrow}
+              </span>
+              <button
+                type="button"
+                onClick={onOpenPincodeModal}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#A03315]/25 bg-[#FDF2EE] px-3 py-1 text-[11px] font-bold text-[#A03315] transition hover:bg-[#A03315] hover:text-white"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-[#056340]" />
+                <MapPin className="h-3 w-3" />
+                {checkedPincode?.serviceable
+                  ? `Delivering to ${checkedPincode.pincode}`
+                  : 'Check Delivery Area'}
+              </button>
+            </div>
 
-              <h1 className="oh-editorial-heading text-4xl leading-[1.12] lg:text-[52px]">
+            <div className="space-y-3">
+              <h1 className="oh-editorial-heading text-3xl leading-[1.09] text-[#00422B] sm:text-5xl xl:text-[54px]">
                 {active.title}
               </h1>
+              <div className="h-[3px] w-16 rounded-full bg-[#A03315]" />
+            </div>
 
-              <p className="max-w-lg text-sm leading-relaxed text-[#2F2B28] lg:text-base">
-                {active.subtitle}
-              </p>
+            <p className="max-w-xl text-sm leading-relaxed text-[#3E3A36] sm:text-[15px]">
+              {active.subtitle}
+            </p>
 
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                {active.targetProductId && onSelectTargetProduct ? (
-                  <button
-                    type="button"
-                    onClick={() => onSelectTargetProduct(active.targetProductId!)}
-                    className="btn-terra inline-flex items-center gap-2 rounded-full px-7 py-3.5 text-sm font-bold shadow-elevated"
-                  >
-                    {active.primaryLabel}
-                    <ArrowRight className="h-4 w-4" />
-                  </button>
-                ) : (
-                  <Link
-                    href={active.primaryHref}
-                    className="btn-terra inline-flex items-center gap-2 rounded-full px-7 py-3.5 text-sm font-bold shadow-elevated"
-                  >
-                    {active.primaryLabel}
-                    <ArrowRight className="h-4 w-4" />
-                  </Link>
-                )}
-                <Link
-                  href={active.secondaryHref}
-                  className="inline-flex items-center gap-2 rounded-full border border-[#056340] bg-white/95 px-6 py-3.5 text-sm font-bold text-[#056340] shadow-sm transition hover:bg-[#056340] hover:text-white"
-                >
-                  {active.secondaryLabel}
-                </Link>
+            {/* 3 Crisp Trust Highlights */}
+            <div className="grid max-w-lg grid-cols-3 divide-x divide-[#E8D9C6] rounded-2xl border border-[#E8D9C6] bg-white/85 py-3 shadow-sm backdrop-blur-sm">
+              <div className="px-3 text-center sm:px-4">
+                <p className="font-display text-sm font-bold text-[#056340] sm:text-base">
+                  5:30 AM
+                </p>
+                <p className="mt-0.5 text-[10px] font-semibold text-[#727373] sm:text-[11px]">
+                  Quiet Dawn Drop
+                </p>
+              </div>
+              <div className="px-3 text-center sm:px-4">
+                <p className="font-display text-sm font-bold text-[#056340] sm:text-base">
+                  2 Hours
+                </p>
+                <p className="mt-0.5 text-[10px] font-semibold text-[#727373] sm:text-[11px]">
+                  Farm Cold Chain
+                </p>
+              </div>
+              <div className="px-3 text-center sm:px-4">
+                <p className="font-display text-sm font-bold text-[#A03315] sm:text-base">
+                  100% A2
+                </p>
+                <p className="mt-0.5 text-[10px] font-semibold text-[#727373] sm:text-[11px]">
+                  Zero Preservatives
+                </p>
               </div>
             </div>
-          </div>
 
-          {/* Left / Right Circular Carousel Arrows */}
-          {slides.length > 1 ? (
-            <>
-              <button
-                type="button"
-                onClick={goPrev}
-                aria-label="Previous hero slide"
-                className="absolute left-4 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-[#E8D9C6] bg-white/90 text-[#056340] shadow-md backdrop-blur-sm transition hover:bg-[#056340] hover:text-white"
-              >
-                <ChevronLeft className="h-5 w-5" />
-              </button>
-              <button
-                type="button"
-                onClick={goNext}
-                aria-label="Next hero slide"
-                className="absolute right-4 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-[#E8D9C6] bg-white/90 text-[#056340] shadow-md backdrop-blur-sm transition hover:bg-[#056340] hover:text-white"
-              >
-                <ChevronRight className="h-5 w-5" />
-              </button>
-            </>
-          ) : null}
-
-          {/* Bottom Centered Pill Indicators */}
-          {slides.length > 1 ? (
-            <div className="absolute bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-white/85 px-3 py-1.5 shadow-sm backdrop-blur-sm">
-              {slides.map((slide, idx) => (
+            {/* Dual Luxury CTAs */}
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              {active.targetProductId && onSelectTargetProduct ? (
                 <button
-                  key={slide.id}
                   type="button"
-                  onClick={() => setIndex(idx)}
-                  aria-label={`Show slide ${idx + 1}: ${slide.title}`}
-                  className={`h-2 rounded-full transition-all ${
-                    idx === index % slides.length
-                      ? 'w-7 bg-[#A03315]'
-                      : 'w-2 bg-[#056340]/35 hover:bg-[#056340]'
-                  }`}
-                />
-              ))}
-            </div>
-          ) : null}
-        </div>
-      </div>
-
-      {/* Mobile Stacked Hero (Never Clips Artwork!) */}
-      <div className="md:hidden">
-        <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#EFE3D4]">
-          <img
-            src={active.imageUrl}
-            alt={active.title}
-            className="h-full w-full object-cover object-center"
-          />
-          {slides.length > 1 ? (
-            <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-white/90 px-2.5 py-1 shadow-sm backdrop-blur-sm">
-              {slides.map((slide, idx) => (
-                <button
-                  key={slide.id}
-                  type="button"
-                  onClick={() => setIndex(idx)}
-                  aria-label={`Show slide ${idx + 1}`}
-                  className={`h-1.5 rounded-full transition-all ${
-                    idx === index % slides.length ? 'w-5 bg-[#A03315]' : 'w-1.5 bg-[#056340]/35'
-                  }`}
-                />
-              ))}
-            </div>
-          ) : null}
-        </div>
-
-        <div className="space-y-3.5 bg-[#FFFFF0] px-4 py-6">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1 rounded-full border border-[#056340]/20 bg-white px-3 py-1 text-[11px] font-bold text-[#056340]">
-              <Leaf className="h-3 w-3" />
-              {active.eyebrow}
-            </span>
-            <button
-              type="button"
-              onClick={onOpenPincodeModal}
-              className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-[#A03315] ring-1 ring-[#A03315]/25"
-            >
-              <MapPin className="h-3 w-3" />
-              {checkedPincode?.serviceable ? checkedPincode.pincode : 'Check Area'}
-            </button>
-          </div>
-
-          <h1 className="oh-editorial-heading text-[28px] leading-[1.16]">{active.title}</h1>
-          <p className="text-xs leading-relaxed text-[#4E4C4A]">{active.subtitle}</p>
-
-          <div className="flex flex-col gap-2.5 pt-1 sm:flex-row">
-            {active.targetProductId && onSelectTargetProduct ? (
-              <button
-                type="button"
-                onClick={() => onSelectTargetProduct(active.targetProductId!)}
-                className="btn-terra inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold"
-              >
-                {active.primaryLabel}
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            ) : (
+                  onClick={() => onSelectTargetProduct(active.targetProductId!)}
+                  className="btn-terra inline-flex min-h-[48px] items-center gap-2 rounded-full px-7 py-3 text-sm font-bold shadow-[0_10px_24px_rgba(160,51,21,0.28)]"
+                >
+                  {active.primaryLabel}
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              ) : (
+                <Link
+                  href={active.primaryHref}
+                  className="btn-terra inline-flex min-h-[48px] items-center gap-2 rounded-full px-7 py-3 text-sm font-bold shadow-[0_10px_24px_rgba(160,51,21,0.28)]"
+                >
+                  {active.primaryLabel}
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              )}
               <Link
-                href={active.primaryHref}
-                className="btn-terra inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold"
+                href={active.secondaryHref}
+                className="inline-flex min-h-[48px] items-center gap-2 rounded-full border-2 border-[#056340] bg-white px-6 py-3 text-sm font-bold text-[#056340] shadow-sm transition hover:bg-[#056340] hover:text-white"
               >
-                {active.primaryLabel}
-                <ArrowRight className="h-4 w-4" />
+                {active.secondaryLabel}
               </Link>
-            )}
-            <Link
-              href={active.secondaryHref}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full border border-[#056340] bg-white px-5 py-2.5 text-sm font-bold text-[#056340]"
-            >
-              {active.secondaryLabel}
-            </Link>
+            </div>
+
+            {/* Integrated Refined Carousel Controls */}
+            {slides.length > 1 ? (
+              <div className="flex items-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={goPrev}
+                  aria-label="Previous hero slide"
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E8D9C6] bg-white text-[#056340] shadow-sm transition hover:border-[#056340] hover:bg-[#056340] hover:text-white"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <div className="flex items-center gap-1.5">
+                  {slides.map((slide, idx) => (
+                    <button
+                      key={slide.id}
+                      type="button"
+                      onClick={() => setIndex(idx)}
+                      aria-label={`Show slide ${idx + 1}: ${slide.title}`}
+                      className={`h-2 rounded-full transition-all ${
+                        idx === index % slides.length
+                          ? 'w-8 bg-[#A03315]'
+                          : 'w-2 bg-[#056340]/30 hover:bg-[#056340]'
+                      }`}
+                    />
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={goNext}
+                  aria-label="Next hero slide"
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E8D9C6] bg-white text-[#056340] shadow-sm transition hover:border-[#056340] hover:bg-[#056340] hover:text-white"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+                <span className="ml-1 text-xs font-bold tabular-nums text-[#727373]">
+                  0{(index % slides.length) + 1} / 0{slides.length}
+                </span>
+              </div>
+            ) : null}
+          </div>
+
+          {/* Right Unobstructed High-Contrast Framed Photography Showcase */}
+          <div className="order-1 lg:order-2 lg:col-span-6">
+            <div className="relative overflow-hidden rounded-[28px] border-[5px] border-white bg-[#EFE3D4] shadow-[0_24px_60px_rgba(0,66,43,0.16)]">
+              <div className="relative aspect-[16/11] w-full overflow-hidden">
+                <img
+                  src={active.imageUrl}
+                  alt={active.title}
+                  className="h-full w-full object-cover object-center transition-all duration-700"
+                />
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#00422B]/70 via-[#00422B]/15 to-transparent" />
+
+                {/* Top-Right Heritage Purity Seal */}
+                <div className="absolute right-3.5 top-3.5 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3.5 py-1.5 text-[11px] font-bold text-[#00422B] shadow-md backdrop-blur-md">
+                  <ShieldCheck className="h-3.5 w-3.5 text-[#056340]" />
+                  <span>Single-Origin Gir Farm</span>
+                </div>
+
+                {/* Bottom Frosted Live Morning Cutoff Bar */}
+                <div className="absolute bottom-3.5 left-3.5 right-3.5 flex items-center justify-between gap-3 rounded-2xl border border-white bg-white/95 px-4 py-3 shadow-xl backdrop-blur-md">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E7F4EE] text-[#056340]">
+                      <Clock className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#A03315]">
+                        Daily Edit Cutoff · {cutoffLabel}
+                      </p>
+                      <p className="truncate text-xs font-semibold text-[#101010]">
+                        Add extra litres or pause tomorrow&apos;s milk in 1 tap
+                      </p>
+                    </div>
+                  </div>
+                  <Link
+                    href="/milk-plan"
+                    className="hidden shrink-0 items-center gap-1 rounded-full bg-[#056340] px-3.5 py-2 text-[11px] font-bold text-white transition hover:bg-[#00422B] sm:inline-flex"
+                  >
+                    Milk Plan
+                    <ArrowRight className="h-3 w-3" />
+                  </Link>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -334,8 +346,15 @@ export function HeroBannerCarousel({
   );
 }
 
+const MILK_POUCH_FALLBACK_IMAGES = [
+  '/images/milk-doorstep-delivery.jpg',
+  '/images/hero-farm-morning.jpg',
+  '/images/hero-milk-banner.jpg',
+];
+
 export function EssentialsCarouselSection({
   products,
+  milkPouches = [],
   loading,
   cart,
   wishlistIds,
@@ -345,6 +364,7 @@ export function EssentialsCarouselSection({
   onAdjustCart,
 }: {
   products: PublicCatalogProduct[];
+  milkPouches?: PublicCatalogResponse['milkPouches'];
   loading: boolean;
   cart: Record<string, number>;
   wishlistIds: string[];
@@ -365,8 +385,18 @@ export function EssentialsCarouselSection({
       if (bDairy !== aDairy) return bDairy - aDairy;
       return (b.averageRating ?? 0) - (a.averageRating ?? 0);
     });
-    return sorted.slice(0, 10);
+    return sorted.slice(0, 8);
   }, [products]);
+
+  // Pair daily milk pouches right alongside store products so the Essentials row is ALWAYS rich & balanced (4 cards!)
+  const showcasePouches = useMemo(() => {
+    if (featuredProducts.length >= 4) return [];
+    const needed = Math.max(0, 4 - featuredProducts.length);
+    return milkPouches.slice(0, needed);
+  }, [featuredProducts.length, milkPouches]);
+
+  const totalShowcaseCount = featuredProducts.length + showcasePouches.length;
+  const useCarousel = totalShowcaseCount > 4;
 
   const scrollTrack = (direction: -1 | 1) => {
     const el = scrollerRef.current;
@@ -380,48 +410,58 @@ export function EssentialsCarouselSection({
         {/* Centered Editorial Title + Right Controls */}
         <div className="relative flex flex-col items-center gap-4 text-center">
           <div className="space-y-1.5">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FDF2EE] px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#A03315]">
+              <Sparkles className="h-3 w-3" />
+              Farm Bestsellers
+            </span>
             <h2 className="oh-editorial-heading text-3xl sm:text-4xl">
               Our Farm&apos;s Finest Essentials
             </h2>
             <p className="text-xs text-[#727373] sm:text-sm">
-              Handpicked daily A2 dairy, bilona ghee, and pure farm harvest delivered to your home.
+              Handpicked daily Gir cow A2 milk, Vedic bilona ghee, and pure farm harvest delivered
+              fresh to your home.
             </p>
           </div>
 
           <div className="flex items-center gap-2 sm:absolute sm:bottom-0 sm:right-0">
-            <button
-              type="button"
-              onClick={() => scrollTrack(-1)}
-              aria-label="Scroll essentials left"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E8D9C6] bg-white text-[#056340] transition hover:border-[#056340] hover:bg-[#056340] hover:text-white"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
+            {useCarousel ? (
+              <button
+                type="button"
+                onClick={() => scrollTrack(-1)}
+                aria-label="Scroll essentials left"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E8D9C6] bg-white text-[#056340] transition hover:border-[#056340] hover:bg-[#056340] hover:text-white"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+            ) : null}
             <Link
               href="/shop"
-              className="inline-flex h-9 items-center rounded-full border border-[#A03315] bg-white px-4 text-xs font-bold text-[#A03315] transition hover:bg-[#A03315] hover:text-white"
+              className="inline-flex h-9 items-center gap-1 rounded-full border border-[#A03315] bg-white px-4 text-xs font-bold text-[#A03315] transition hover:bg-[#A03315] hover:text-white"
             >
               View All
+              <ArrowRight className="h-3.5 w-3.5" />
             </Link>
-            <button
-              type="button"
-              onClick={() => scrollTrack(1)}
-              aria-label="Scroll essentials right"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E8D9C6] bg-white text-[#056340] transition hover:border-[#056340] hover:bg-[#056340] hover:text-white"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
+            {useCarousel ? (
+              <button
+                type="button"
+                onClick={() => scrollTrack(1)}
+                aria-label="Scroll essentials right"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E8D9C6] bg-white text-[#056340] transition hover:border-[#056340] hover:bg-[#056340] hover:text-white"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            ) : null}
           </div>
         </div>
 
-        {/* Horizontal Carousel */}
+        {/* Balanced 4-Column Luxury Grid OR Scrollable Carousel */}
         {loading ? (
           <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {[1, 2, 3, 4].map((n) => (
-              <div key={n} className="h-[410px] animate-pulse rounded-2xl bg-[#FFFFF0]" />
+              <div key={n} className="h-[420px] animate-pulse rounded-2xl bg-[#FFFFF0]" />
             ))}
           </div>
-        ) : featuredProducts.length === 0 ? (
+        ) : totalShowcaseCount === 0 ? (
           <div className="mt-8 rounded-2xl border border-[#E8D9C6] bg-[#FFFFF0] p-10 text-center">
             <p className="oh-editorial-heading text-xl">Fresh Harvest Arriving Soon</p>
             <p className="mt-1 text-xs text-[#727373]">
@@ -438,7 +478,11 @@ export function EssentialsCarouselSection({
         ) : (
           <div
             ref={scrollerRef}
-            className="no-scrollbar mt-8 flex snap-x snap-mandatory gap-5 overflow-x-auto pb-2"
+            className={
+              useCarousel
+                ? 'no-scrollbar mt-8 flex snap-x snap-mandatory gap-5 overflow-x-auto pb-2'
+                : 'mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4'
+            }
           >
             {featuredProducts.map((product) => (
               <SignatureProductCard
@@ -450,9 +494,104 @@ export function EssentialsCarouselSection({
                 onToggleWishlist={onToggleWishlist}
                 onAdd={onAddToCart}
                 onAdjust={onAdjustCart}
-                className="w-[78vw] max-w-[310px] shrink-0 snap-start sm:w-[290px] lg:w-[calc((100%-60px)/4)] lg:max-w-none"
+                className={
+                  useCarousel
+                    ? 'w-[78vw] max-w-[310px] shrink-0 snap-start sm:w-[290px] lg:w-[calc((100%-60px)/4)] lg:max-w-none'
+                    : ''
+                }
               />
             ))}
+
+            {/* Matching Daily A2 Milk Subscription Cards to fill out the 4-card luxury row */}
+            {showcasePouches.map((pouch, idx) => {
+              const litres = pouch.volumeMl / 1000;
+              const perLitreMinor =
+                litres > 0 ? Math.round(pouch.priceMinor / litres) : pouch.priceMinor;
+              const fallbackPath =
+                MILK_POUCH_FALLBACK_IMAGES[idx % MILK_POUCH_FALLBACK_IMAGES.length] ??
+                '/images/milk-doorstep-delivery.jpg';
+              const pouchImg =
+                resolveStoreMediaUrl(pouch.imageUrl) ?? resolvePublicAsset(fallbackPath);
+
+              return (
+                <article
+                  key={pouch.id}
+                  className={`group flex flex-col justify-between overflow-hidden rounded-2xl border border-[#056340]/30 bg-white shadow-[0_6px_24px_rgba(16,16,16,0.05)] transition duration-300 hover:-translate-y-1.5 hover:border-[#056340] hover:shadow-[0_18px_40px_rgba(5,99,64,0.12)] ${
+                    useCarousel
+                      ? 'w-[78vw] max-w-[310px] shrink-0 snap-start sm:w-[290px] lg:w-[calc((100%-60px)/4)] lg:max-w-none'
+                      : ''
+                  }`}
+                >
+                  <div>
+                    <Link
+                      href="/milk-plan"
+                      className="relative block aspect-[4/3.6] w-full overflow-hidden bg-[#EFE3D4]"
+                    >
+                      <img
+                        src={pouchImg}
+                        alt={pouch.name}
+                        className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+                      />
+                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#00422B]/40 via-transparent to-transparent" />
+                      <span className="absolute left-3 top-3 rounded-full bg-[#056340]/95 px-2.5 py-1 text-[10px] font-extrabold tracking-wide text-white shadow-md backdrop-blur-sm">
+                        DAILY MILK PLAN
+                      </span>
+                      <span className="absolute bottom-3 right-3 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-extrabold tabular-nums text-[#00422B] shadow-sm">
+                        {formatInrFromMinor(perLitreMinor)} / L
+                      </span>
+                    </Link>
+
+                    <div className="space-y-2.5 px-4 pb-3 pt-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#056340]">
+                          Fresh A2 Subscription
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#056340]">
+                          <Sunrise className="h-3 w-3 text-[#A03315]" />
+                          5:30 AM Drop
+                        </span>
+                      </div>
+
+                      <Link href="/milk-plan" className="block">
+                        <h3 className="oh-editorial-heading line-clamp-1 text-[19px] leading-snug group-hover:text-[#A03315]">
+                          {pouch.name}
+                        </h3>
+                        <p className="mt-1 line-clamp-2 min-h-[32px] text-xs leading-relaxed text-[#5C5855]">
+                          {pouch.description ||
+                            'Chilled Gir cow A2 milk delivered quietly to your doorstep every morning.'}
+                        </p>
+                      </Link>
+
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                        <span className="inline-flex items-center rounded-full border border-[#056340]/35 bg-[#FFFFF0] px-2.5 py-0.5 text-[11px] font-semibold text-[#00422B]">
+                          {litres.toFixed(1).replace(/\.0$/, '')} Litre Fresh Pack
+                        </span>
+                        <span className="inline-flex items-center rounded-full bg-[#E7F4EE] px-2 py-0.5 text-[10px] font-bold text-[#056340]">
+                          Free Delivery
+                        </span>
+                      </div>
+
+                      <div className="flex items-baseline gap-2 border-t border-[#E8D9C6]/70 pt-2.5">
+                        <span className="text-xl font-black tabular-nums text-[#101010]">
+                          {pouch.priceFormatted}
+                        </span>
+                        <span className="text-[11px] font-semibold text-[#727373]">per pouch</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="px-4 pb-4 pt-1">
+                    <Link
+                      href="/milk-plan"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#056340] px-4 py-2 text-xs font-bold tracking-wide text-white shadow-sm transition hover:bg-[#00422B]"
+                    >
+                      Schedule Daily
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         )}
       </div>
@@ -690,16 +829,16 @@ export function WherePurityMeetsCareSection({
           </div>
         </div>
 
-        {/* Product Track */}
+        {/* Product Track — Balanced Spotlight Layout when 1-2 items, Full Carousel when 3+ */}
         {tabProducts.length === 0 ? (
           <div className="mt-8 rounded-2xl border border-[#E8D9C6] bg-[#FFFFF0] p-10 text-center">
             <p className="oh-editorial-heading text-xl">
-              {activeTab === 'SAVED' ? 'No saved favorites yet' : 'No items in this category today'}
+              {activeTab === 'SAVED' ? 'No saved favorites yet' : 'Fresh Harvest Arriving Soon'}
             </p>
             <p className="mt-1 text-xs text-[#727373]">
               {activeTab === 'SAVED'
                 ? 'Tap the heart on any farm product to keep your family essentials handy.'
-                : 'Explore All Harvest to view today’s freshly stocked farm products.'}
+                : 'Explore All Harvest or start your daily A2 milk subscription.'}
             </p>
             <button
               type="button"
@@ -708,6 +847,83 @@ export function WherePurityMeetsCareSection({
             >
               Show All Harvest
             </button>
+          </div>
+        ) : tabProducts.length <= 2 ? (
+          <div className="mt-7 grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <div
+              className={`grid grid-cols-1 gap-5 ${
+                tabProducts.length === 1
+                  ? 'lg:col-span-4'
+                  : 'sm:grid-cols-2 lg:col-span-7'
+              }`}
+            >
+              {tabProducts.map((product) => (
+                <SignatureProductCard
+                  key={product.id}
+                  product={product}
+                  qty={cart[product.id] ?? 0}
+                  isSaved={wishlistIds.includes(product.id)}
+                  onOpenDetail={onOpenDetail}
+                  onToggleWishlist={onToggleWishlist}
+                  onAdd={onAddToCart}
+                  onAdjust={onAdjustCart}
+                />
+              ))}
+            </div>
+
+            {/* Balanced Editorial Harvest Companion Card (Eliminates Empty Right Void!) */}
+            <div
+              className={`relative overflow-hidden rounded-3xl border border-[#E8D9C6] bg-[#FFFFF0] shadow-soft ${
+                tabProducts.length === 1 ? 'lg:col-span-8' : 'lg:col-span-5'
+              }`}
+            >
+              <div className="grid h-full grid-cols-1 md:grid-cols-12">
+                <div className="flex flex-col justify-between space-y-5 p-6 sm:p-8 md:col-span-7">
+                  <div className="space-y-3">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E7F4EE] px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-[#056340]">
+                      <Leaf className="h-3.5 w-3.5" />
+                      Small-Batch Farm Craft
+                    </span>
+                    <h3 className="oh-editorial-heading text-2xl leading-tight sm:text-3xl">
+                      Crafted Fresh in Small Batches Every Morning
+                    </h3>
+                    <p className="text-xs leading-relaxed text-[#4E4C4A] sm:text-sm">
+                      We never stockpile warehouse shelves. Every jar of Vedic bilona A2 ghee and
+                      every seasonal harvest basket is packed directly at our Gir farm and delivered
+                      alongside your morning milk route.
+                    </p>
+                    <ul className="space-y-1.5 pt-1 text-xs font-semibold text-[#00422B]">
+                      <li>▸ 100% single-origin indigenous Gir farm dairy</li>
+                      <li>▸ Zero synthetic preservatives, colours, or middlemen</li>
+                      <li>▸ Delivered chilled straight to your doorstep</li>
+                    </ul>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                    <Link
+                      href="/milk-plan"
+                      className="btn-terra inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-xs font-bold shadow-sm"
+                    >
+                      Start Daily A2 Milk
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                    <Link
+                      href="/shop"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#056340] bg-white px-5 py-2.5 text-xs font-bold text-[#056340] hover:bg-[#056340] hover:text-white"
+                    >
+                      Explore Full Store
+                    </Link>
+                  </div>
+                </div>
+                <div className="relative min-h-[220px] md:col-span-5">
+                  <img
+                    src={resolvePublicAsset('/images/farm-purity-story.jpg')}
+                    alt="Organic HILLS fresh farm harvest and A2 bilona ghee"
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+              </div>
+            </div>
           </div>
         ) : (
           <div
@@ -846,7 +1062,7 @@ export function A2GheeEditorialSplitSection({
           {visiblePair.length > 0 ? (
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               {visiblePair.map((prod) => {
-                const imgSrc = resolveStoreMediaUrl(prod.imageUrl);
+                const imgSrc = resolveProductDisplayImage(prod);
                 const qty = cart[prod.id] ?? 0;
                 return (
                   <div
@@ -858,17 +1074,7 @@ export function A2GheeEditorialSplitSection({
                       onClick={() => onOpenDetail(prod)}
                       className="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-[#EFE3D4]"
                     >
-                      {imgSrc ? (
-                        <img
-                          src={imgSrc}
-                          alt={prod.name}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center text-[#056340]">
-                          <Leaf className="h-6 w-6" />
-                        </div>
-                      )}
+                      <img src={imgSrc} alt={prod.name} className="h-full w-full object-cover" />
                     </button>
                     <div className="min-w-0 flex-1">
                       <button
@@ -1270,7 +1476,7 @@ export function InteractiveFarmBasketBuilder({
         {/* Top Selectable Compact Product Strip */}
         <div className="no-scrollbar flex gap-3.5 overflow-x-auto pb-2">
           {available.slice(0, 10).map((prod) => {
-            const imgSrc = resolveStoreMediaUrl(prod.imageUrl);
+            const imgSrc = resolveProductDisplayImage(prod);
             const pickedCount = slots.filter((s) => s?.id === prod.id).length;
             return (
               <div
@@ -1279,13 +1485,7 @@ export function InteractiveFarmBasketBuilder({
               >
                 <div>
                   <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-[#EFE3D4]">
-                    {imgSrc ? (
-                      <img src={imgSrc} alt={prod.name} className="h-full w-full object-cover" />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center text-[#056340]">
-                        <Leaf className="h-7 w-7" />
-                      </div>
-                    )}
+                    <img src={imgSrc} alt={prod.name} className="h-full w-full object-cover" />
                     {pickedCount > 0 ? (
                       <span className="absolute right-2 top-2 inline-flex h-6 min-w-[24px] items-center justify-center rounded-full bg-[#056340] px-1.5 text-[10px] font-extrabold text-white shadow">
                         ×{pickedCount}

@@ -4,7 +4,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   CheckCircle2,
-  Leaf,
   Minus,
   Plus,
   ShieldCheck,
@@ -20,9 +19,12 @@ import {
   type CheckoutQuoteResult,
   type PaymentMethod,
 } from '@milkmania/shared';
-import { resolveStoreMediaUrl } from '@/lib/env';
 import { storeApi } from '@/lib/store-api';
-import { computeFreeDeliveryProgress, pickCrossSellProducts } from '@/lib/storefront-helpers';
+import {
+  computeFreeDeliveryProgress,
+  pickCrossSellProducts,
+  resolveProductDisplayImage,
+} from '@/lib/storefront-helpers';
 import { useStore } from '@/components/StoreContext';
 
 export function CartCheckoutDrawer() {
@@ -271,23 +273,17 @@ export function CartCheckoutDrawer() {
                 {cartItems.map((ci) => {
                   const prod = catalog?.products.find((p) => p.id === ci.addonProductId);
                   if (!prod) return null;
-                  const imgSrc = resolveStoreMediaUrl(prod.imageUrl);
+                  const imgSrc = resolveProductDisplayImage(prod);
                   return (
                     <div
                       key={ci.addonProductId}
                       className="flex items-center gap-3 rounded-2xl border border-[#A03315]/35 bg-white p-3 shadow-soft"
                     >
-                      {imgSrc ? (
-                        <img
-                          src={imgSrc}
-                          alt={prod.name}
-                          className="h-15 w-15 shrink-0 rounded-xl border border-[#E8D9C6] object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-15 w-15 shrink-0 items-center justify-center rounded-xl bg-[#FFF0E0] text-[#056340]">
-                          <Leaf className="h-5 w-5" />
-                        </div>
-                      )}
+                      <img
+                        src={imgSrc}
+                        alt={prod.name}
+                        className="h-14 w-14 shrink-0 rounded-xl border border-[#E8D9C6] object-cover"
+                      />
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-display text-sm font-semibold italic text-[#056340]">
                           {prod.name}
@@ -497,20 +493,14 @@ export function CartCheckoutDrawer() {
               <p className="oh-editorial-heading text-base">You May Also Like!</p>
               <div className="space-y-2">
                 {crossSellProducts.map((rec) => {
-                  const recImg = resolveStoreMediaUrl(rec.imageUrl);
+                  const recImg = resolveProductDisplayImage(rec);
                   return (
                     <div
                       key={rec.id}
                       className="flex items-center gap-3 rounded-xl border border-[#E8D9C6] bg-[#FFFFF0]/60 p-2.5"
                     >
                       <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-[#EFE3D4]">
-                        {recImg ? (
-                          <img src={recImg} alt={rec.name} className="h-full w-full object-cover" />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center text-[#056340]">
-                            <Leaf className="h-4 w-4" />
-                          </div>
-                        )}
+                        <img src={recImg} alt={rec.name} className="h-full w-full object-cover" />
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-xs font-bold text-[#101010]">{rec.name}</p>

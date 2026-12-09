@@ -122,6 +122,7 @@ export default function CustomerStorefrontPage() {
       {/* 2. Our Farm's Finest Essentials Carousel (#FFFFFF) */}
       <EssentialsCarouselSection
         products={catalog?.products ?? []}
+        milkPouches={catalog?.milkPouches ?? []}
         loading={catalogLoading}
         cart={cart}
         wishlistIds={wishlistIds}

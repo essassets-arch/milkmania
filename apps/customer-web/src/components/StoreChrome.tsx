@@ -28,15 +28,16 @@ import {
   X,
 } from 'lucide-react';
 import { formatInrFromMinor, STORE_TRANSLATIONS } from '@milkmania/shared';
-import { resolvePublicAsset, resolveStoreMediaUrl } from '@/lib/env';
+import { resolvePublicAsset } from '@/lib/env';
 import type { PublicCatalogProduct } from '@/lib/store-api';
+import { resolveProductDisplayImage } from '@/lib/storefront-helpers';
 import { useStore } from '@/components/StoreContext';
 import { AuthOtpModal } from '@/components/AuthOtpModal';
 import { CartCheckoutDrawer } from '@/components/CartCheckoutDrawer';
 import { PincodeModal } from '@/components/PincodeModal';
 
 export function FreshnessAnnouncementBar() {
-  const { catalog } = useStore();
+  const { catalog, locale, setLocale, checkedPincode, openPincodeModal } = useStore();
   const cutoff = catalog?.operationalRules.cutoffLabel ?? '7:00 PM IST';
   const freeThreshold = catalog?.businessProfile?.freeDeliveryThresholdMinor ?? 50000;
 
@@ -49,17 +50,60 @@ export function FreshnessAnnouncementBar() {
     '100% Pure Single-Origin Farm Produce · Zero Preservatives',
   ];
 
+  const locationLabel = checkedPincode
+    ? checkedPincode.serviceable
+      ? checkedPincode.areaName || checkedPincode.zoneName || checkedPincode.city || checkedPincode.pincode
+      : `${checkedPincode.pincode} (Waitlist)`
+    : 'Check Delivery Area';
+
   return (
-    <div className="overflow-hidden bg-[#056340] py-2 text-white">
-      <div className="animate-oh-marquee items-center gap-10 whitespace-nowrap text-xs font-medium tracking-wide sm:text-[13px]">
-        {[...items, ...items].map((msg, idx) => (
-          <span key={idx} className="inline-flex items-center gap-3">
-            <span>{msg}</span>
-            <span className="text-emerald-300/70" aria-hidden="true">
-              •
-            </span>
-          </span>
-        ))}
+    <div className="bg-[#00422B] text-white">
+      <div className="mx-auto flex h-9 max-w-[1380px] items-center justify-between gap-4 px-3 sm:px-6">
+        {/* Left: Smooth Freshness Ticker */}
+        <div className="min-w-0 flex-1 overflow-hidden">
+          <div className="animate-oh-marquee flex w-max items-center gap-8 whitespace-nowrap text-[11px] font-medium tracking-wide text-emerald-50/95 sm:text-xs">
+            {[...items, ...items].map((msg, idx) => (
+              <span key={idx} className="inline-flex items-center gap-3">
+                <span>{msg}</span>
+                <span className="text-[#F2B84B]" aria-hidden="true">
+                  •
+                </span>
+              </span>
+            ))}
+          </div>
+        </div>
+
+        {/* Right Desktop Utility Strip (Pincode · Help · Language) */}
+        <div className="hidden shrink-0 items-center gap-3.5 border-l border-white/15 pl-4 text-[11px] font-semibold lg:flex">
+          <button
+            type="button"
+            onClick={openPincodeModal}
+            title="Set or check your delivery pincode"
+            className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-emerald-50 transition hover:bg-white/20"
+          >
+            <MapPin className="h-3 w-3 shrink-0 text-[#F2B84B]" />
+            <span className="max-w-[130px] truncate">{locationLabel}</span>
+            <ChevronDown className="h-3 w-3 shrink-0 opacity-75" />
+          </button>
+
+          <Link
+            href="/support"
+            className="inline-flex items-center gap-1 whitespace-nowrap text-emerald-100/90 transition hover:text-white"
+          >
+            <Headphones className="h-3 w-3" />
+            <span>Help Desk</span>
+          </Link>
+
+          <button
+            type="button"
+            onClick={() => setLocale(locale === 'en' ? 'gu' : locale === 'gu' ? 'hi' : 'en')}
+            title="Switch language (English / ગુજરાતી / हिन्दी)"
+            className="inline-flex items-center gap-1 rounded-full border border-white/20 px-2 py-0.5 text-[11px] font-bold text-white transition hover:bg-white/15"
+          >
+            <Globe className="h-3 w-3 text-[#F2B84B]" />
+            <span>{locale === 'en' ? 'EN' : locale === 'gu' ? 'ગુજ' : 'हिं'}</span>
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -199,7 +243,7 @@ function PredictiveSearchModal({
             ) : (
               <div className="divide-y divide-hills-border/80 rounded-2xl border border-hills-border bg-white">
                 {matchingProducts.map((product) => {
-                  const imgSrc = resolveStoreMediaUrl(product.imageUrl);
+                  const imgSrc = resolveProductDisplayImage(product);
                   const qty = cart[product.id] ?? 0;
                   return (
                     <div
@@ -212,17 +256,11 @@ function PredictiveSearchModal({
                         className="flex min-w-0 flex-1 items-center gap-3"
                       >
                         <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-[#A03315]/25 bg-[#F5EFE6]">
-                          {imgSrc ? (
-                            <img
-                              src={imgSrc}
-                              alt={product.name}
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <div className="flex h-full w-full items-center justify-center">
-                              <Leaf className="h-5 w-5 text-[#056340]/50" />
-                            </div>
-                          )}
+                          <img
+                            src={imgSrc}
+                            alt={product.name}
+                            className="h-full w-full object-cover"
+                          />
                         </div>
                         <div className="min-w-0">
                           <p className="truncate font-display text-sm font-semibold italic text-[#056340]">
@@ -279,6 +317,7 @@ export function StoreHeader() {
   const t = STORE_TRANSLATIONS[locale];
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
   const isShop = pathname.includes('/shop');
@@ -291,6 +330,7 @@ export function StoreHeader() {
   const handleSignOut = async () => {
     if (signingOut) return;
     setSigningOut(true);
+    setAccountMenuOpen(false);
     try {
       await signOut();
     } finally {
@@ -301,11 +341,10 @@ export function StoreHeader() {
   const navItems = [
     { href: '/shop', label: 'Shop', active: isShop },
     { href: '/milk-plan', label: 'A2 Milk', active: isMilkPlan },
-    { href: '/shop?category=DAIRY', label: 'A2 Ghee & Dairy', active: false },
+    { href: '/shop?category=DAIRY', label: 'A2 Ghee', active: false },
     { href: '/about', label: 'About Us', active: isAbout },
     { href: '/delivery-areas', label: 'Delivery Areas', active: isDeliveryAreas },
     { href: '/reviews', label: 'Reviews', active: isReviews },
-    { href: '/orders', label: 'Orders', active: isOrders },
   ];
 
   const locationLabel = checkedPincode
@@ -316,69 +355,54 @@ export function StoreHeader() {
 
   const accountDisplayName = user
     ? user.fullName.trim() === '' || user.fullName === 'Organic HILLS Customer'
-      ? 'Account'
+      ? 'My Account'
       : user.fullName.trim().split(/\s+/)[0]
     : '';
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-hills-border/90 bg-white/98 shadow-[0_2px_12px_rgba(16,16,16,0.04)] backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1380px] items-center justify-between gap-2 px-3 sm:h-[78px] sm:gap-4 sm:px-6">
-          {/* Left: Mobile Hamburger + Brand Logo + Pincode Pill */}
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+      <header className="sticky top-0 z-30 border-b border-[#E8D9C6] bg-white shadow-[0_2px_14px_rgba(0,66,43,0.05)]">
+        <div className="mx-auto flex h-16 max-w-[1380px] items-center justify-between gap-3 px-3 sm:h-[74px] sm:px-6">
+          {/* Left: Mobile Menu + Brand Lockup */}
+          <div className="flex shrink-0 items-center gap-2.5">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open menu"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-hills-border bg-white text-[#056340] hover:bg-hills-subtle xl:hidden"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#E8D9C6] bg-white text-[#056340] hover:bg-[#FFFFF0] lg:hidden"
             >
               <Menu className="h-5 w-5" />
             </button>
 
-            <Link href="/" className="group flex shrink-0 items-center gap-2 sm:gap-2.5">
+            <Link href="/" className="group flex shrink-0 items-center gap-2.5">
               <img
                 src={resolvePublicAsset('/brand/organic-hills-emblem-square-512.png')}
                 alt="Organic HILLS"
-                className="h-9 w-9 shrink-0 rounded-xl border border-hills-border bg-white object-contain p-0.5 transition group-hover:scale-105 sm:h-11 sm:w-11"
+                className="h-10 w-10 shrink-0 rounded-xl border border-[#E8D9C6] bg-white object-contain p-0.5 shadow-sm transition group-hover:scale-105 sm:h-11 sm:w-11"
               />
               <div className="min-w-0 leading-tight">
-                <p className="font-display whitespace-nowrap text-[16px] font-bold tracking-tight text-[#056340] sm:text-xl">
+                <p className="font-display whitespace-nowrap text-[17px] font-bold tracking-tight text-[#056340] sm:text-[21px]">
                   Organic HILLS™
                 </p>
-                <p className="hidden text-[10px] font-semibold tracking-wider text-[#A03315] sm:block">
+                <p className="hidden text-[9.5px] font-bold tracking-[0.14em] text-[#A03315] sm:block">
                   PURE FARM TO HOME
                 </p>
               </div>
             </Link>
-
-            <button
-              type="button"
-              onClick={openPincodeModal}
-              title="Set or check your delivery pincode"
-              className={`hidden shrink-0 items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-semibold transition md:inline-flex ${
-                checkedPincode?.serviceable
-                  ? 'border-[#056340]/30 bg-[#E7F4EE] text-[#00422B] hover:bg-emerald-100'
-                  : 'border-hills-border bg-[#FFFFF0] text-hills-secondary hover:border-[#A03315] hover:text-[#A03315]'
-              }`}
-            >
-              <MapPin className="h-3.5 w-3.5 shrink-0 text-[#A03315]" />
-              <span className="max-w-[100px] truncate">{locationLabel}</span>
-              <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
-            </button>
           </div>
 
-          {/* Center: Clean Flat GauNeeti-Style Nav Links (xl+) */}
+          {/* Center: Clean, Spacious Desktop Navigation (lg+) — Zero Overflow */}
           <nav
             aria-label="Storefront navigation"
-            className="hidden items-center gap-5 xl:flex"
+            className="hidden items-center gap-5 lg:flex xl:gap-7"
           >
             {navItems.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`relative whitespace-nowrap py-2 text-[14px] font-semibold transition ${
+                className={`relative whitespace-nowrap py-2 text-[14px] font-semibold tracking-tight transition ${
                   item.active
-                    ? 'text-[#A03315] after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:rounded-full after:bg-[#A03315]'
+                    ? 'text-[#A03315] after:absolute after:inset-x-0 after:bottom-0 after:h-[2.5px] after:rounded-full after:bg-[#A03315]'
                     : 'text-[#00422B] hover:text-[#A03315]'
                 }`}
               >
@@ -387,23 +411,14 @@ export function StoreHeader() {
             ))}
           </nav>
 
-          {/* Right Utility Cluster */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
-            {/* Help / Contact Link */}
-            <Link
-              href="/support"
-              className="hidden items-center gap-1 text-xs font-bold uppercase tracking-wide text-[#A03315] underline-offset-4 hover:underline 2xl:inline-flex"
-            >
-              <Headphones className="h-3.5 w-3.5" />
-              <span>How Can We Help?</span>
-            </Link>
-
-            {/* Mobile Pincode Trigger */}
+          {/* Right: Clean, Minimal Action Cluster (Always 100% Visible) */}
+          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+            {/* Mobile-only Pincode Button (desktop lives cleanly in top green bar) */}
             <button
               type="button"
               onClick={openPincodeModal}
               aria-label="Check delivery pincode"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-hills-border bg-white text-[#A03315] hover:bg-hills-subtle md:hidden"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#E8D9C6] bg-[#FFFFF0] text-[#A03315] lg:hidden"
             >
               <MapPin className="h-4 w-4" />
             </button>
@@ -413,77 +428,141 @@ export function StoreHeader() {
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="Search products"
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-hills-border bg-white px-2.5 text-xs font-bold uppercase tracking-wide text-[#00422B] transition hover:border-[#056340] hover:text-[#056340] sm:px-3.5"
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-full border border-[#E8D9C6] bg-[#FFFFF0]/70 px-3 text-xs font-bold text-[#00422B] transition hover:border-[#056340] hover:bg-white hover:text-[#056340] xl:px-4"
             >
-              <Search className="h-4 w-4" />
-              <span className="hidden sm:inline">Search</span>
+              <Search className="h-4 w-4 shrink-0" />
+              <span className="hidden xl:inline">Search</span>
             </button>
 
-            {/* Language Switcher */}
-            <button
-              type="button"
-              onClick={() => setLocale(locale === 'en' ? 'gu' : locale === 'gu' ? 'hi' : 'en')}
-              title="Switch language (English / ગુજરાતી / हिन्दी)"
-              className="hidden h-9 shrink-0 items-center gap-1 rounded-full border border-hills-border bg-white px-2.5 text-xs font-bold text-[#00422B] transition hover:border-[#056340] sm:inline-flex"
-            >
-              <Globe className="h-3.5 w-3.5 text-[#056340]" />
-              <span>{locale === 'en' ? 'EN' : locale === 'gu' ? 'ગુજ' : 'हिं'}</span>
-            </button>
-
-            {/* Wallet Pill */}
-            {user?.customerProfile ? (
-              <Link
-                href="/orders"
-                title="Wallet Balance & Payments"
-                className="hidden h-9 shrink-0 items-center gap-1 rounded-full border border-[#056340]/25 bg-[#E7F4EE] px-3 text-xs font-bold text-[#00422B] transition hover:bg-emerald-100 lg:inline-flex"
-              >
-                <Wallet className="h-3.5 w-3.5 text-[#056340]" />
-                <span className="whitespace-nowrap tabular-nums">
-                  {formatInrFromMinor(user.customerProfile.balanceMinor)}
-                </span>
-              </Link>
-            ) : null}
-
-            {/* Account / OTP Sign In */}
+            {/* Unified Account + Wallet Dropdown (Signed In) OR Sign In Pill (Guest) */}
             {user ? (
-              <div className="flex shrink-0 items-center gap-1">
-                <Link
-                  href="/orders"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#056340]/25 bg-[#E7F4EE] px-2.5 text-xs font-bold text-[#00422B] transition hover:bg-emerald-100 sm:px-3"
-                >
-                  <User className="h-3.5 w-3.5 shrink-0 text-[#056340]" />
-                  <span className="hidden max-w-[70px] truncate sm:inline">
-                    {accountDisplayName}
-                  </span>
-                </Link>
+              <div className="relative">
                 <button
                   type="button"
-                  disabled={signingOut}
-                  onClick={() => void handleSignOut()}
-                  title="Sign out"
-                  aria-label="Sign out"
-                  className="hidden h-9 w-9 items-center justify-center rounded-full border border-hills-border bg-white text-hills-secondary transition hover:border-red-200 hover:bg-red-50 hover:text-hills-danger sm:inline-flex"
+                  onClick={() => setAccountMenuOpen((o) => !o)}
+                  aria-expanded={accountMenuOpen}
+                  aria-haspopup="menu"
+                  className="inline-flex h-10 items-center gap-2 rounded-full border border-[#056340]/25 bg-[#E7F4EE] px-3 text-xs font-bold text-[#00422B] transition hover:bg-emerald-100"
                 >
-                  <LogOut className="h-4 w-4" />
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#056340] text-[11px] font-extrabold text-white">
+                    {(accountDisplayName || 'A').charAt(0).toUpperCase()}
+                  </span>
+                  <div className="hidden text-left leading-tight sm:block">
+                    <p className="max-w-[82px] truncate text-[11px] font-bold text-[#00422B]">
+                      {accountDisplayName}
+                    </p>
+                    {user.customerProfile ? (
+                      <p className="text-[10px] font-extrabold tabular-nums text-[#056340]">
+                        {formatInrFromMinor(user.customerProfile.balanceMinor)}
+                      </p>
+                    ) : null}
+                  </div>
+                  <ChevronDown
+                    className={`hidden h-3.5 w-3.5 text-[#056340] transition sm:block ${accountMenuOpen ? 'rotate-180' : ''}`}
+                  />
                 </button>
+
+                {accountMenuOpen ? (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setAccountMenuOpen(false)}
+                      aria-hidden="true"
+                    />
+                    <div
+                      role="menu"
+                      className="absolute right-0 top-12 z-50 w-60 overflow-hidden rounded-2xl border border-[#E8D9C6] bg-white shadow-elevated animate-fade-up"
+                    >
+                      <div className="border-b border-[#E8D9C6] bg-[#FFFFF0] px-4 py-3">
+                        <p className="truncate text-sm font-bold text-[#00422B]">{user.fullName}</p>
+                        {user.customerProfile ? (
+                          <p className="mt-0.5 flex items-center gap-1.5 text-xs font-bold text-[#056340]">
+                            <Wallet className="h-3.5 w-3.5" />
+                            Wallet:{' '}
+                            <span className="tabular-nums">
+                              {formatInrFromMinor(user.customerProfile.balanceMinor)}
+                            </span>
+                          </p>
+                        ) : null}
+                      </div>
+                      <div className="p-1.5 text-xs font-semibold text-[#101010]">
+                        <Link
+                          href="/orders"
+                          onClick={() => setAccountMenuOpen(false)}
+                          className={`flex items-center justify-between rounded-xl px-3 py-2.5 hover:bg-[#FFFFF0] ${isOrders ? 'bg-[#E7F4EE] text-[#056340]' : ''}`}
+                        >
+                          <span className="flex items-center gap-2">
+                            <Package className="h-4 w-4 text-[#056340]" />
+                            My Orders &amp; Wallet
+                          </span>
+                          <ChevronRight className="h-3.5 w-3.5 opacity-40" />
+                        </Link>
+                        <Link
+                          href="/milk-plan"
+                          onClick={() => setAccountMenuOpen(false)}
+                          className="flex items-center justify-between rounded-xl px-3 py-2.5 hover:bg-[#FFFFF0]"
+                        >
+                          <span className="flex items-center gap-2">
+                            <CalendarDays className="h-4 w-4 text-[#056340]" />
+                            Daily Milk Calendar
+                          </span>
+                          <ChevronRight className="h-3.5 w-3.5 opacity-40" />
+                        </Link>
+                        <Link
+                          href="/reviews?tab=my"
+                          onClick={() => setAccountMenuOpen(false)}
+                          className="flex items-center justify-between rounded-xl px-3 py-2.5 hover:bg-[#FFFFF0]"
+                        >
+                          <span className="flex items-center gap-2">
+                            <CheckCircle2 className="h-4 w-4 text-[#056340]" />
+                            My Reviews
+                          </span>
+                          <ChevronRight className="h-3.5 w-3.5 opacity-40" />
+                        </Link>
+                        <Link
+                          href="/support"
+                          onClick={() => setAccountMenuOpen(false)}
+                          className="flex items-center justify-between rounded-xl px-3 py-2.5 hover:bg-[#FFFFF0]"
+                        >
+                          <span className="flex items-center gap-2">
+                            <LifeBuoy className="h-4 w-4 text-[#A03315]" />
+                            Help &amp; Monthly Bills
+                          </span>
+                          <ChevronRight className="h-3.5 w-3.5 opacity-40" />
+                        </Link>
+                      </div>
+                      <div className="border-t border-[#E8D9C6] p-1.5">
+                        <button
+                          type="button"
+                          disabled={signingOut}
+                          onClick={() => void handleSignOut()}
+                          className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold text-red-700 hover:bg-red-50"
+                        >
+                          <LogOut className="h-4 w-4" />
+                          {signingOut ? 'Signing Out...' : 'Sign Out'}
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                ) : null}
               </div>
             ) : (
               <button
                 type="button"
                 onClick={() => openAuthModal({ step: 'PHONE' })}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#056340] bg-white px-3 text-xs font-bold text-[#056340] transition hover:bg-[#056340] hover:text-white"
+                className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[#056340] bg-white px-3.5 text-xs font-bold text-[#056340] transition hover:bg-[#056340] hover:text-white"
               >
-                <User className="h-3.5 w-3.5" />
+                <User className="h-4 w-4" />
                 <span className="hidden sm:inline">{t.signIn}</span>
               </button>
             )}
 
-            {/* Basket Button */}
+            {/* Basket CTA Pill (Always Visible & Anchored Right) */}
             <button
               type="button"
               onClick={openCart}
               aria-label="Open farm basket"
-              className="relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#056340] px-3 text-xs font-bold text-white shadow-soft transition hover:bg-[#00422B] sm:px-3.5"
+              className="relative inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-[#056340] px-3.5 text-xs font-bold text-white shadow-soft transition hover:bg-[#00422B] sm:px-4"
             >
               <ShoppingBag className="h-4 w-4 shrink-0" />
               <span className="hidden sm:inline">Basket</span>
@@ -500,7 +579,7 @@ export function StoreHeader() {
       {/* Mobile Slide-Out Menu Drawer */}
       {mobileMenuOpen ? (
         <div
-          className="fixed inset-0 z-50 flex bg-[#00422B]/50 backdrop-blur-sm xl:hidden"
+          className="fixed inset-0 z-50 flex bg-[#00422B]/50 backdrop-blur-sm lg:hidden"
           role="dialog"
           aria-modal="true"
           aria-label="Storefront menu"
