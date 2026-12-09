@@ -103,6 +103,57 @@ export interface RouteExtraOrder {
   createdAt: string;
 }
 
+export interface PartnerOtherOrderItem {
+  id: string;
+  orderNumber: string;
+  customerId: string;
+  customerName: string;
+  zoneName: string | null;
+  pincode: string | null;
+  deliveryAddress: string;
+  deliveryNote: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  status: 'PLACED' | 'CONFIRMED' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'CANCELLED';
+  statusLabel: string;
+  paymentMethod: string;
+  paymentMethodLabel: string;
+  totalAmountMinor: number;
+  totalAmountFormatted: string;
+  codPayableMinor: number;
+  codPayableFormatted: string;
+  items: Array<{
+    productName: string;
+    unitLabel: string;
+    quantity: number;
+    lineTotalMinor: number;
+  }>;
+  itemsSummary: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PartnerOtherOrdersResponse {
+  summary: {
+    total: number;
+    activeCount: number;
+    placedCount: number;
+    confirmedCount: number;
+    outForDeliveryCount: number;
+    deliveredCount: number;
+    cancelledCount: number;
+    activeCodMinor: number;
+    activeCodFormatted: string;
+  };
+  items: PartnerOtherOrderItem[];
+  meta: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
 export interface DeliveryRouteResponse {
   date: string;
   deliveryBoyId: string;
@@ -299,6 +350,37 @@ export const deliveryApi = {
     return apiRequest<DeliveryRouteResponse>(
       `/deliveries/route${buildQueryString({ date })}`,
     );
+  },
+  listOtherOrders(params?: {
+    status?:
+      | 'ALL'
+      | 'ACTIVE'
+      | 'PLACED'
+      | 'CONFIRMED'
+      | 'OUT_FOR_DELIVERY'
+      | 'DELIVERED'
+      | 'CANCELLED';
+    search?: string;
+    page?: number;
+    limit?: number;
+  }) {
+    return apiRequest<PartnerOtherOrdersResponse>(
+      `/deliveries/other-orders${buildQueryString(params ?? {})}`,
+    );
+  },
+  updateOtherOrderStatus(
+    orderId: string,
+    status: 'OUT_FOR_DELIVERY' | 'DELIVERED',
+  ) {
+    return apiRequest<{
+      id: string;
+      orderNumber: string;
+      status: string;
+      statusLabel: string;
+    }>(`/deliveries/other-orders/${orderId}/status`, {
+      method: 'PATCH',
+      body: { status },
+    });
   },
   markDelivered(payload: {
     customerId: string;

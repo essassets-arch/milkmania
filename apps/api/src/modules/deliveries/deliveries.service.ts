@@ -41,6 +41,57 @@ export interface PouchTotalSummary {
   totalVolumeMl: number;
 }
 
+export interface PartnerOtherOrderItemDto {
+  id: string;
+  orderNumber: string;
+  customerId: string;
+  customerName: string;
+  zoneName: string | null;
+  pincode: string | null;
+  deliveryAddress: string;
+  deliveryNote: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  status: AddonOrderStatus;
+  statusLabel: string;
+  paymentMethod: string;
+  paymentMethodLabel: string;
+  totalAmountMinor: number;
+  totalAmountFormatted: string;
+  codPayableMinor: number;
+  codPayableFormatted: string;
+  items: Array<{
+    productName: string;
+    unitLabel: string;
+    quantity: number;
+    lineTotalMinor: number;
+  }>;
+  itemsSummary: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface PartnerOtherOrdersResponseDto {
+  summary: {
+    total: number;
+    activeCount: number;
+    placedCount: number;
+    confirmedCount: number;
+    outForDeliveryCount: number;
+    deliveredCount: number;
+    cancelledCount: number;
+    activeCodMinor: number;
+    activeCodFormatted: string;
+  };
+  items: PartnerOtherOrderItemDto[];
+  meta: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
 @Injectable()
 export class DeliveriesService {
   constructor(
@@ -1431,5 +1482,339 @@ export class DeliveriesService {
       recommended,
       candidates,
     };
+  }
+
+  private async getPartnerRouteCustomerIds(deliveryBoyId: string): Promise<string[]> {
+    const todayDbDate = istDateToDbDate(getTodayIst());
+    const ownerIds = new Set<string>([deliveryBoyId]);
+
+    if (typeof this.prisma.deliveryBoyLeaveSubstitution?.findMany === 'function') {
+      const covering = await this.prisma.deliveryBoyLeaveSubstitution.findMany({
+        where: {
+          substituteDeliveryBoyId: deliveryBoyId,
+          startDate: { lte: todayDbDate },
+          endDate: { gte: todayDbDate },
+        },
+        select: { absentDeliveryBoyId: true },
+      });
+      for (const row of covering) {
+        ownerIds.add(row.absentDeliveryBoyId);
+      }
+    }
+
+    const ownerFilter = { in: Array.from(ownerIds) };
+    const customers = await this.prisma.customerProfile.findMany({
+      where: {
+        OR: [
+          { assignedDeliveryBoyId: ownerFilter },
+          {
+            assignedDeliveryBoyId: null,
+            zone: {
+              isActive: true,
+              deletedAt: null,
+              assignedDeliveryBoyId: ownerFilter,
+            },
+          },
+        ],
+        approvalStatus: CustomerApprovalStatus.APPROVED,
+        deletedAt: null,
+        user: { isActive: true, deletedAt: null },
+      },
+      select: { id: true },
+    });
+    return customers.map((c) => c.id);
+  }
+
+  async listOtherOrdersForPartner(
+    user: AuthenticatedUser,
+    query: {
+      status?:
+        | 'ALL'
+        | 'ACTIVE'
+        | 'PLACED'
+        | 'CONFIRMED'
+        | 'OUT_FOR_DELIVERY'
+        | 'DELIVERED'
+        | 'CANCELLED';
+      search?: string;
+      page?: number;
+      limit?: number;
+    } = {},
+  ): Promise<PartnerOtherOrdersResponseDto> {
+    const deliveryBoy = await this.requireDeliveryBoy(user);
+    const page = Math.max(1, query.page ?? 1);
+    const limit = Math.min(100, Math.max(1, query.limit ?? 25));
+    const customerIds = await this.getPartnerRouteCustomerIds(deliveryBoy.id);
+
+    const emptySummary = {
+      total: 0,
+      activeCount: 0,
+      placedCount: 0,
+      confirmedCount: 0,
+      outForDeliveryCount: 0,
+      deliveredCount: 0,
+      cancelledCount: 0,
+      activeCodMinor: 0,
+      activeCodFormatted: formatInrFromMinor(0),
+    };
+
+    if (customerIds.length === 0) {
+      return {
+        summary: emptySummary,
+        items: [],
+        meta: { page, limit, total: 0, totalPages: 0 },
+      };
+    }
+
+    const activeStatuses: AddonOrderStatus[] = [
+      AddonOrderStatus.PLACED,
+      AddonOrderStatus.CONFIRMED,
+      AddonOrderStatus.OUT_FOR_DELIVERY,
+    ];
+
+    const statusFilter = query.status ?? 'ALL';
+    const search = (query.search ?? '').trim();
+
+    const baseWhere = { customerId: { in: customerIds } };
+    const where: Record<string, unknown> = { ...baseWhere };
+
+    if (statusFilter === 'ACTIVE') {
+      where.status = { in: activeStatuses };
+    } else if (statusFilter !== 'ALL') {
+      where.status = statusFilter as AddonOrderStatus;
+    }
+
+    if (search.length > 0) {
+      where.OR = [
+        { orderNumber: { contains: search, mode: 'insensitive' } },
+        { deliveryAddress: { contains: search, mode: 'insensitive' } },
+        { customer: { user: { fullName: { contains: search, mode: 'insensitive' } } } },
+        {
+          items: {
+            some: { productNameSnapshot: { contains: search, mode: 'insensitive' } },
+          },
+        },
+      ];
+    }
+
+    const [allStatusRows, total, rows] = await Promise.all([
+      this.prisma.addonOrder.findMany({
+        where: baseWhere,
+        select: { status: true, codPayableMinor: true },
+      }),
+      this.prisma.addonOrder.count({ where }),
+      this.prisma.addonOrder.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          orderNumber: true,
+          customerId: true,
+          status: true,
+          paymentMethod: true,
+          totalAmountMinor: true,
+          codPayableMinor: true,
+          deliveryAddress: true,
+          deliveryNote: true,
+          createdAt: true,
+          updatedAt: true,
+          customer: {
+            select: {
+              pincode: true,
+              latitude: true,
+              longitude: true,
+              user: { select: { fullName: true } },
+              zone: { select: { name: true, deletedAt: true } },
+            },
+          },
+          items: {
+            select: {
+              productNameSnapshot: true,
+              unitLabelSnapshot: true,
+              quantity: true,
+              lineTotalMinor: true,
+            },
+          },
+        },
+      }),
+    ]);
+
+    const summary = { ...emptySummary, total: allStatusRows.length };
+    for (const r of allStatusRows) {
+      if (r.status === AddonOrderStatus.PLACED) summary.placedCount += 1;
+      else if (r.status === AddonOrderStatus.CONFIRMED) summary.confirmedCount += 1;
+      else if (r.status === AddonOrderStatus.OUT_FOR_DELIVERY)
+        summary.outForDeliveryCount += 1;
+      else if (r.status === AddonOrderStatus.DELIVERED) summary.deliveredCount += 1;
+      else if (r.status === AddonOrderStatus.CANCELLED) summary.cancelledCount += 1;
+
+      if (activeStatuses.includes(r.status)) {
+        summary.activeCount += 1;
+        summary.activeCodMinor += r.codPayableMinor ?? 0;
+      }
+    }
+    summary.activeCodFormatted = formatInrFromMinor(summary.activeCodMinor);
+
+    const items: PartnerOtherOrderItemDto[] = rows.map((ord) => ({
+      id: ord.id,
+      orderNumber: ord.orderNumber,
+      customerId: ord.customerId,
+      customerName: ord.customer.user.fullName,
+      zoneName:
+        ord.customer.zone && ord.customer.zone.deletedAt === null
+          ? ord.customer.zone.name
+          : null,
+      pincode: ord.customer.pincode ?? null,
+      deliveryAddress: ord.deliveryAddress,
+      deliveryNote: ord.deliveryNote ?? null,
+      latitude: ord.customer.latitude ?? null,
+      longitude: ord.customer.longitude ?? null,
+      status: ord.status,
+      statusLabel:
+        ORDER_STATUS_LABELS[ord.status as keyof typeof ORDER_STATUS_LABELS] ??
+        ord.status,
+      paymentMethod: ord.paymentMethod,
+      paymentMethodLabel:
+        PAYMENT_METHOD_LABELS[
+          ord.paymentMethod as keyof typeof PAYMENT_METHOD_LABELS
+        ] ?? ord.paymentMethod,
+      totalAmountMinor: ord.totalAmountMinor,
+      totalAmountFormatted: formatInrFromMinor(ord.totalAmountMinor),
+      codPayableMinor: ord.codPayableMinor,
+      codPayableFormatted: formatInrFromMinor(ord.codPayableMinor),
+      items: ord.items.map((it) => ({
+        productName: it.productNameSnapshot,
+        unitLabel: it.unitLabelSnapshot,
+        quantity: it.quantity,
+        lineTotalMinor: it.lineTotalMinor,
+      })),
+      itemsSummary: ord.items
+        .map((it) => `${it.quantity} × ${it.productNameSnapshot}`)
+        .join(', '),
+      createdAt: ord.createdAt,
+      updatedAt: ord.updatedAt,
+    }));
+
+    return {
+      summary,
+      items,
+      meta: {
+        page,
+        limit,
+        total,
+        totalPages: total === 0 ? 0 : Math.ceil(total / limit),
+      },
+    };
+  }
+
+  async updateOtherOrderStatusForPartner(
+    orderId: string,
+    nextStatus: 'OUT_FOR_DELIVERY' | 'DELIVERED',
+    user: AuthenticatedUser,
+    req: RequestWithContext,
+  ) {
+    const deliveryBoy = await this.requireDeliveryBoy(user);
+    const allowedCustomerIds = new Set(
+      await this.getPartnerRouteCustomerIds(deliveryBoy.id),
+    );
+
+    const updated = await this.prisma.runInTransaction(async (tx) => {
+      const lockedRows = await tx.$queryRaw<
+        Array<{
+          id: string;
+          customer_id: string;
+          order_number: string;
+          status: AddonOrderStatus;
+        }>
+      >`
+        SELECT id, customer_id, order_number, status
+        FROM addon_orders
+        WHERE id = ${orderId}
+        FOR UPDATE
+      `;
+
+      const locked = lockedRows[0];
+      if (!locked) {
+        throw new NotFoundException({
+          code: 'NOT_FOUND',
+          message: getPlainErrorMessage('NOT_FOUND'),
+          userMessage: getPlainErrorMessage('NOT_FOUND'),
+        });
+      }
+
+      if (!allowedCustomerIds.has(locked.customer_id)) {
+        throw new ForbiddenException({
+          code: 'FORBIDDEN',
+          message: 'This order is not assigned to your delivery route.',
+          userMessage: 'This order is not assigned to your delivery route.',
+        });
+      }
+
+      const targetStatus =
+        nextStatus === 'OUT_FOR_DELIVERY'
+          ? AddonOrderStatus.OUT_FOR_DELIVERY
+          : AddonOrderStatus.DELIVERED;
+
+      if (
+        locked.status === AddonOrderStatus.DELIVERED ||
+        locked.status === AddonOrderStatus.CANCELLED
+      ) {
+        throw new BadRequestException({
+          code: 'INVALID_STATE_TRANSITION',
+          message: 'This order is already closed and cannot be updated.',
+          userMessage: 'This order is already closed and cannot be updated.',
+        });
+      }
+
+      if (locked.status === targetStatus) {
+        return {
+          id: locked.id,
+          orderNumber: locked.order_number,
+          status: locked.status,
+          statusLabel:
+            ORDER_STATUS_LABELS[
+              locked.status as keyof typeof ORDER_STATUS_LABELS
+            ] ?? locked.status,
+        };
+      }
+
+      const saved = await tx.addonOrder.update({
+        where: { id: locked.id },
+        data: { status: targetStatus },
+        select: { id: true, orderNumber: true, status: true },
+      });
+
+      if (this.audit) {
+        await this.audit.log(
+          {
+            actorUserId: user.userId,
+            actorRole: user.role,
+            action: 'ADDON_ORDER_STATUS_UPDATED',
+            entityType: 'AddonOrder',
+            entityId: saved.id,
+            before: { status: locked.status },
+            after: { status: saved.status, deliveryBoyId: deliveryBoy.id },
+            ipAddress: getTrustedClientIp(req),
+            userAgent: req.header('user-agent') ?? null,
+            requestId: req.requestId,
+          },
+          tx,
+        );
+      }
+
+      return {
+        id: saved.id,
+        orderNumber: saved.orderNumber,
+        status: saved.status,
+        statusLabel:
+          ORDER_STATUS_LABELS[
+            saved.status as keyof typeof ORDER_STATUS_LABELS
+          ] ?? saved.status,
+      };
+    });
+
+    return updated;
   }
 }

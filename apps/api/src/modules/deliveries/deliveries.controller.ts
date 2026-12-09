@@ -16,10 +16,12 @@ import { UserRole } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   IsArray,
+  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
   Min,
   MinLength,
@@ -165,6 +167,51 @@ class SubmitLeakageClaimDto {
   notes?: string;
 }
 
+class ListOtherOrdersQueryDto {
+  @IsOptional()
+  @IsIn([
+    'ALL',
+    'ACTIVE',
+    'PLACED',
+    'CONFIRMED',
+    'OUT_FOR_DELIVERY',
+    'DELIVERED',
+    'CANCELLED',
+  ])
+  status?:
+    | 'ALL'
+    | 'ACTIVE'
+    | 'PLACED'
+    | 'CONFIRMED'
+    | 'OUT_FOR_DELIVERY'
+    | 'DELIVERED'
+    | 'CANCELLED';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  search?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(1000000)
+  page?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+}
+
+class PartnerUpdateOrderStatusDto {
+  @IsIn(['OUT_FOR_DELIVERY', 'DELIVERED'])
+  status!: 'OUT_FOR_DELIVERY' | 'DELIVERED';
+}
+
 @Controller('deliveries')
 @Roles(UserRole.DELIVERY_BOY)
 export class DeliveriesController {
@@ -181,6 +228,29 @@ export class DeliveriesController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.deliveriesService.getRouteForDate(user, query.date);
+  }
+
+  @Get('other-orders')
+  async listOtherOrders(
+    @Query() query: ListOtherOrdersQueryDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.deliveriesService.listOtherOrdersForPartner(user, query);
+  }
+
+  @Patch('other-orders/:id/status')
+  async updateOtherOrderStatus(
+    @Param('id', ParseEntityIdPipe) id: string,
+    @Body() dto: PartnerUpdateOrderStatusDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.deliveriesService.updateOtherOrderStatusForPartner(
+      id,
+      dto.status,
+      user,
+      req,
+    );
   }
 
   @Get('society-groups')

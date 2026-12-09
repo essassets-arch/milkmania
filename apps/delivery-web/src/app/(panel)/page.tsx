@@ -10,7 +10,6 @@ import {
   Navigation,
   RefreshCw,
   Search,
-  ShoppingBag,
   Sparkles,
   Users,
 } from 'lucide-react';
@@ -26,11 +25,10 @@ import {
   type AssignedRouteZone,
   type DeliveryRouteResponse,
   type DeliveryStop,
-  type RouteExtraOrder,
   type UnscheduledRouteCustomer,
 } from '@/lib/delivery-api';
 import { DataTable, type TableColumn } from '@/components/ui/DataTable';
-import { StatusBadge, orderTone } from '@/components/ui/StatusBadge';
+import { StatusBadge } from '@/components/ui/StatusBadge';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
 
 function formatLitres(ml: number): string {
@@ -298,7 +296,6 @@ export default function TodayRoutePage() {
   );
   const assignedZones = route?.assignedZones ?? [];
   const unscheduledCustomers = route?.unscheduledCustomers ?? [];
-  const extraOrders = route?.extraOrders ?? [];
   const dayLeakageClaims: DayLeakageRow[] =
     route?.leakageClaims ?? route?.allocation?.leakageClaims ?? [];
   const existingReportedPouches = dayLeakageClaims
@@ -598,60 +595,6 @@ export default function TodayRoutePage() {
         const badge = leakageStatusBadge(c.status);
         return <StatusBadge label={badge.label} tone={badge.tone} />;
       },
-    },
-  ];
-
-  const extraOrderColumns: TableColumn<RouteExtraOrder>[] = [
-    {
-      key: 'orderNumber',
-      header: 'Order #',
-      sortValue: (o) => o.orderNumber,
-      render: (o) => <span className="font-bold text-hills-text">#{o.orderNumber}</span>,
-    },
-    {
-      key: 'customerName',
-      header: 'Customer',
-      sortValue: (o) => o.customerName,
-      render: (o) => <span className="font-semibold text-hills-text">{o.customerName}</span>,
-    },
-    {
-      key: 'items',
-      header: 'Items',
-      sortValue: (o) => o.itemsSummary,
-      render: (o) => <span className="text-xs text-hills-secondary">{o.itemsSummary}</span>,
-    },
-    {
-      key: 'address',
-      header: 'Delivery Address',
-      sortValue: (o) => o.deliveryAddress,
-      render: (o) => (
-        <span className="text-xs text-hills-secondary">
-          {o.deliveryAddress || 'Address not provided'}
-        </span>
-      ),
-    },
-    {
-      key: 'payment',
-      header: 'Payment',
-      sortValue: (o) => o.paymentMethodLabel,
-      render: (o) => <span className="text-xs text-hills-secondary">{o.paymentMethodLabel}</span>,
-    },
-    {
-      key: 'status',
-      header: 'Status',
-      sortValue: (o) => o.statusLabel,
-      render: (o) => <StatusBadge label={o.statusLabel} tone={orderTone(o.status)} />,
-    },
-    {
-      key: 'total',
-      header: 'Total',
-      align: 'right',
-      sortValue: (o) => o.totalAmountMinor,
-      render: (o) => (
-        <span className="font-extrabold tabular-nums text-hills-brown">
-          {o.totalAmountFormatted}
-        </span>
-      ),
     },
   ];
 
@@ -1035,25 +978,6 @@ export default function TodayRoutePage() {
             columns={leakageColumns}
             rows={dayLeakageClaims}
             rowKey={(c) => c.id}
-            clientPagination
-            defaultPageSize={10}
-          />
-        </section>
-      ) : null}
-
-      {/* Active Farm Store Orders on Route Table */}
-      {!loading && extraOrders.length > 0 ? (
-        <section className="space-y-3">
-          <div className="flex items-center gap-2">
-            <ShoppingBag className="h-4 w-4 text-hills-green" />
-            <h2 className="text-base font-bold text-hills-text">
-              Active Farm Store Orders on Your Route ({extraOrders.length})
-            </h2>
-          </div>
-          <DataTable<RouteExtraOrder>
-            columns={extraOrderColumns}
-            rows={extraOrders}
-            rowKey={(o) => o.id}
             clientPagination
             defaultPageSize={10}
           />

@@ -364,4 +364,73 @@ describe('DeliveriesService', () => {
       ),
     ).rejects.toThrow(BadRequestException);
   });
+
+  it('lists route other-product orders with summary counts and never exposes customer phone numbers', async () => {
+    const prisma = {
+      deliveryBoyProfile: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'db_macos' }),
+      },
+      customerProfile: {
+        findMany: jest.fn().mockResolvedValue([{ id: 'cust_1' }]),
+      },
+      addonOrder: {
+        findMany: jest
+          .fn()
+          .mockResolvedValueOnce([
+            { status: 'CONFIRMED', codPayableMinor: 0 },
+            { status: 'DELIVERED', codPayableMinor: 0 },
+          ])
+          .mockResolvedValueOnce([
+            {
+              id: 'ord_1',
+              orderNumber: 'OH-20261208-001',
+              customerId: 'cust_1',
+              status: 'CONFIRMED',
+              paymentMethod: 'CASHFREE_ONLINE',
+              totalAmountMinor: 89250,
+              codPayableMinor: 0,
+              deliveryAddress: '202 Siti Ratna',
+              deliveryNote: null,
+              createdAt: new Date('2026-12-08T05:30:00Z'),
+              updatedAt: new Date('2026-12-08T06:00:00Z'),
+              customer: {
+                pincode: '380006',
+                latitude: 23.02,
+                longitude: 72.55,
+                user: { fullName: 'Suresh Bhai' },
+                zone: { name: 'Ambawadi Route', deletedAt: null },
+              },
+              items: [
+                {
+                  productNameSnapshot: 'Pure A2 Gir Cow Ghee',
+                  unitLabelSnapshot: '500 ml',
+                  quantity: 1,
+                  lineTotalMinor: 89250,
+                },
+              ],
+            },
+          ]),
+        count: jest.fn().mockResolvedValue(1),
+      },
+    } as unknown as PrismaService;
+
+    const service = new DeliveriesService(prisma, {} as unknown as EffectiveMilkResolver);
+    const user: AuthenticatedUser = {
+      userId: 'usr_macos',
+      role: 'DELIVERY_BOY',
+      sessionId: 'sess_macos',
+      deliveryBoyProfileId: 'db_macos',
+      customerProfileId: null,
+    };
+
+    const res = await service.listOtherOrdersForPartner(user, { status: 'ACTIVE' });
+    expect(res.summary.total).toBe(2);
+    expect(res.summary.activeCount).toBe(1);
+    expect(res.summary.confirmedCount).toBe(1);
+    expect(res.summary.deliveredCount).toBe(1);
+    expect(res.items).toHaveLength(1);
+    expect(res.items[0]!.orderNumber).toBe('OH-20261208-001');
+    expect('phone' in res.items[0]!).toBe(false);
+    expect('customerPhone' in res.items[0]!).toBe(false);
+  });
 });
