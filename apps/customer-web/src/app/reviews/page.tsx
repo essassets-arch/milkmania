@@ -58,11 +58,13 @@ function ReviewsPageContent() {
   const initialProductId = searchParams.get('productId') ?? '';
   const initialOrderId = searchParams.get('orderId') ?? '';
   const shouldOpenComposer =
-    searchParams.get('compose') === '1' || Boolean(initialOrderId) || Boolean(initialProductId);
+    searchParams.get('compose') === '1' || Boolean(initialOrderId);
 
   const [activeTab, setActiveTab] = useState<'COMMUNITY' | 'MY'>(initialTab);
   const [reviews, setReviews] = useState<PublicReviewItem[]>([]);
   const [summary, setSummary] = useState<PublicReviewSummary | null>(null);
+  const [publicMeta, setPublicMeta] = useState({ page: 1, limit: 12, total: 0, totalPages: 0 });
+  const [publicPage, setPublicPage] = useState(1);
   const [myReviews, setMyReviews] = useState<CustomerMyReviewItem[]>([]);
   const [myOrders, setMyOrders] = useState<CustomerOrder[]>([]);
   const [loadingPublic, setLoadingPublic] = useState(true);
@@ -96,16 +98,25 @@ function ReviewsPageContent() {
         productId: productFilter || undefined,
         rating: ratingFilter > 0 ? ratingFilter : undefined,
         hasMedia: mediaOnly || undefined,
-        limit: 80,
+        page: publicPage,
+        limit: 12,
       });
       setReviews(res.items ?? []);
       setSummary(res.summary ?? null);
+      setPublicMeta(
+        res.meta ?? {
+          page: publicPage,
+          limit: 12,
+          total: res.items?.length ?? 0,
+          totalPages: (res.items?.length ?? 0) > 0 ? 1 : 0,
+        },
+      );
     } catch {
       setReviews([]);
     } finally {
       setLoadingPublic(false);
     }
-  }, [productFilter, ratingFilter, mediaOnly]);
+  }, [productFilter, ratingFilter, mediaOnly, publicPage]);
 
   const loadMine = useCallback(async () => {
     if (!userId) {
@@ -321,12 +332,13 @@ function ReviewsPageContent() {
                       <button
                         key={starKey}
                         type="button"
-                        onClick={() => {
-                          setActiveTab('COMMUNITY');
-                          setRatingFilter((prev) =>
-                            prev === Number(starKey) ? 0 : Number(starKey),
-                          );
-                        }}
+                      onClick={() => {
+                        setActiveTab('COMMUNITY');
+                        setPublicPage(1);
+                        setRatingFilter((prev) =>
+                          prev === Number(starKey) ? 0 : Number(starKey),
+                        );
+                      }}
                         className="flex w-full items-center gap-2 text-left text-[11px] font-semibold text-hills-secondary hover:text-hills-text"
                       >
                         <span className="w-6 shrink-0 font-bold text-hills-brown">{starKey}★</span>
@@ -622,6 +634,7 @@ function ReviewsPageContent() {
                   onClick={() => {
                     setRatingFilter(0);
                     setMediaOnly(false);
+                    setPublicPage(1);
                   }}
                   className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                     ratingFilter === 0 && !mediaOnly
@@ -633,7 +646,10 @@ function ReviewsPageContent() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setMediaOnly((prev) => !prev)}
+                  onClick={() => {
+                    setMediaOnly((prev) => !prev);
+                    setPublicPage(1);
+                  }}
                   className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                     mediaOnly
                       ? 'bg-hills-green text-white'
@@ -647,7 +663,10 @@ function ReviewsPageContent() {
                   <button
                     key={star}
                     type="button"
-                    onClick={() => setRatingFilter((prev) => (prev === star ? 0 : star))}
+                    onClick={() => {
+                      setRatingFilter((prev) => (prev === star ? 0 : star));
+                      setPublicPage(1);
+                    }}
                     className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
                       ratingFilter === star
                         ? 'bg-amber-500 text-white'
@@ -663,7 +682,10 @@ function ReviewsPageContent() {
                 <select
                   aria-label="Filter reviews by product"
                   value={productFilter}
-                  onChange={(e) => setProductFilter(e.target.value)}
+                  onChange={(e) => {
+                    setProductFilter(e.target.value);
+                    setPublicPage(1);
+                  }}
                   className="w-full rounded-xl border border-hills-border bg-hills-canvas px-3 py-1.5 text-xs font-semibold text-hills-text focus:border-hills-green focus:outline-none sm:w-56"
                 >
                   <option value="">All Products &amp; Milk</option>
@@ -807,6 +829,37 @@ function ReviewsPageContent() {
                 })}
               </div>
             )}
+
+            {publicMeta.totalPages > 1 ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-hills-border bg-white px-5 py-3.5 text-xs shadow-soft">
+                <span className="font-medium text-hills-secondary">
+                  Showing {(publicMeta.page - 1) * publicMeta.limit + 1}–
+                  {Math.min(publicMeta.page * publicMeta.limit, publicMeta.total)} of{' '}
+                  {publicMeta.total} reviews
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={publicPage <= 1}
+                    onClick={() => setPublicPage((p) => Math.max(1, p - 1))}
+                    className="rounded-xl border border-hills-border bg-hills-canvas px-3.5 py-1.5 font-bold text-hills-text hover:bg-hills-subtle disabled:opacity-45"
+                  >
+                    Previous
+                  </button>
+                  <span className="font-semibold text-hills-text tabular-nums">
+                    Page {publicMeta.page} of {publicMeta.totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={publicPage >= publicMeta.totalPages}
+                    onClick={() => setPublicPage((p) => Math.min(publicMeta.totalPages, p + 1))}
+                    className="rounded-xl border border-hills-border bg-hills-canvas px-3.5 py-1.5 font-bold text-hills-text hover:bg-hills-subtle disabled:opacity-45"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            ) : null}
           </div>
         ) : (
           /* TAB 2: MY SUBMITTED REVIEWS */

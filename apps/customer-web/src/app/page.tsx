@@ -15,6 +15,7 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
+  Star,
   Sunrise,
   X,
 } from 'lucide-react';
@@ -607,11 +608,29 @@ export default function CustomerStorefrontPage() {
                       </button>
                     </div>
 
-                    {/* Product Copy */}
+                      {/* Product Copy */}
                     <div className="p-4 pb-3">
-                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-hills-green">
-                        {product.categoryLabel}
-                      </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-hills-green">
+                          {product.categoryLabel}
+                        </span>
+                        {(product.reviewCount ?? 0) > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => setDetailProduct(product)}
+                            className="inline-flex items-center gap-1 rounded-full bg-hills-gold-soft px-2 py-0.5 text-[10px] font-bold text-hills-brown transition hover:bg-amber-200/80"
+                            title={`View ${product.reviewCount} verified customer review${product.reviewCount === 1 ? '' : 's'}`}
+                          >
+                            <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                            <span className="tabular-nums">
+                              {(product.averageRating ?? 0).toFixed(1)}
+                            </span>
+                            <span className="text-hills-secondary tabular-nums">
+                              ({product.reviewCount})
+                            </span>
+                          </button>
+                        ) : null}
+                      </div>
                       <button
                         type="button"
                         onClick={() => setDetailProduct(product)}
@@ -702,6 +721,11 @@ export default function CustomerStorefrontPage() {
       {/* Verified Customer Stories */}
       <CustomerReviewsSection
         user={user}
+        products={catalog?.products ?? []}
+        onSelectProduct={(productId) => {
+          const found = catalog?.products.find((p) => p.id === productId);
+          if (found) setDetailProduct(found);
+        }}
         onRequireAuth={() => openAuthModal({ step: 'PHONE' })}
       />
 

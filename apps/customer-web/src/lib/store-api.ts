@@ -242,6 +242,8 @@ export interface PublicCatalogProduct {
   minOrderQty: number;
   minOrderAmountMinor: number;
   imageUrl: string | null;
+  reviewCount?: number;
+  averageRating?: number;
 }
 
 export interface PublicCatalogResponse {
@@ -887,17 +889,21 @@ export const storeApi = {
     productId?: string;
     rating?: number;
     hasMedia?: boolean;
+    page?: number;
     limit?: number;
   }) {
     const qs = new URLSearchParams();
     if (params?.productId) qs.set('productId', params.productId);
     if (params?.rating) qs.set('rating', String(params.rating));
     if (params?.hasMedia) qs.set('hasMedia', 'true');
+    if (params?.page) qs.set('page', String(params.page));
     if (params?.limit) qs.set('limit', String(params.limit));
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return storeFetch<{ summary?: PublicReviewSummary; items: PublicReviewItem[] }>(
-      `/reviews/public${suffix}`,
-    );
+    return storeFetch<{
+      summary?: PublicReviewSummary;
+      items: PublicReviewItem[];
+      meta?: { page: number; limit: number; total: number; totalPages: number };
+    }>(`/reviews/public${suffix}`);
   },
   getMyReviews() {
     return storeFetch<{ items: CustomerMyReviewItem[] }>('/reviews/my');

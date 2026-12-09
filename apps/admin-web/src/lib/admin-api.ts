@@ -1372,12 +1372,31 @@ export interface AdminReviewDto {
   createdAt: string;
 }
 
+export interface AdminReviewsQueryParams {
+  page?: number;
+  limit?: number;
+  status?: string;
+  rating?: number;
+  productId?: string;
+  search?: string;
+}
+
 export const reviewsApi = {
-  list(signal?: AbortSignal) {
-    return apiRequest<{ summary?: AdminReviewSummaryDto; items: AdminReviewDto[] }>(
-      '/reviews',
-      { signal },
-    );
+  list(
+    paramsOrSignal?: AdminReviewsQueryParams | AbortSignal,
+    signalArg?: AbortSignal,
+  ) {
+    const isSignal =
+      typeof AbortSignal !== 'undefined' && paramsOrSignal instanceof AbortSignal;
+    const params = isSignal ? {} : (paramsOrSignal ?? {});
+    const signal = isSignal ? paramsOrSignal : signalArg;
+    return apiRequest<{
+      summary?: AdminReviewSummaryDto;
+      items: AdminReviewDto[];
+      meta?: { page: number; limit: number; total: number; totalPages: number };
+    }>(`/reviews${buildQueryString(params as Record<string, string | number | boolean | null | undefined>)}`, {
+      signal,
+    });
   },
   moderate(id: string, isApproved: boolean) {
     return apiRequest(`/reviews/${id}/moderate`, {

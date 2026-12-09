@@ -50,8 +50,16 @@ export class PublicStoreService {
   ) {}
 
   async getPublicCatalog() {
-    const [milkPouches, products, banners, prepaidPacks, faqs, operationalRules, ruleRow] =
-      await Promise.all([
+    const [
+      milkPouches,
+      products,
+      banners,
+      prepaidPacks,
+      faqs,
+      operationalRules,
+      ruleRow,
+      approvedProductReviews,
+    ] = await Promise.all([
         this.prisma.milkPouch.findMany({
           where: { isActive: true, deletedAt: null },
           orderBy: [{ sortOrder: 'asc' }, { volumeMl: 'asc' }],
@@ -95,7 +103,22 @@ export class PublicStoreService {
         }),
         this.settingsService.getOperationalRules(),
         this.prisma.operationalRule.findUnique({ where: { id: 'default' } }),
+        typeof this.prisma.customerReview?.findMany === 'function'
+          ? this.prisma.customerReview.findMany({
+              where: { isApproved: true, addonProductId: { not: null } },
+              select: { addonProductId: true, rating: true },
+            })
+          : Promise.resolve([]),
       ]);
+
+    const reviewStatsByProduct = new Map<string, { count: number; sum: number }>();
+    for (const rev of approvedProductReviews) {
+      if (!rev.addonProductId) continue;
+      const prev = reviewStatsByProduct.get(rev.addonProductId) ?? { count: 0, sum: 0 };
+      prev.count += 1;
+      prev.sum += rev.rating;
+      reviewStatsByProduct.set(rev.addonProductId, prev);
+    }
 
     // Auto-hide any banner linked to a product that Admin turned OFF or deleted
     const visibleBanners = banners.filter(
@@ -163,31 +186,39 @@ export class PublicStoreService {
           effectiveUnitPriceFormatted: formatInrFromMinor(m.effectiveUnitPriceMinor),
         };
       }),
-      products: products.map((p) => ({
-        id: p.id,
-        name: p.name,
-        sku: p.sku,
-        category: p.category,
-        categoryLabel: PRODUCT_CATEGORY_LABELS[p.category] ?? p.category,
-        unitLabel: p.unitLabel,
-        description: p.description,
-        nutritionInfo: p.nutritionInfo,
-        shelfLifeDays: p.shelfLifeDays,
-        isSubscriptionEligible: p.isSubscriptionEligible,
-        homeSection: p.homeSection,
-        mrpMinor: p.mrpMinor > p.priceMinor ? p.mrpMinor : p.priceMinor,
-        mrpFormatted: formatInrFromMinor(p.mrpMinor > p.priceMinor ? p.mrpMinor : p.priceMinor),
-        discountPercent: computeDiscountPercent(p.mrpMinor, p.priceMinor),
-        priceMinor: p.priceMinor,
-        priceFormatted: formatInrFromMinor(p.priceMinor),
-        stockQty: p.stockQty,
-        allowCod: p.allowCod,
-        allowPartialCod: p.allowPartialCod,
-        partialCodBps: p.partialCodBps,
-        minOrderQty: p.minOrderQty,
-        minOrderAmountMinor: p.minOrderAmountMinor,
-        imageUrl: p.imageUrl,
-      })),
+      products: products.map((p) => {
+        const revStats = reviewStatsByProduct.get(p.id);
+        const reviewCount = revStats?.count ?? 0;
+        const averageRating =
+          reviewCount > 0 ? Number((revStats!.sum / reviewCount).toFixed(1)) : 0;
+        return {
+          id: p.id,
+          name: p.name,
+          sku: p.sku,
+          category: p.category,
+          categoryLabel: PRODUCT_CATEGORY_LABELS[p.category] ?? p.category,
+          unitLabel: p.unitLabel,
+          description: p.description,
+          nutritionInfo: p.nutritionInfo,
+          shelfLifeDays: p.shelfLifeDays,
+          isSubscriptionEligible: p.isSubscriptionEligible,
+          homeSection: p.homeSection,
+          mrpMinor: p.mrpMinor > p.priceMinor ? p.mrpMinor : p.priceMinor,
+          mrpFormatted: formatInrFromMinor(p.mrpMinor > p.priceMinor ? p.mrpMinor : p.priceMinor),
+          discountPercent: computeDiscountPercent(p.mrpMinor, p.priceMinor),
+          priceMinor: p.priceMinor,
+          priceFormatted: formatInrFromMinor(p.priceMinor),
+          stockQty: p.stockQty,
+          allowCod: p.allowCod,
+          allowPartialCod: p.allowPartialCod,
+          partialCodBps: p.partialCodBps,
+          minOrderQty: p.minOrderQty,
+          minOrderAmountMinor: p.minOrderAmountMinor,
+          imageUrl: p.imageUrl,
+          reviewCount,
+          averageRating,
+        };
+      }),
       banners: visibleBanners.map((b) => ({
         id: b.id,
         title: b.title,

@@ -36,6 +36,16 @@ export interface PublicReviewsQuery {
   productId?: string;
   rating?: number;
   hasMedia?: boolean;
+  page?: number;
+  limit?: number;
+}
+
+export interface AdminReviewsQuery {
+  status?: string;
+  rating?: number;
+  productId?: string;
+  search?: string;
+  page?: number;
   limit?: number;
 }
 
@@ -85,13 +95,17 @@ export class ReviewsService {
     }
 
     const orderId = dto.addonOrderId?.trim() || null;
-    const productId = dto.addonProductId?.trim() || null;
+    let productId = dto.addonProductId?.trim() || null;
 
     let linkedOrderNumber: string | null = null;
     if (orderId) {
       const order = await this.prisma.addonOrder.findFirst({
         where: { id: orderId, customerId: actor.customerProfileId },
-        select: { id: true, orderNumber: true },
+        select: {
+          id: true,
+          orderNumber: true,
+          items: { select: { addonProductId: true }, take: 2 },
+        },
       });
       if (!order) {
         throw new BadRequestException({
@@ -101,6 +115,11 @@ export class ReviewsService {
         });
       }
       linkedOrderNumber = order.orderNumber;
+      // If reviewing a single-product order without selecting a product manually,
+      // auto-link the product so the approved review appears directly on that product card.
+      if (!productId && order.items && order.items.length === 1 && order.items[0]?.addonProductId) {
+        productId = order.items[0].addonProductId;
+      }
     }
 
     let linkedProductName: string | null = null;
@@ -237,6 +256,10 @@ export class ReviewsService {
   }
 
   async listPublicReviews(query: PublicReviewsQuery = {}) {
+    const page = Math.max(1, query.page ?? 1);
+    const limit = Math.min(100, Math.max(1, query.limit ?? 60));
+    const skip = (page - 1) * limit;
+
     const baseWhere: Prisma.CustomerReviewWhereInput = {
       isApproved: true,
       ...(query.productId ? { addonProductId: query.productId } : {}),
@@ -248,24 +271,29 @@ export class ReviewsService {
       ...(query.hasMedia ? { mediaType: { not: ReviewMediaType.NONE } } : {}),
     };
 
-    const [allForSummary, rows] = await Promise.all([
+    const [allForSummary, rows, filteredTotal] = await Promise.all([
       this.prisma.customerReview.findMany({
         where: baseWhere,
         select: { rating: true },
       }),
       this.prisma.customerReview.findMany({
         where: filteredWhere,
-        orderBy: { createdAt: 'desc' },
-        take: query.limit ?? 60,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip,
+        take: limit,
         include: {
           customer: { select: { user: { select: { fullName: true } } } },
           addonOrder: { select: { orderNumber: true } },
           addonProduct: { select: { name: true, unitLabel: true } },
         },
       }),
+      typeof this.prisma.customerReview.count === 'function'
+        ? this.prisma.customerReview.count({ where: filteredWhere })
+        : Promise.resolve(-1),
     ]);
 
     const totalCount = allForSummary.length;
+    const resolvedFilteredTotal = filteredTotal >= 0 ? filteredTotal : rows.length;
     const averageRating =
       totalCount > 0
         ? Number(
@@ -297,36 +325,89 @@ export class ReviewsService {
         repliedAt: r.repliedAt,
         createdAt: r.createdAt,
       })),
+      meta: {
+        page,
+        limit,
+        total: resolvedFilteredTotal,
+        totalPages:
+          resolvedFilteredTotal === 0 ? 0 : Math.ceil(resolvedFilteredTotal / limit),
+      },
     };
   }
 
-  async listAdminReviews(query: { status?: string } = {}) {
-    const rows = await this.prisma.customerReview.findMany({
-      orderBy: { createdAt: 'desc' },
-      take: 200,
-      include: {
-        customer: { select: { user: { select: { fullName: true, phone: true } } } },
-        addonOrder: { select: { orderNumber: true } },
-        addonProduct: { select: { name: true, unitLabel: true } },
-        repliedByUser: { select: { fullName: true } },
-      },
-    });
+  async listAdminReviews(query: AdminReviewsQuery = {}) {
+    const page = Math.max(1, query.page ?? 1);
+    const limit = Math.min(100, Math.max(1, query.limit ?? 25));
+    const skip = (page - 1) * limit;
 
-    const total = rows.length;
-    const publishedCount = rows.filter((r) => r.isApproved).length;
+    const where: Prisma.CustomerReviewWhereInput = {};
+    if (query.status === 'PENDING' || query.status === 'HIDDEN') {
+      where.isApproved = false;
+    } else if (query.status === 'PUBLISHED' || query.status === 'APPROVED') {
+      where.isApproved = true;
+    } else if (query.status === 'UNREPLIED') {
+      where.OR = [{ adminReply: null }, { adminReply: '' }];
+    }
+
+    if (query.rating && query.rating >= 1 && query.rating <= 5) {
+      where.rating = query.rating;
+    }
+
+    if (query.productId) {
+      if (query.productId === '__GENERAL__') {
+        where.addonProductId = null;
+      } else {
+        where.addonProductId = query.productId;
+      }
+    }
+
+    if (query.search && query.search.trim().length > 0) {
+      const q = query.search.trim();
+      const searchOr: Prisma.CustomerReviewWhereInput[] = [
+        { comment: { contains: q, mode: 'insensitive' } },
+        { adminReply: { contains: q, mode: 'insensitive' } },
+        { customer: { user: { fullName: { contains: q, mode: 'insensitive' } } } },
+        { customer: { user: { phone: { contains: q, mode: 'insensitive' } } } },
+        { addonProduct: { name: { contains: q, mode: 'insensitive' } } },
+        { addonOrder: { orderNumber: { contains: q, mode: 'insensitive' } } },
+      ];
+      if (where.OR) {
+        where.AND = [{ OR: where.OR }, { OR: searchOr }];
+        delete where.OR;
+      } else {
+        where.OR = searchOr;
+      }
+    }
+
+    const [allSummaryRows, rows, filteredTotal] = await Promise.all([
+      this.prisma.customerReview.findMany({
+        select: { isApproved: true, rating: true, adminReply: true },
+      }),
+      this.prisma.customerReview.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip,
+        take: limit,
+        include: {
+          customer: { select: { user: { select: { fullName: true, phone: true } } } },
+          addonOrder: { select: { orderNumber: true } },
+          addonProduct: { select: { name: true, unitLabel: true } },
+          repliedByUser: { select: { fullName: true } },
+        },
+      }),
+      this.prisma.customerReview.count({ where }),
+    ]);
+
+    const total = allSummaryRows.length;
+    const publishedCount = allSummaryRows.filter((r) => r.isApproved).length;
     const pendingCount = total - publishedCount;
-    const unrepliedCount = rows.filter((r) => !r.adminReply?.trim()).length;
+    const unrepliedCount = allSummaryRows.filter((r) => !r.adminReply?.trim()).length;
     const averageRating =
       total > 0
-        ? Number((rows.reduce((sum, r) => sum + r.rating, 0) / total).toFixed(1))
+        ? Number(
+            (allSummaryRows.reduce((sum, r) => sum + r.rating, 0) / total).toFixed(1),
+          )
         : 0;
-
-    const filteredRows = rows.filter((r) => {
-      if (query.status === 'PENDING' || query.status === 'HIDDEN') return !r.isApproved;
-      if (query.status === 'PUBLISHED' || query.status === 'APPROVED') return r.isApproved;
-      if (query.status === 'UNREPLIED') return !r.adminReply?.trim();
-      return true;
-    });
 
     return {
       summary: {
@@ -336,7 +417,7 @@ export class ReviewsService {
         unrepliedCount,
         averageRating,
       },
-      items: filteredRows.map((r) => ({
+      items: rows.map((r) => ({
         id: r.id,
         customerId: r.customerId,
         customerName: r.customer.user.fullName,
@@ -356,6 +437,12 @@ export class ReviewsService {
         repliedByName: r.repliedByUser?.fullName ?? null,
         createdAt: r.createdAt,
       })),
+      meta: {
+        page,
+        limit,
+        total: filteredTotal,
+        totalPages: filteredTotal === 0 ? 0 : Math.ceil(filteredTotal / limit),
+      },
     };
   }
 

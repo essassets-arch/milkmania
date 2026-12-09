@@ -287,7 +287,7 @@ export function ProductDetailModal({
     }
     let cancelled = false;
     void storeApi
-      .getPublicReviews({ productId: product.id, limit: 3 })
+      .getPublicReviews({ productId: product.id, limit: 10 })
       .then((res) => {
         if (cancelled) return;
         setProductReviews(res.items ?? []);
@@ -479,34 +479,69 @@ export function ProductDetailModal({
                 </div>
 
                 {productReviews.length > 0 ? (
-                  <div className="space-y-2">
-                    {productReviews.slice(0, 2).map((rev) => (
-                      <div
-                        key={rev.id}
-                        className="rounded-xl border border-hills-border/80 bg-hills-canvas/60 px-3 py-2 text-xs"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-hills-text">{rev.customerName}</span>
-                          <div className="flex items-center gap-0.5">
-                            {[1, 2, 3, 4, 5].map((s) => (
-                              <Star
-                                key={s}
-                                className={`h-3 w-3 ${
-                                  s <= rev.rating
-                                    ? 'fill-amber-400 text-amber-400'
-                                    : 'text-stone-300'
-                                }`}
+                  <div className="space-y-2.5">
+                    <div className="max-h-60 space-y-2.5 overflow-y-auto pr-1">
+                      {productReviews.map((rev) => {
+                        const revMediaSrc = resolveStoreMediaUrl(rev.mediaUrl);
+                        return (
+                          <div
+                            key={rev.id}
+                            className="rounded-xl border border-hills-border/80 bg-hills-canvas/60 px-3 py-2.5 text-xs space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <span className="truncate font-bold text-hills-text">
+                                  {rev.customerName}
+                                </span>
+                                <span className="shrink-0 rounded-full bg-hills-green-soft px-2 py-0.5 text-[9px] font-bold text-hills-forest">
+                                  {rev.isVerifiedPurchase ? 'Verified Order' : 'Verified'}
+                                </span>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-0.5">
+                                {[1, 2, 3, 4, 5].map((s) => (
+                                  <Star
+                                    key={s}
+                                    className={`h-3 w-3 ${
+                                      s <= rev.rating
+                                        ? 'fill-amber-400 text-amber-400'
+                                        : 'text-stone-300'
+                                    }`}
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                            {rev.comment ? (
+                              <p className="text-[11px] leading-relaxed text-hills-secondary">
+                                &ldquo;{rev.comment}&rdquo;
+                              </p>
+                            ) : null}
+                            {revMediaSrc && rev.mediaType === 'PHOTO' ? (
+                              <img
+                                src={revMediaSrc}
+                                alt={`Review photo by ${rev.customerName}`}
+                                className="max-h-32 w-auto rounded-lg border border-hills-border object-cover"
                               />
-                            ))}
+                            ) : revMediaSrc && rev.mediaType === 'VIDEO' ? (
+                              <video
+                                src={revMediaSrc}
+                                controls
+                                playsInline
+                                preload="metadata"
+                                className="max-h-36 w-full rounded-lg border border-hills-border bg-black"
+                              />
+                            ) : null}
+                            {rev.adminReply ? (
+                              <div className="rounded-lg border border-emerald-200/80 bg-hills-green-soft/60 px-2.5 py-1.5 text-[11px]">
+                                <span className="font-bold text-hills-forest">
+                                  Organic HILLS™ Reply:{' '}
+                                </span>
+                                <span className="text-hills-secondary">{rev.adminReply}</span>
+                              </div>
+                            ) : null}
                           </div>
-                        </div>
-                        {rev.comment ? (
-                          <p className="mt-1 line-clamp-2 text-[11px] text-hills-secondary">
-                            &ldquo;{rev.comment}&rdquo;
-                          </p>
-                        ) : null}
-                      </div>
-                    ))}
+                        );
+                      })}
+                    </div>
                     <Link
                       href={`/reviews?productId=${encodeURIComponent(product.id)}`}
                       onClick={onClose}
@@ -612,15 +647,21 @@ export function ProductDetailModal({
 
 export function CustomerReviewsSection({
   user,
+  products = [],
+  onSelectProduct,
   onRequireAuth,
 }: {
   user: StoreUser | null;
+  products?: PublicCatalogProduct[];
+  onSelectProduct?: (productId: string) => void;
   onRequireAuth: () => void;
 }) {
   const [reviews, setReviews] = useState<PublicReviewItem[]>([]);
+  const [reviewSummary, setReviewSummary] = useState<PublicReviewSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [composerOpen, setComposerOpen] = useState(false);
   const [rating, setRating] = useState(5);
+  const [selectedProductId, setSelectedProductId] = useState('');
   const [comment, setComment] = useState('');
   const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -630,8 +671,9 @@ export function CustomerReviewsSection({
 
   const loadReviews = async () => {
     try {
-      const res = await storeApi.getPublicReviews();
+      const res = await storeApi.getPublicReviews({ limit: 12 });
       setReviews(res.items ?? []);
+      setReviewSummary(res.summary ?? null);
     } catch {
       // Non-blocking public reviews fetch
     } finally {
@@ -643,10 +685,13 @@ export function CustomerReviewsSection({
     void loadReviews();
   }, []);
 
+  const totalVerifiedCount = reviewSummary?.totalCount ?? reviews.length;
   const avgRating =
-    reviews.length > 0
-      ? (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1)
-      : null;
+    reviewSummary && reviewSummary.totalCount > 0
+      ? reviewSummary.averageRating.toFixed(1)
+      : reviews.length > 0
+        ? (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1)
+        : null;
 
   const handleOpenComposer = () => {
     if (!user) {
@@ -668,10 +713,12 @@ export function CustomerReviewsSection({
       const res = await storeApi.submitReview({
         rating,
         comment: comment.trim() || undefined,
+        addonProductId: selectedProductId || undefined,
         media: mediaFile,
       });
       setComment('');
       setRating(5);
+      setSelectedProductId('');
       setMediaFile(null);
       setComposerOpen(false);
       setFormMsg(
@@ -702,7 +749,7 @@ export function CustomerReviewsSection({
                   ))}
                 </div>
                 <p className="text-[11px] font-semibold text-hills-secondary">
-                  {reviews.length} verified {reviews.length === 1 ? 'family' : 'families'}
+                  {totalVerifiedCount} verified {totalVerifiedCount === 1 ? 'review' : 'reviews'}
                 </p>
               </div>
             </div>
@@ -776,6 +823,30 @@ export function CustomerReviewsSection({
               <span className="ml-2 text-xs font-extrabold text-hills-brown">{rating} / 5</span>
             </div>
           </div>
+
+          {products.length > 0 ? (
+            <div>
+              <label
+                htmlFor="home-review-product"
+                className="mb-1 block text-xs font-bold text-hills-text"
+              >
+                Which product are you reviewing? (Optional)
+              </label>
+              <select
+                id="home-review-product"
+                value={selectedProductId}
+                onChange={(e) => setSelectedProductId(e.target.value)}
+                className="w-full rounded-2xl border border-hills-border bg-hills-canvas/40 px-3.5 py-2.5 text-xs font-semibold text-hills-text focus:border-hills-green focus:bg-white focus:outline-none sm:text-sm"
+              >
+                <option value="">Daily Farm Milk &amp; Overall Service</option>
+                {products.map((prod) => (
+                  <option key={prod.id} value={prod.id}>
+                    {prod.name} ({prod.unitLabel})
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
 
           <textarea
             rows={3}
@@ -860,9 +931,19 @@ export function CustomerReviewsSection({
                   </div>
 
                   {rev.productName ? (
-                    <span className="inline-block rounded-full border border-hills-border bg-hills-canvas px-2.5 py-0.5 text-[10px] font-semibold text-hills-secondary">
-                      {rev.productName}
-                    </span>
+                    rev.addonProductId && onSelectProduct ? (
+                      <button
+                        type="button"
+                        onClick={() => onSelectProduct(rev.addonProductId!)}
+                        className="inline-block rounded-full border border-emerald-200 bg-hills-green-soft/60 px-2.5 py-0.5 text-[10px] font-semibold text-hills-forest transition hover:bg-hills-green hover:text-white"
+                      >
+                        {rev.productName}
+                      </button>
+                    ) : (
+                      <span className="inline-block rounded-full border border-hills-border bg-hills-canvas px-2.5 py-0.5 text-[10px] font-semibold text-hills-secondary">
+                        {rev.productName}
+                      </span>
+                    )
                   ) : null}
 
                   {rev.comment ? (

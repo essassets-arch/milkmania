@@ -340,4 +340,132 @@ describe('ReviewsService', () => {
     expect(res.mimeType).toBe('image/jpeg');
     expect(res.sizeBytes).toBe(1234);
   });
+
+  it('auto-links addonProductId from a single-product order when omitted so approved review shows on product cards', async () => {
+    const createdAt = new Date('2026-12-09T05:00:00Z');
+    const prisma = {
+      addonOrder: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'ord_single',
+          orderNumber: 'OH-2026-0099',
+          items: [{ addonProductId: 'prod_ghee' }],
+        }),
+      },
+      addonProduct: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'prod_ghee', name: 'Pure A2 Gir Cow Ghee' }),
+      },
+      customerReview: {
+        create: jest.fn().mockResolvedValue({
+          id: 'rev_auto',
+          customerId: 'cust_1',
+          addonOrderId: 'ord_single',
+          addonProductId: 'prod_ghee',
+          rating: 5,
+          comment: 'Authentic bilona taste!',
+          mediaFileKey: null,
+          mediaMimeType: null,
+          mediaType: ReviewMediaType.NONE,
+          isApproved: false,
+          adminReply: null,
+          repliedAt: null,
+          createdAt,
+        }),
+      },
+    };
+    const { service } = buildService({ prisma });
+    const result = await service.submitReview(
+      undefined,
+      { rating: 5, comment: 'Authentic bilona taste!', addonOrderId: 'ord_single' },
+      consumerActor,
+      mockReq(),
+    );
+
+    expect(prisma.customerReview.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          addonOrderId: 'ord_single',
+          addonProductId: 'prod_ghee',
+        }),
+      }),
+    );
+    expect(result.addonProductId).toBe('prod_ghee');
+    expect(result.productName).toBe('Pure A2 Gir Cow Ghee');
+  });
+
+  it('paginates and filters admin reviews with accurate global summary and meta', async () => {
+    const prisma = {
+      customerReview: {
+        findMany: jest
+          .fn()
+          .mockResolvedValueOnce([
+            { isApproved: true, rating: 5, adminReply: 'Thanks!' },
+            { isApproved: true, rating: 4, adminReply: null },
+            { isApproved: false, rating: 5, adminReply: null },
+          ])
+          .mockResolvedValueOnce([
+            {
+              id: 'rev_page2',
+              customerId: 'cust_2',
+              addonOrderId: 'ord_2',
+              addonProductId: 'prod_ghee',
+              rating: 5,
+              comment: 'Loved the ghee!',
+              mediaFileKey: null,
+              mediaType: ReviewMediaType.NONE,
+              isApproved: true,
+              adminReply: 'Thanks!',
+              repliedAt: new Date('2026-12-09T06:00:00Z'),
+              createdAt: new Date('2026-12-09T05:00:00Z'),
+              customer: { user: { fullName: 'Suresh Bhai', phone: '+919104082239' } },
+              addonOrder: { orderNumber: 'OH-20261208-4DB99A95' },
+              addonProduct: { name: 'Pure A2 Gir Cow Ghee', unitLabel: '500 ml' },
+              repliedByUser: { fullName: 'Super Admin' },
+            },
+          ]),
+        count: jest.fn().mockResolvedValue(2),
+      },
+    };
+
+    const { service } = buildService({ prisma });
+    const res = await service.listAdminReviews({
+      status: 'PUBLISHED',
+      rating: 5,
+      productId: 'prod_ghee',
+      search: 'ghee',
+      page: 2,
+      limit: 1,
+    });
+
+    expect(res.summary).toEqual({
+      total: 3,
+      publishedCount: 2,
+      pendingCount: 1,
+      unrepliedCount: 2,
+      averageRating: 4.7,
+    });
+    expect(res.meta).toEqual({
+      page: 2,
+      limit: 1,
+      total: 2,
+      totalPages: 2,
+    });
+    expect(res.items).toHaveLength(1);
+    expect(res.items[0]).toMatchObject({
+      id: 'rev_page2',
+      productName: 'Pure A2 Gir Cow Ghee',
+      orderNumber: 'OH-20261208-4DB99A95',
+      isApproved: true,
+    });
+    expect(prisma.customerReview.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        skip: 1,
+        take: 1,
+        where: expect.objectContaining({
+          isApproved: true,
+          rating: 5,
+          addonProductId: 'prod_ghee',
+        }),
+      }),
+    );
+  });
 });

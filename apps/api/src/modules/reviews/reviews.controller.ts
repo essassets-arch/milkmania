@@ -82,9 +82,11 @@ export class ReviewsController {
     @Query('productId') productId?: string,
     @Query('rating') rating?: string,
     @Query('hasMedia') hasMedia?: string,
+    @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
     const parsedRating = rating ? Number.parseInt(rating, 10) : undefined;
+    const parsedPage = page ? Number.parseInt(page, 10) : undefined;
     const parsedLimit = limit ? Number.parseInt(limit, 10) : undefined;
     return this.reviewsService.listPublicReviews({
       productId: productId?.trim() || undefined,
@@ -93,6 +95,10 @@ export class ReviewsController {
           ? parsedRating
           : undefined,
       hasMedia: hasMedia === 'true' || hasMedia === '1',
+      page:
+        parsedPage && Number.isFinite(parsedPage) && parsedPage >= 1
+          ? Math.min(parsedPage, 1000000)
+          : undefined,
       limit:
         parsedLimit && Number.isFinite(parsedLimit) && parsedLimit > 0
           ? Math.min(parsedLimit, 100)
@@ -109,9 +115,33 @@ export class ReviewsController {
   @Get()
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_REVIEWS')
-  listAdmin(@Query('status') status?: string) {
+  listAdmin(
+    @Query('status') status?: string,
+    @Query('rating') rating?: string,
+    @Query('productId') productId?: string,
+    @Query('search') search?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const parsedRating = rating ? Number.parseInt(rating, 10) : undefined;
+    const parsedPage = page ? Number.parseInt(page, 10) : undefined;
+    const parsedLimit = limit ? Number.parseInt(limit, 10) : undefined;
     return this.reviewsService.listAdminReviews({
       status: status?.trim().toUpperCase() || undefined,
+      rating:
+        parsedRating && Number.isFinite(parsedRating) && parsedRating >= 1 && parsedRating <= 5
+          ? parsedRating
+          : undefined,
+      productId: productId?.trim() || undefined,
+      search: search?.trim() || undefined,
+      page:
+        parsedPage && Number.isFinite(parsedPage) && parsedPage >= 1
+          ? Math.min(parsedPage, 1000000)
+          : 1,
+      limit:
+        parsedLimit && Number.isFinite(parsedLimit) && parsedLimit >= 1
+          ? Math.min(parsedLimit, 100)
+          : 25,
     });
   }
 
