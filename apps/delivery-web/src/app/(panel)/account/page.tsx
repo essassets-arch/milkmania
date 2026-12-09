@@ -86,7 +86,7 @@ export default function AccountAndEarningsPage() {
       header: 'Notes',
       sortValue: (item) => item.notes,
       render: (item) => (
-        <span className="text-xs text-hills-secondary whitespace-pre-wrap">
+        <span className="whitespace-pre-wrap text-xs text-hills-secondary">
           {item.notes}
         </span>
       ),
@@ -224,28 +224,33 @@ export default function AccountAndEarningsPage() {
   const recentCodCollections = codCash?.recentCollections ?? [];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-hills-text sm:text-2xl">
+    <div className="space-y-4 md:space-y-6">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end sm:justify-between">
+        <div className="hidden md:block">
+          <h1 className="text-2xl font-bold text-hills-text">
             Earnings, Cash in Hand &amp; Profile
           </h1>
-          <p className="mt-0.5 text-xs text-hills-secondary sm:text-sm">
+          <p className="mt-0.5 text-sm text-hills-secondary">
             Review your monthly delivery payout, cash-in-hand balance, advances, and vehicle profile
           </p>
         </div>
-        <input
-          type="month"
-          value={month}
-          onChange={(e) => setMonth(e.target.value)}
-          aria-label="Select earnings month"
-          className="rounded-xl border border-hills-border bg-white px-3 py-1.5 text-xs font-semibold sm:text-sm"
-        />
+        <div className="flex items-center justify-between gap-2 md:block">
+          <span className="text-xs font-semibold text-hills-secondary md:hidden">
+            Payout Month
+          </span>
+          <input
+            type="month"
+            value={month}
+            onChange={(e) => setMonth(e.target.value)}
+            aria-label="Select earnings month"
+            className="min-h-[42px] rounded-xl border border-hills-border bg-white px-3 py-1.5 text-sm font-bold sm:min-h-0"
+          />
+        </div>
       </div>
 
       {/* Summary KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="space-y-2 rounded-2xl border border-emerald-200 bg-gradient-to-br from-hills-green to-emerald-800 p-5 text-white shadow-sm">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+        <div className="space-y-1.5 rounded-2xl border border-emerald-200 bg-gradient-to-br from-hills-green to-emerald-800 p-4 text-white shadow-sm sm:p-5">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-emerald-100">
             <Wallet className="h-4 w-4" />
             <span>Estimated Payout ({month})</span>
@@ -259,64 +264,65 @@ export default function AccountAndEarningsPage() {
           </p>
         </div>
 
-        <div className="space-y-2 rounded-2xl border border-hills-border bg-white p-5 shadow-sm">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-hills-muted">
-            <Banknote className="h-4 w-4 text-hills-brown" />
-            <span>Cash in Hand</span>
+        <div className="grid grid-cols-2 gap-3 sm:col-span-2 sm:gap-4">
+          <div className="space-y-1.5 rounded-2xl border border-hills-border bg-white p-4 shadow-sm sm:p-5">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-hills-muted sm:text-xs">
+              <Banknote className="h-4 w-4 text-hills-brown" />
+              <span>Cash in Hand</span>
+            </div>
+            <p className="text-2xl font-black tabular-nums text-hills-brown sm:text-3xl">
+              {formatInrFromMinor(codCash?.summary.cashInHandMinor ?? 0)}
+            </p>
+            <p className="text-[11px] text-hills-secondary sm:text-xs">
+              Collected: {formatInrFromMinor(codCash?.summary.totalCollectedMinor ?? 0)}
+            </p>
           </div>
-          <p className="text-3xl font-black tabular-nums text-hills-brown">
-            {formatInrFromMinor(codCash?.summary.cashInHandMinor ?? 0)}
-          </p>
-          <p className="text-xs text-hills-secondary">
-            Collected: {formatInrFromMinor(codCash?.summary.totalCollectedMinor ?? 0)} · Handed
-            over: {formatInrFromMinor(codCash?.summary.totalHandedOverMinor ?? 0)}
-          </p>
-        </div>
 
-        <div
-          className={`space-y-2 rounded-2xl border p-5 shadow-sm ${
-            (adminCash?.summary.outstandingAdvanceMinor ?? 0) > 0
-              ? 'border-amber-200 bg-amber-50/70'
-              : 'border-hills-border bg-white'
-          }`}
-        >
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-hills-muted">
-            <FileText className="h-4 w-4 text-amber-700" />
-            <span>Outstanding Advance</span>
+          <div
+            className={`space-y-1.5 rounded-2xl border p-4 shadow-sm sm:p-5 ${
+              (adminCash?.summary.outstandingAdvanceMinor ?? 0) > 0
+                ? 'border-amber-200 bg-amber-50/70'
+                : 'border-hills-border bg-white'
+            }`}
+          >
+            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-hills-muted sm:text-xs">
+              <FileText className="h-4 w-4 text-amber-700" />
+              <span>Advance Due</span>
+            </div>
+            <p className="text-2xl font-black tabular-nums text-hills-text sm:text-3xl">
+              {adminCash?.summary.outstandingAdvanceFormatted ?? '₹0.00'}
+            </p>
+            <p className="text-[11px] text-hills-secondary sm:text-xs">
+              Received: {adminCash?.summary.totalGivenFormatted ?? '₹0.00'}
+            </p>
           </div>
-          <p className="text-3xl font-black tabular-nums text-hills-text">
-            {adminCash?.summary.outstandingAdvanceFormatted ?? '₹0.00'}
-          </p>
-          <p className="text-xs text-hills-secondary">
-            Received from Admin: {adminCash?.summary.totalGivenFormatted ?? '₹0.00'}
-          </p>
         </div>
       </div>
 
       {/* Partner Profile Card */}
-      <section className="space-y-3 rounded-2xl border border-hills-border bg-white p-5 shadow-sm">
+      <section className="space-y-3 rounded-2xl border border-hills-border bg-white p-4 shadow-sm sm:p-5">
         <div className="flex items-center gap-2 text-sm font-bold text-hills-text">
           <Truck className="h-4 w-4 text-hills-green" />
           <span>Partner Details</span>
         </div>
-        <div className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3.5 text-sm lg:grid-cols-4">
           <div>
-            <p className="text-xs text-hills-muted">Full Name</p>
-            <p className="font-semibold text-hills-text">{user?.fullName ?? '—'}</p>
+            <p className="text-[11px] text-hills-muted">Full Name</p>
+            <p className="font-bold text-hills-text">{user?.fullName ?? '—'}</p>
           </div>
           <div>
-            <p className="text-xs text-hills-muted">Your Registered Phone</p>
-            <p className="font-semibold tabular-nums text-hills-text">{user?.phone ?? '—'}</p>
+            <p className="text-[11px] text-hills-muted">Registered Phone</p>
+            <p className="font-bold tabular-nums text-hills-text">{user?.phone ?? '—'}</p>
           </div>
           <div>
-            <p className="text-xs text-hills-muted">Partner Code</p>
-            <p className="font-semibold text-hills-text">
+            <p className="text-[11px] text-hills-muted">Partner Code</p>
+            <p className="font-bold text-hills-text">
               {user?.deliveryBoyProfile?.employeeCode ?? '—'}
             </p>
           </div>
           <div>
-            <p className="text-xs text-hills-muted">Vehicle</p>
-            <p className="font-semibold text-hills-text">
+            <p className="text-[11px] text-hills-muted">Vehicle</p>
+            <p className="font-bold text-hills-text">
               {user?.deliveryBoyProfile?.vehicleType ?? '—'}{' '}
               {user?.deliveryBoyProfile?.vehicleNumber
                 ? `(${user.deliveryBoyProfile.vehicleNumber})`
@@ -326,7 +332,7 @@ export default function AccountAndEarningsPage() {
         </div>
       </section>
 
-      {/* Cash & Advances from Admin Table */}
+      {/* Cash & Advances from Admin */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-base font-bold text-hills-text">
@@ -334,12 +340,12 @@ export default function AccountAndEarningsPage() {
             <span>Cash &amp; Advances from Admin ({adminCash?.items.length ?? 0})</span>
           </div>
           <span className="text-xs text-hills-muted">
-            Transparent record of advances, fuel/expense cash, bonuses &amp; deductions
+            Advances, allowances, bonuses &amp; deductions
           </span>
         </div>
 
         {loading ? (
-          <TableSkeleton rows={4} cols={6} />
+          <TableSkeleton rows={3} cols={5} />
         ) : !adminCash || adminCash.items.length === 0 ? (
           <EmptyState
             title="No cash advances or payout notes yet"
@@ -352,11 +358,48 @@ export default function AccountAndEarningsPage() {
             rowKey={(item) => item.id}
             clientPagination
             defaultPageSize={10}
+            renderMobileCard={(item) => {
+              const isReduction =
+                item.entryType === 'REPAYMENT' || item.entryType === 'SALARY_DEDUCTION';
+              return (
+                <div className="space-y-2 rounded-2xl border border-hills-border bg-white p-3.5 shadow-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs font-bold tabular-nums text-hills-text">
+                        {item.entryDate}
+                      </span>
+                      <StatusBadge
+                        label={item.entryTypeLabel}
+                        tone={isReduction ? 'green' : item.isRecoverable ? 'amber' : 'blue'}
+                      />
+                    </div>
+                    <span
+                      className={`text-base font-black tabular-nums ${
+                        isReduction ? 'text-hills-green' : 'text-hills-text'
+                      }`}
+                    >
+                      {isReduction ? '−' : '+'}
+                      {item.amountFormatted}
+                    </span>
+                  </div>
+                  <p className="whitespace-pre-wrap text-xs text-hills-secondary">
+                    {item.notes}
+                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-hills-muted">
+                    <span>
+                      {item.paymentModeLabel}
+                      {item.referenceNo ? ` · Ref: ${item.referenceNo}` : ''}
+                    </span>
+                    <span>By {item.recordedByName}</span>
+                  </div>
+                </div>
+              );
+            }}
           />
         )}
       </section>
 
-      {/* Recent Cash Collections Table */}
+      {/* Recent Cash Collections */}
       {!loading && recentCodCollections.length > 0 ? (
         <section className="space-y-3">
           <div className="flex items-center gap-2 text-base font-bold text-hills-text">
@@ -369,11 +412,35 @@ export default function AccountAndEarningsPage() {
             rowKey={(item) => item.id}
             clientPagination
             defaultPageSize={10}
+            renderMobileCard={(item) => (
+              <div className="space-y-2 rounded-2xl border border-hills-border bg-white p-3.5 shadow-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-bold text-hills-text">{item.customerName}</p>
+                    <p className="text-[11px] tabular-nums text-hills-muted">
+                      {item.collectionDate}
+                    </p>
+                  </div>
+                  <p className="text-base font-black tabular-nums text-hills-brown">
+                    {formatInrFromMinor(item.amountMinor)}
+                  </p>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate text-xs text-hills-secondary">
+                    {item.notes || 'Doorstep collection'}
+                  </span>
+                  <StatusBadge
+                    label={item.handoverId ? 'Handed Over' : 'Cash in Hand'}
+                    tone={item.handoverId ? 'green' : 'amber'}
+                  />
+                </div>
+              </div>
+            )}
           />
         </section>
       ) : null}
 
-      {/* Assigned Delivery Areas Table */}
+      {/* Assigned Delivery Areas */}
       <section className="space-y-3">
         <div className="flex items-center gap-2 text-base font-bold text-hills-text">
           <MapPin className="h-4 w-4 text-hills-green" />
@@ -393,6 +460,31 @@ export default function AccountAndEarningsPage() {
             rowKey={(z) => z.id}
             clientPagination
             defaultPageSize={10}
+            renderMobileCard={(z) => (
+              <div className="space-y-2 rounded-2xl border border-hills-border bg-white p-3.5 shadow-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <MapPin className="h-4 w-4 text-hills-green" />
+                    <p className="text-sm font-bold text-hills-text">{z.name}</p>
+                  </div>
+                  <span className="text-xs font-semibold tabular-nums text-hills-secondary">
+                    {z.customerCount} {z.customerCount === 1 ? 'customer' : 'customers'}
+                  </span>
+                </div>
+                {z.pincodes.length > 0 ? (
+                  <div className="flex flex-wrap gap-1">
+                    {z.pincodes.map((p) => (
+                      <span
+                        key={p.pincode}
+                        className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-emerald-800"
+                      >
+                        {p.pincode}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            )}
           />
         )}
       </section>

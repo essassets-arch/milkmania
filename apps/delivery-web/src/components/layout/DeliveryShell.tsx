@@ -6,7 +6,6 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   ClipboardList,
   LogOut,
-  MapPin,
   ShoppingBag,
   Truck,
   UserCircle,
@@ -76,7 +75,7 @@ export function DeliveryShell({ children }: { children: React.ReactNode }) {
         <button
           type="button"
           onClick={() => void refreshUser()}
-          className="rounded-xl bg-hills-green px-4 py-2 text-xs font-semibold text-white"
+          className="rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white"
         >
           Try Again
         </button>
@@ -92,6 +91,8 @@ export function DeliveryShell({ children }: { children: React.ReactNode }) {
     href === '/'
       ? pathname === '/' || pathname === '/delivery'
       : pathname.endsWith(href);
+
+  const currentNavItem = NAV.find((item) => isActive(item.href)) ?? NAV[0]!;
 
   return (
     <div className="flex min-h-screen overflow-x-clip bg-hills-canvas">
@@ -170,45 +171,54 @@ export function DeliveryShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      {/* Main Content — Full Edge-to-Edge Width */}
-      <div className="flex min-w-0 flex-1 flex-col pb-20 md:pb-0">
-        {/* Mobile Top Bar */}
-        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-hills-border bg-white/95 px-4 py-3 backdrop-blur md:hidden">
-          <div className="flex items-center gap-2">
-            <MapPin className="h-5 w-5 text-hills-green" />
-            <div>
-              <p className="text-sm font-extrabold leading-tight text-hills-brown">
-                Organic HILLS Delivery
+      {/* Main Content — Mobile App Viewport & Desktop Edge-to-Edge */}
+      <div className="flex min-w-0 flex-1 flex-col pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-0">
+        {/* Native-Style Mobile App Top Bar */}
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-hills-border/90 bg-white/95 px-3.5 py-2.5 shadow-[0_1px_4px_rgba(35,26,19,0.05)] backdrop-blur md:hidden">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <img
+              src="/delivery/brand/organic-hills-emblem-square-512.png"
+              onError={(e) => {
+                e.currentTarget.src = '/brand/organic-hills-emblem-square-512.png';
+              }}
+              alt="Organic HILLS"
+              className="h-9 w-9 shrink-0 rounded-xl border border-hills-border bg-white object-contain p-0.5"
+            />
+            <div className="min-w-0">
+              <p className="truncate text-[15px] font-extrabold leading-tight text-hills-text">
+                {currentNavItem.label}
               </p>
-              <p className="text-[11px] font-medium leading-tight text-hills-secondary">
+              <p className="truncate text-[11px] font-medium leading-tight text-hills-secondary">
                 {user.fullName}
                 {user.deliveryBoyProfile?.employeeCode
-                  ? ` (${user.deliveryBoyProfile.employeeCode})`
+                  ? ` · ${user.deliveryBoyProfile.employeeCode}`
                   : ''}
               </p>
             </div>
           </div>
+
           <button
             type="button"
             onClick={() => void logout().then(() => router.replace('/login'))}
-            className="inline-flex items-center gap-1 rounded-lg border border-hills-border px-2.5 py-1.5 text-xs font-semibold text-hills-secondary hover:text-hills-danger"
+            aria-label="Sign out"
+            className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl border border-hills-border bg-hills-canvas/60 px-2.5 text-xs font-semibold text-hills-secondary active:scale-95"
           >
             <LogOut className="h-3.5 w-3.5" />
-            Sign Out
+            <span>Exit</span>
           </button>
         </header>
 
-        <main className="w-full min-w-0 flex-1 px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
+        <main className="w-full min-w-0 flex-1 px-3 py-3.5 sm:px-6 sm:py-6 lg:px-8">
           {children}
         </main>
       </div>
 
-      {/* Mobile Bottom Nav */}
+      {/* Native-Style Mobile Bottom Tab Bar */}
       <nav
         aria-label="Delivery partner navigation"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-hills-border bg-white/95 backdrop-blur md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-hills-border bg-white/98 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(35,26,19,0.06)] backdrop-blur md:hidden"
       >
-        <div className="grid w-full grid-cols-5 px-1.5 py-1.5">
+        <div className="grid w-full grid-cols-5 px-1 py-1.5">
           {NAV.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.href);
@@ -216,19 +226,23 @@ export function DeliveryShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`relative flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-semibold transition ${
-                  active
-                    ? 'bg-hills-green-soft text-hills-green'
-                    : 'text-hills-secondary'
+                className={`relative flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[10px] font-bold tracking-tight transition active:scale-95 ${
+                  active ? 'text-hills-green' : 'text-hills-muted'
                 }`}
               >
-                <Icon className="h-4 w-4" />
-                <span>{item.short}</span>
-                {item.showOrderBadge && activeOtherOrdersCount > 0 ? (
-                  <span className="absolute right-2 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-600 px-1 text-[9px] font-bold text-white">
-                    {activeOtherOrdersCount > 9 ? '9+' : activeOtherOrdersCount}
-                  </span>
-                ) : null}
+                <span
+                  className={`relative flex h-7 w-11 items-center justify-center rounded-full transition ${
+                    active ? 'bg-hills-green-soft text-hills-green' : ''
+                  }`}
+                >
+                  <Icon className="h-[18px] w-[18px]" strokeWidth={active ? 2.4 : 2} />
+                  {item.showOrderBadge && activeOtherOrdersCount > 0 ? (
+                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-600 px-1 text-[9px] font-extrabold text-white shadow-sm">
+                      {activeOtherOrdersCount > 9 ? '9+' : activeOtherOrdersCount}
+                    </span>
+                  ) : null}
+                </span>
+                <span className="truncate">{item.short}</span>
               </Link>
             );
           })}

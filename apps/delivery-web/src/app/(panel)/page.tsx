@@ -120,6 +120,21 @@ function leakageStatusBadge(status: 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED') 
   return { label: 'Waiting for check', tone: 'amber' as const };
 }
 
+function getMapsUrl(
+  lat: number | null,
+  lng: number | null,
+  addressLine: string,
+  pincode: string | null | undefined,
+  fallbackName: string,
+): string {
+  if (lat !== null && lng !== null) {
+    return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+  }
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+    [addressLine, pincode].filter(Boolean).join(', ') || fallbackName,
+  )}`;
+}
+
 export default function TodayRoutePage() {
   const todayIst = useMemo(() => getTodayIst(), []);
   const tomorrowIst = useMemo(() => getTomorrowIst(), []);
@@ -459,12 +474,7 @@ export default function TodayRoutePage() {
       align: 'right',
       render: (s) => {
         const isDelivered = s.deliveryStatus === 'DELIVERED';
-        const mapsUrl =
-          s.latitude !== null && s.longitude !== null
-            ? `https://www.google.com/maps/dir/?api=1&destination=${s.latitude},${s.longitude}`
-            : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                [s.addressLine, s.pincode].filter(Boolean).join(', ') || s.fullName,
-              )}`;
+        const mapsUrl = getMapsUrl(s.latitude, s.longitude, s.addressLine, s.pincode, s.fullName);
         return (
           <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
             <a
@@ -644,12 +654,7 @@ export default function TodayRoutePage() {
       header: 'Navigation',
       align: 'right',
       render: (c) => {
-        const mapsUrl =
-          c.latitude !== null && c.longitude !== null
-            ? `https://www.google.com/maps/dir/?api=1&destination=${c.latitude},${c.longitude}`
-            : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                [c.addressLine, c.pincode].filter(Boolean).join(', ') || c.fullName,
-              )}`;
+        const mapsUrl = getMapsUrl(c.latitude, c.longitude, c.addressLine, c.pincode, c.fullName);
         return (
           <a
             href={mapsUrl}
@@ -666,77 +671,83 @@ export default function TodayRoutePage() {
   ];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-hills-text sm:text-2xl">
-            Daily Delivery Route
-          </h1>
-          <p className="mt-0.5 text-xs text-hills-secondary sm:text-sm">
+    <div className="space-y-4 md:space-y-6">
+      {/* Header & Mobile-Friendly Route Controls */}
+      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+        <div className="hidden md:block">
+          <h1 className="text-2xl font-bold text-hills-text">Daily Delivery Route</h1>
+          <p className="mt-0.5 text-sm text-hills-secondary">
             Confirm each doorstep delivery, navigate with Google Maps, or submit leakage photo proof
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div
-            role="group"
-            aria-label="Quick route date"
-            className="inline-flex rounded-xl border border-hills-border bg-white p-0.5"
-          >
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          {/* Date Switcher Row */}
+          <div className="flex items-center gap-2">
+            <div
+              role="group"
+              aria-label="Quick route date"
+              className="grid flex-1 grid-cols-2 rounded-xl border border-hills-border bg-white p-0.5 sm:inline-flex sm:flex-none"
+            >
+              <button
+                type="button"
+                onClick={() => setDate(todayIst)}
+                className={`min-h-[38px] rounded-lg px-3 py-1.5 text-xs font-bold transition sm:min-h-0 ${
+                  date === todayIst
+                    ? 'bg-hills-green text-white shadow-sm'
+                    : 'text-hills-secondary hover:bg-hills-subtle hover:text-hills-text'
+                }`}
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                onClick={() => setDate(tomorrowIst)}
+                className={`min-h-[38px] rounded-lg px-3 py-1.5 text-xs font-bold transition sm:min-h-0 ${
+                  date === tomorrowIst
+                    ? 'bg-hills-green text-white shadow-sm'
+                    : 'text-hills-secondary hover:bg-hills-subtle hover:text-hills-text'
+                }`}
+              >
+                Tomorrow
+              </button>
+            </div>
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              aria-label="Route date"
+              className="min-h-[42px] rounded-xl border border-hills-border bg-white px-2.5 py-1.5 text-xs font-semibold sm:min-h-0 sm:px-3 sm:text-sm"
+            />
+          </div>
+
+          {/* Action Buttons Row */}
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
             <button
               type="button"
-              onClick={() => setDate(todayIst)}
-              className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-                date === todayIst
-                  ? 'bg-hills-green text-white shadow-sm'
-                  : 'text-hills-secondary hover:bg-hills-subtle hover:text-hills-text'
-              }`}
+              onClick={() => setLeakOpen((v) => !v)}
+              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 active:scale-[0.98] sm:min-h-0 sm:py-1.5"
             >
-              Today
+              <Camera className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+              Report Leakage
             </button>
             <button
               type="button"
-              onClick={() => setDate(tomorrowIst)}
-              className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-                date === tomorrowIst
-                  ? 'bg-hills-green text-white shadow-sm'
-                  : 'text-hills-secondary hover:bg-hills-subtle hover:text-hills-text'
-              }`}
+              onClick={() => void loadRoute(date)}
+              disabled={loading}
+              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-hills-border bg-white px-3 py-2 text-xs font-bold text-hills-text hover:bg-hills-subtle active:scale-[0.98] sm:min-h-0 sm:py-1.5"
             >
-              Tomorrow
+              <RefreshCw
+                className={`h-4 w-4 text-hills-green sm:h-3.5 sm:w-3.5 ${loading ? 'animate-spin' : ''}`}
+              />
+              Refresh
             </button>
           </div>
-          <input
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            aria-label="Route date"
-            className="rounded-xl border border-hills-border bg-white px-3 py-1.5 text-xs font-semibold sm:text-sm"
-          />
-          <button
-            type="button"
-            onClick={() => setLeakOpen((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
-          >
-            <Camera className="h-3.5 w-3.5" />
-            Report Leakage
-          </button>
-          <button
-            type="button"
-            onClick={() => void loadRoute(date)}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-white px-3 py-1.5 text-xs font-semibold text-hills-text hover:bg-hills-subtle"
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 text-hills-green ${loading ? 'animate-spin' : ''}`}
-            />
-            Refresh
-          </button>
         </div>
       </div>
 
       {notice ? (
-        <div className="rounded-xl border border-emerald-200 bg-hills-green-soft px-4 py-2.5 text-xs font-semibold text-hills-green">
+        <div className="rounded-xl border border-emerald-200 bg-hills-green-soft px-4 py-3 text-xs font-semibold text-hills-green">
           {notice}
         </div>
       ) : null}
@@ -748,7 +759,7 @@ export default function TodayRoutePage() {
       {leakOpen ? (
         <form
           onSubmit={handleLeakageSubmit}
-          className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-4"
+          className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50/80 p-4 shadow-sm"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-bold text-amber-950">
@@ -757,12 +768,12 @@ export default function TodayRoutePage() {
             </div>
             {route?.allocation ? (
               <span className="rounded-full border border-amber-300 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">
-                Dispatched: {route.allocation.allocatedPouches} pouches · Reported:{' '}
+                Dispatched: {route.allocation.allocatedPouches} · Reported:{' '}
                 {existingReportedPouches}
               </span>
             ) : (
               <span className="text-[11px] font-medium text-amber-900">
-                No vendor dispatch logged yet — proof will link automatically once dispatched
+                Will link automatically once vendor logs dispatch
               </span>
             )}
           </div>
@@ -783,7 +794,7 @@ export default function TodayRoutePage() {
                 required
                 value={leakPouches}
                 onChange={(e) => setLeakPouches(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2.5 text-base sm:py-2 sm:text-sm"
               />
             </div>
             <div>
@@ -797,7 +808,7 @@ export default function TodayRoutePage() {
                 capture="environment"
                 required
                 onChange={(e) => setLeakPhoto(e.target.files?.[0] ?? null)}
-                className="mt-1 block w-full text-xs text-hills-secondary file:mr-2 file:rounded-lg file:border-0 file:bg-amber-200 file:px-3 file:py-1.5 file:text-xs font-semibold file:text-amber-950"
+                className="mt-1 block w-full text-xs text-hills-secondary file:mr-2 file:rounded-lg file:border-0 file:bg-amber-200 file:px-3 file:py-2 file:text-xs font-semibold file:text-amber-950"
               />
             </div>
           </div>
@@ -815,68 +826,76 @@ export default function TodayRoutePage() {
             value={leakNotes}
             onChange={(e) => setLeakNotes(e.target.value)}
             placeholder="Optional note (e.g. burst during loading)"
-            className="w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+            className="w-full rounded-xl border border-hills-border bg-white px-3 py-2.5 text-base sm:py-2 sm:text-sm"
           />
-          <div className="flex justify-end gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
             <button
               type="button"
               onClick={() => setLeakOpen(false)}
-              className="rounded-xl border border-hills-border bg-white px-3 py-1.5 text-xs font-semibold"
+              className="min-h-[42px] rounded-xl border border-hills-border bg-white px-3 py-2 text-xs font-semibold sm:min-h-0 sm:py-1.5"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submittingLeak}
-              className="rounded-xl bg-amber-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-amber-800 disabled:opacity-50"
+              className="min-h-[42px] rounded-xl bg-amber-700 px-4 py-2 text-xs font-bold text-white hover:bg-amber-800 disabled:opacity-50 sm:min-h-0 sm:py-1.5"
             >
-              {submittingLeak ? 'Uploading...' : 'Submit Leakage Claim'}
+              {submittingLeak ? 'Uploading...' : 'Submit Claim'}
             </button>
           </div>
         </form>
       ) : null}
 
-      {/* KPI Strip */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-2xl border border-hills-border bg-white p-4 shadow-sm">
-          <p className="text-[11px] font-semibold uppercase text-hills-muted">Active Stops</p>
-          <p className="mt-1 text-2xl font-extrabold tabular-nums text-hills-text">
+      {/* KPI Strip — Compact 2x2 on Mobile, 4-col on Desktop */}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
+        <div className="rounded-2xl border border-hills-border bg-white p-3.5 shadow-sm sm:p-4">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-hills-muted sm:text-[11px]">
+            Active Stops
+          </p>
+          <p className="mt-0.5 text-xl font-black tabular-nums text-hills-text sm:mt-1 sm:text-2xl">
             {route?.activeCustomerCount ?? 0}
           </p>
           {totalAssignedCustomers > (route?.activeCustomerCount ?? 0) ? (
-            <p className="mt-0.5 text-[11px] text-hills-muted">
+            <p className="text-[10px] text-hills-muted sm:text-[11px]">
               of {totalAssignedCustomers} assigned
             </p>
           ) : null}
         </div>
-        <div className="rounded-2xl border border-hills-border bg-white p-4 shadow-sm">
-          <p className="text-[11px] font-semibold uppercase text-hills-muted">Delivered</p>
-          <p className="mt-1 text-2xl font-extrabold tabular-nums text-hills-green">
+        <div className="rounded-2xl border border-hills-border bg-white p-3.5 shadow-sm sm:p-4">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-hills-muted sm:text-[11px]">
+            Delivered
+          </p>
+          <p className="mt-0.5 text-xl font-black tabular-nums text-hills-green sm:mt-1 sm:text-2xl">
             {route?.deliveredCustomersCount ?? 0} / {route?.activeCustomerCount ?? 0}
           </p>
         </div>
-        <div className="rounded-2xl border border-hills-border bg-white p-4 shadow-sm">
-          <p className="text-[11px] font-semibold uppercase text-hills-muted">Total Pouches</p>
-          <p className="mt-1 text-2xl font-extrabold tabular-nums text-hills-brown">
+        <div className="rounded-2xl border border-hills-border bg-white p-3.5 shadow-sm sm:p-4">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-hills-muted sm:text-[11px]">
+            Total Pouches
+          </p>
+          <p className="mt-0.5 text-xl font-black tabular-nums text-hills-brown sm:mt-1 sm:text-2xl">
             {route?.totalPouches ?? 0}
           </p>
         </div>
-        <div className="rounded-2xl border border-hills-border bg-white p-4 shadow-sm">
-          <p className="text-[11px] font-semibold uppercase text-hills-muted">Total Milk</p>
-          <p className="mt-1 text-2xl font-extrabold tabular-nums text-hills-green">
+        <div className="rounded-2xl border border-hills-border bg-white p-3.5 shadow-sm sm:p-4">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-hills-muted sm:text-[11px]">
+            Total Milk
+          </p>
+          <p className="mt-0.5 text-xl font-black tabular-nums text-hills-green sm:mt-1 sm:text-2xl">
             {formatLitres(route?.totalLitresMl ?? 0)}
           </p>
         </div>
       </div>
 
-      {/* Pouch Load Summary */}
+      {/* Pouch Load Summary — Horizontally Swipeable on Mobile */}
       {route && route.totalsByPouch.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-hills-border bg-white px-4 py-3 text-xs">
-          <span className="font-bold text-hills-text">Load Summary:</span>
+        <div className="no-scrollbar flex items-center gap-2 overflow-x-auto rounded-2xl border border-hills-border bg-white px-3.5 py-2.5 text-xs shadow-sm sm:flex-wrap sm:px-4 sm:py-3">
+          <span className="shrink-0 font-bold text-hills-text">Load:</span>
           {route.totalsByPouch.map((p) => (
             <span
               key={p.milkPouchId}
-              className="rounded-full bg-hills-green-soft px-3 py-1 font-semibold text-hills-green"
+              className="shrink-0 rounded-full bg-hills-green-soft px-3 py-1 font-semibold text-hills-green"
             >
               {p.name}: {p.totalQuantity} pcs ({formatLitres(p.totalVolumeMl)})
             </span>
@@ -884,38 +903,39 @@ export default function TodayRoutePage() {
         </div>
       ) : null}
 
-      {/* Daily Delivery Stops Table */}
+      {/* Daily Delivery Stops — Native Mobile Cards + Desktop Table */}
       <section className="space-y-3">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
           <div>
             <h2 className="text-base font-bold text-hills-text">
               Scheduled Milk Deliveries ({filteredStops.length})
             </h2>
             <p className="text-xs text-hills-secondary">
-              Customer phone numbers are kept private. Use Google Maps navigation and mark each stop delivered.
+              Customer phone numbers are kept private. Use Maps navigation and mark each stop delivered.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-hills-muted" />
+
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative flex-1 sm:flex-none">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-hills-muted" />
               <input
                 type="text"
                 value={stopSearch}
                 onChange={(e) => setStopSearch(e.target.value)}
                 placeholder="Search name, address, or area..."
                 aria-label="Search stops by name, address, or area"
-                className="rounded-xl border border-hills-border bg-white py-1.5 pl-8 pr-3 text-xs text-hills-text focus:border-hills-green focus:outline-none sm:w-56"
+                className="min-h-[42px] w-full rounded-xl border border-hills-border bg-white py-2 pl-9 pr-3 text-base text-hills-text focus:border-hills-green focus:outline-none sm:min-h-0 sm:w-56 sm:py-1.5 sm:text-xs"
               />
             </div>
-            <div className="inline-flex rounded-xl border border-hills-border bg-white p-0.5 text-xs">
+            <div className="grid grid-cols-3 rounded-xl border border-hills-border bg-white p-0.5 text-xs sm:inline-flex">
               {(['ALL', 'PENDING', 'DELIVERED'] as const).map((tab) => (
                 <button
                   key={tab}
                   type="button"
                   onClick={() => setStopStatusFilter(tab)}
-                  className={`rounded-lg px-2.5 py-1 font-semibold transition ${
+                  className={`min-h-[38px] rounded-lg px-3 py-1.5 font-bold transition sm:min-h-0 sm:px-2.5 sm:py-1 ${
                     stopStatusFilter === tab
-                      ? 'bg-hills-green text-white'
+                      ? 'bg-hills-green text-white shadow-sm'
                       : 'text-hills-secondary hover:bg-hills-subtle'
                   }`}
                 >
@@ -927,7 +947,7 @@ export default function TodayRoutePage() {
         </div>
 
         {loading ? (
-          <TableSkeleton rows={5} cols={7} />
+          <TableSkeleton rows={4} cols={5} />
         ) : filteredStops.length === 0 ? (
           <EmptyState
             title={
@@ -959,20 +979,172 @@ export default function TodayRoutePage() {
             rowKey={(s) => s.customerId}
             clientPagination
             defaultPageSize={25}
+            renderMobileCard={(s) => {
+              const isDelivered = s.deliveryStatus === 'DELIVERED';
+              const mapsUrl = getMapsUrl(
+                s.latitude,
+                s.longitude,
+                s.addressLine,
+                s.pincode,
+                s.fullName,
+              );
+              return (
+                <article
+                  className={`space-y-3 rounded-2xl border p-4 shadow-sm transition ${
+                    isDelivered
+                      ? 'border-emerald-200 bg-hills-green-soft/35'
+                      : 'border-hills-border bg-white'
+                  }`}
+                >
+                  {/* Top Row: Stop # + Name + Status */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-start gap-2.5">
+                      <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-hills-canvas text-xs font-extrabold tabular-nums text-hills-brown">
+                        {s.stopNumber}
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="truncate text-[15px] font-extrabold text-hills-text">
+                          {s.fullName}
+                        </h3>
+                        <div className="mt-1 flex flex-wrap items-center gap-1">
+                          {s.zone ? (
+                            <span className="rounded-full bg-hills-canvas px-2 py-0.5 text-[10px] font-semibold text-hills-secondary">
+                              {s.zone.name}
+                            </span>
+                          ) : null}
+                          {s.societyGroup ? (
+                            <span className="rounded-full bg-hills-subtle px-2 py-0.5 text-[10px] font-semibold text-hills-secondary">
+                              {s.societyGroup.name}
+                            </span>
+                          ) : null}
+                          {s.isSubstituteStop ? (
+                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                              Cover Stop
+                            </span>
+                          ) : null}
+                          {s.source === 'OVERRIDE' ? (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-900">
+                              <Sparkles className="h-2.5 w-2.5" />
+                              {(s.deltaLitresMl ?? 0) > 0
+                                ? `Extra +${formatLitres(s.deltaLitresMl ?? 0)}`
+                                : 'Custom Qty'}
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+                    {isDelivered ? (
+                      <StatusBadge label="Delivered" tone="green" />
+                    ) : (
+                      <StatusBadge label="Pending" tone="amber" />
+                    )}
+                  </div>
+
+                  {/* Address */}
+                  <div className="flex items-start gap-2 rounded-xl bg-hills-canvas/60 px-3 py-2 text-xs text-hills-secondary">
+                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-hills-green" />
+                    <p className="leading-snug">
+                      {s.addressLine?.trim() || 'Address not added yet'}
+                      {s.landmark ? ` (${s.landmark})` : ''}
+                      {s.pincode ? ` · ${s.pincode}` : ''}
+                    </p>
+                  </div>
+
+                  {/* Pouches */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap gap-1.5">
+                      {s.items.map((item) => (
+                        <span
+                          key={item.milkPouchId}
+                          className="rounded-lg border border-hills-border bg-white px-2.5 py-1 text-xs font-bold text-hills-text"
+                        >
+                          {item.quantity} × {item.pouchName}
+                        </span>
+                      ))}
+                    </div>
+                    <span className="text-xs font-bold tabular-nums text-hills-green">
+                      {formatLitres(s.totalLitresMl)}
+                    </span>
+                  </div>
+
+                  {/* Cash input + Big Thumb Actions */}
+                  {isDelivered ? (
+                    <div className="flex items-center gap-2 border-t border-emerald-200/70 pt-3">
+                      <a
+                        href={mapsUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-hills-border bg-white px-3 text-xs font-bold text-hills-text active:scale-[0.98]"
+                      >
+                        <Navigation className="h-4 w-4 text-blue-600" />
+                        Open Maps
+                      </a>
+                      <span className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-hills-green-soft px-3 text-xs font-extrabold text-hills-green">
+                        <CheckCircle2 className="h-4 w-4" />
+                        Delivered
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5 border-t border-hills-border/80 pt-3">
+                      <label className="flex items-center justify-between gap-2 rounded-xl border border-hills-border bg-hills-canvas/60 px-3 py-2 text-xs text-hills-secondary">
+                        <span className="font-semibold">Cash Collected (Optional)</span>
+                        <span className="inline-flex items-center gap-1">
+                          <span className="font-bold text-hills-text">₹</span>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            inputMode="decimal"
+                            placeholder="0"
+                            aria-label={`Cash collected from ${s.fullName}`}
+                            value={codByCustomer[s.customerId] ?? ''}
+                            onChange={(e) =>
+                              setCodByCustomer((prev) => ({
+                                ...prev,
+                                [s.customerId]: e.target.value,
+                              }))
+                            }
+                            className="w-24 rounded-lg border border-hills-border bg-white px-2 py-1 text-right text-base font-bold tabular-nums text-hills-text focus:border-hills-green focus:outline-none"
+                          />
+                        </span>
+                      </label>
+                      <div className="grid grid-cols-5 gap-2">
+                        <a
+                          href={mapsUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="col-span-2 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-hills-border bg-white px-3 text-xs font-bold text-hills-text active:scale-[0.98]"
+                        >
+                          <Navigation className="h-4 w-4 text-blue-600" />
+                          Maps
+                        </a>
+                        <button
+                          type="button"
+                          disabled={busyStopId === s.customerId}
+                          onClick={() => void handleMarkDelivered(s)}
+                          className="col-span-3 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-hills-green px-4 text-xs font-extrabold text-white shadow-sm active:scale-[0.98] disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="h-4 w-4" />
+                          {busyStopId === s.customerId ? 'Saving...' : 'Mark Delivered'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </article>
+              );
+            }}
           />
         )}
       </section>
 
-      {/* Submitted Leakage Claims Table */}
+      {/* Submitted Leakage Claims */}
       {!loading && dayLeakageClaims.length > 0 ? (
         <section className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-amber-700" />
-              <h2 className="text-base font-bold text-hills-text">
-                Submitted Leakage Proofs ({dayLeakageClaims.length})
-              </h2>
-            </div>
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 text-amber-700" />
+            <h2 className="text-base font-bold text-hills-text">
+              Submitted Leakage Proofs ({dayLeakageClaims.length})
+            </h2>
           </div>
           <DataTable<DayLeakageRow>
             columns={leakageColumns}
@@ -980,24 +1152,43 @@ export default function TodayRoutePage() {
             rowKey={(c) => c.id}
             clientPagination
             defaultPageSize={10}
+            renderMobileCard={(c) => {
+              const badge = leakageStatusBadge(c.status);
+              return (
+                <div className="space-y-1.5 rounded-2xl border border-amber-200 bg-white p-3.5 shadow-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-extrabold tabular-nums text-hills-text">
+                      {c.wastedPouches} {c.wastedPouches === 1 ? 'leaked pouch' : 'leaked pouches'}
+                    </span>
+                    <StatusBadge label={badge.label} tone={badge.tone} />
+                  </div>
+                  {c.notes ? (
+                    <p className="text-xs text-hills-secondary">{c.notes}</p>
+                  ) : null}
+                  <p className="text-[11px] tabular-nums text-hills-muted">
+                    Submitted: {formatIstTime(c.capturedAt)}
+                  </p>
+                </div>
+              );
+            }}
           />
         </section>
       ) : null}
 
-      {/* Assigned Delivery Areas Table */}
+      {/* Assigned Delivery Areas */}
       {!loading && route ? (
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <MapPin className="h-4 w-4 text-hills-green" />
               <h2 className="text-base font-bold text-hills-text">
-                My Assigned Delivery Areas ({assignedZones.length})
+                My Assigned Areas ({assignedZones.length})
               </h2>
             </div>
-            <span className="inline-flex items-center gap-1 rounded-full bg-white border border-hills-border px-2.5 py-1 text-xs font-semibold text-hills-secondary">
+            <span className="inline-flex items-center gap-1 rounded-full border border-hills-border bg-white px-2.5 py-1 text-xs font-semibold text-hills-secondary">
               <Users className="h-3.5 w-3.5 text-hills-green" />
               {totalAssignedCustomers}{' '}
-              {totalAssignedCustomers === 1 ? 'assigned customer' : 'assigned customers'}
+              {totalAssignedCustomers === 1 ? 'customer' : 'customers'}
             </span>
           </div>
           {assignedZones.length === 0 ? (
@@ -1012,23 +1203,59 @@ export default function TodayRoutePage() {
               rowKey={(z) => z.id}
               clientPagination
               defaultPageSize={10}
+              renderMobileCard={(z) => (
+                <div className="space-y-2 rounded-2xl border border-hills-border bg-white p-3.5 shadow-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span
+                        className="h-3 w-3 shrink-0 rounded-full border border-white shadow"
+                        style={{ backgroundColor: z.color || '#0E7A3E' }}
+                      />
+                      <p className="truncate text-sm font-bold text-hills-text">{z.name}</p>
+                    </div>
+                    <StatusBadge
+                      label={z.isCoverZone ? 'Cover' : 'Primary'}
+                      tone={z.isCoverZone ? 'amber' : 'green'}
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex flex-wrap gap-1">
+                      {z.pincodes.length > 0 ? (
+                        z.pincodes.map((p) => (
+                          <span
+                            key={p.pincode}
+                            className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-emerald-800"
+                          >
+                            {p.pincode}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="text-hills-muted">No pincodes</span>
+                      )}
+                    </div>
+                    <span className="font-semibold tabular-nums text-hills-secondary">
+                      {z.customerCount} {z.customerCount === 1 ? 'customer' : 'customers'}
+                    </span>
+                  </div>
+                </div>
+              )}
             />
           )}
         </section>
       ) : null}
 
-      {/* Assigned Route Customers with No Milk Scheduled Today Table */}
+      {/* Assigned Route Customers with No Milk Scheduled Today */}
       {!loading && unscheduledCustomers.length > 0 ? (
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Clock className="h-4 w-4 text-hills-brown" />
               <h2 className="text-base font-bold text-hills-text">
-                Assigned Route Customers — No Milk Today ({unscheduledCustomers.length})
+                No Milk Today ({unscheduledCustomers.length})
               </h2>
             </div>
             <span className="text-xs text-hills-muted">
-              On leave, skipped for {date}, or awaiting daily milk plan
+              On leave, skipped, or awaiting milk plan
             </span>
           </div>
           <DataTable<UnscheduledRouteCustomer>
@@ -1037,6 +1264,54 @@ export default function TodayRoutePage() {
             rowKey={(c) => c.customerId}
             clientPagination
             defaultPageSize={10}
+            renderMobileCard={(c) => {
+              const mapsUrl = getMapsUrl(
+                c.latitude,
+                c.longitude,
+                c.addressLine,
+                c.pincode,
+                c.fullName,
+              );
+              return (
+                <div className="space-y-2.5 rounded-2xl border border-hills-border bg-white p-3.5 shadow-sm">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-hills-text">{c.fullName}</p>
+                      {c.zone ? (
+                        <p className="text-[11px] text-hills-muted">{c.zone.name}</p>
+                      ) : null}
+                    </div>
+                    <StatusBadge
+                      label={c.reasonLabel}
+                      tone={
+                        c.reason === 'ON_LEAVE'
+                          ? 'amber'
+                          : c.reason === 'ZERO_OVERRIDE'
+                            ? 'neutral'
+                            : 'blue'
+                      }
+                    />
+                  </div>
+                  <p className="flex items-start gap-1.5 text-xs text-hills-secondary">
+                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-hills-green" />
+                    <span>
+                      {c.addressLine?.trim() || 'Address not added yet'}
+                      {c.landmark ? ` (${c.landmark})` : ''}
+                      {c.pincode ? ` · ${c.pincode}` : ''}
+                    </span>
+                  </p>
+                  <a
+                    href={mapsUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-hills-border bg-hills-canvas/60 text-xs font-bold text-hills-text active:scale-[0.98]"
+                  >
+                    <Navigation className="h-3.5 w-3.5 text-blue-600" />
+                    Open in Google Maps
+                  </a>
+                </div>
+              );
+            }}
           />
         </section>
       ) : null}

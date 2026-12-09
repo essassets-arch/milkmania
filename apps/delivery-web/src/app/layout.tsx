@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import React from 'react';
 import { AuthProvider } from '@/lib/auth-context';
 import './globals.css';
@@ -6,7 +6,14 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'Organic HILLS™ — Delivery Partner Portal',
   description:
-    'Daily milk route, one-tap delivery confirmation, leakage photo reporting, field customer onboarding, and earnings.',
+    'Daily milk route, other products orders, one-tap delivery confirmation, leakage photo reporting, field customer onboarding, and earnings.',
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: '#0E7A3E',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

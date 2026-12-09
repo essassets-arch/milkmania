@@ -23,6 +23,7 @@ body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   overflow-x: clip;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .tabular-nums {

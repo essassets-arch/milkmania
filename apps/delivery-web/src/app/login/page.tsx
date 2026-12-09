@@ -172,7 +172,7 @@ export default function DeliveryLoginPage() {
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
               placeholder="9000000003 or ramesh@organichills.in"
-              className="mt-1 w-full rounded-xl border border-hills-border px-3.5 py-2.5 text-sm focus:border-hills-green focus:outline-none"
+              className="mt-1 min-h-[46px] w-full rounded-xl border border-hills-border px-3.5 py-2.5 text-base focus:border-hills-green focus:outline-none sm:text-sm"
             />
           </div>
 
@@ -189,7 +189,7 @@ export default function DeliveryLoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter your password"
-                className="w-full rounded-xl border border-hills-border px-3.5 py-2.5 pr-10 text-sm focus:border-hills-green focus:outline-none"
+                className="min-h-[46px] w-full rounded-xl border border-hills-border px-3.5 py-2.5 pr-11 text-base focus:border-hills-green focus:outline-none sm:text-sm"
               />
               <button
                 type="button"
@@ -205,7 +205,7 @@ export default function DeliveryLoginPage() {
           <button
             type="submit"
             disabled={submitting || lockSecondsLeft > 0}
-            className="w-full rounded-xl bg-hills-green py-2.5 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-50"
+            className="min-h-[48px] w-full rounded-xl bg-hills-green py-3 text-sm font-bold text-white shadow-sm hover:bg-hills-green-hover active:scale-[0.98] disabled:opacity-50"
           >
             {lockSecondsLeft > 0
               ? `Try again in ${formatCountdown(lockSecondsLeft)}`
