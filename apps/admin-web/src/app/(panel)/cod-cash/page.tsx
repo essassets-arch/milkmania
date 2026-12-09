@@ -10,6 +10,7 @@ import { codCashApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import { formatIstDateTime } from '@/lib/format';
 import type { CodCashBalancesResponseDto } from '@/lib/types';
+import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
@@ -398,28 +399,22 @@ export default function CodCashPage() {
         </div>
       ) : null}
 
-      {/* Handover Confirmation Modal */}
-      {selectedBoy ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-hills-text/50 p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <form
-            onSubmit={handleConfirmHandover}
-            className="w-full max-w-md rounded-2xl border border-hills-border bg-white p-6 shadow-2xl space-y-4"
-          >
-            <div>
-              <h3 className="text-lg font-bold text-hills-text">
-                Verify Cash Handover — {selectedBoy.fullName}
-              </h3>
-              <p className="text-xs text-hills-secondary">
-                Current cash in hand: {formatPaise(selectedBoy.cashInHandMinor)}
-              </p>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
+      {/* Handover Confirmation Full-Screen Form */}
+      <SlideOverDrawer
+        open={Boolean(selectedBoy)}
+        onClose={() => setSelectedBoy(null)}
+        title={selectedBoy ? `Verify Cash Handover — ${selectedBoy.fullName}` : 'Verify Cash Handover'}
+        subtitle={
+          selectedBoy
+            ? `Current cash in hand: ${formatPaise(selectedBoy.cashInHandMinor)}`
+            : undefined
+        }
+      >
+        {selectedBoy ? (
+          <form onSubmit={handleConfirmHandover} className="space-y-5">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label htmlFor="cod-declared" className="block text-xs font-medium">
+                <label htmlFor="cod-declared" className="block text-sm font-medium text-hills-text">
                   Declared by Partner (₹) *
                 </label>
                 <input
@@ -430,11 +425,11 @@ export default function CodCashPage() {
                   step="0.01"
                   value={declaredRs}
                   onChange={(e) => setDeclaredRs(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3.5 py-2.5 text-sm"
                 />
               </div>
               <div>
-                <label htmlFor="cod-verified" className="block text-xs font-medium">
+                <label htmlFor="cod-verified" className="block text-sm font-medium text-hills-text">
                   Verified Cash Counted (₹) *
                 </label>
                 <input
@@ -446,14 +441,14 @@ export default function CodCashPage() {
                   max={(selectedBoy.cashInHandMinor / 100).toFixed(2)}
                   value={verifiedRs}
                   onChange={(e) => setVerifiedRs(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3.5 py-2.5 text-sm"
                 />
               </div>
             </div>
 
             {previewVarianceMinor !== null ? (
               <div
-                className={`rounded-xl px-3.5 py-2 text-xs font-semibold ${
+                className={`rounded-xl px-4 py-2.5 text-xs font-semibold ${
                   previewVarianceMinor === 0
                     ? 'bg-hills-green-soft text-hills-green'
                     : previewVarianceMinor < 0
@@ -470,7 +465,7 @@ export default function CodCashPage() {
             ) : null}
 
             <div>
-              <label htmlFor="cod-note" className="block text-xs font-medium">
+              <label htmlFor="cod-note" className="block text-sm font-medium text-hills-text">
                 Note (optional)
               </label>
               <input
@@ -479,28 +474,28 @@ export default function CodCashPage() {
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Received in office cash box"
-                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3.5 py-2.5 text-sm"
               />
             </div>
-            <div className="flex items-center justify-end gap-2 pt-2">
+            <div className="flex items-center justify-end gap-3 border-t border-hills-border pt-4">
               <button
                 type="button"
                 onClick={() => setSelectedBoy(null)}
-                className="rounded-xl border border-hills-border px-4 py-2 text-sm font-medium"
+                className="rounded-xl border border-hills-border bg-white px-5 py-2.5 text-sm font-medium hover:bg-hills-subtle"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="rounded-xl bg-hills-green px-4 py-2 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
+                className="rounded-xl bg-hills-green px-6 py-2.5 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
               >
                 {submitting ? 'Confirming...' : 'Confirm Cash Received'}
               </button>
             </div>
           </form>
-        </div>
-      ) : null}
+        ) : null}
+      </SlideOverDrawer>
     </div>
   );
 }

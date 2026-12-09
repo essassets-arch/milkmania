@@ -210,6 +210,36 @@ export const PRODUCT_CATEGORY_LABELS: Record<string, string> = {
   SEASONAL: 'Seasonal Specials',
 };
 
+export const VENDOR_PRODUCT_CATEGORY_LABELS: Record<string, string> = {
+  MILK: 'Milk',
+  GHEE: 'Desi Ghee',
+  VEGETABLES: 'Vegetables',
+  FRUITS: 'Fruits',
+  SEASONAL_FRUITS: 'Seasonal Fruits',
+  DAIRY: 'Dairy & Paneer',
+  OTHER: 'Other Organic Produce',
+};
+
+export const VENDOR_CATEGORY_DEFAULT_PRODUCT_NAMES: Record<string, string> = {
+  MILK: 'Fresh Farm Milk',
+  GHEE: 'A2 Desi Ghee',
+  VEGETABLES: 'Fresh Organic Vegetables',
+  FRUITS: 'Fresh Farm Fruits',
+  SEASONAL_FRUITS: 'Seasonal Fruit',
+  DAIRY: 'Fresh Paneer / Curd',
+  OTHER: 'Organic Produce',
+};
+
+export const VENDOR_WEIGHT_PRESETS: Record<string, readonly string[]> = {
+  MILK: ['500 ml', '1 Litre', '2 Litre', '5 Litre Can'],
+  GHEE: ['250 ml', '500 ml', '1 Litre', '2 Litre'],
+  VEGETABLES: ['250 g', '500 g', '1 kg', '2 kg', '5 kg', '1 Bunch'],
+  FRUITS: ['250 g', '500 g', '1 kg', '2 kg', '5 kg', '1 Dozen'],
+  SEASONAL_FRUITS: ['500 g', '1 kg', '2 kg', '5 kg', '1 Dozen', '1 Box'],
+  DAIRY: ['200 g', '250 g', '500 g', '1 kg', '1 Pack'],
+  OTHER: ['250 g', '500 g', '1 kg', '500 ml', '1 Litre', '1 Pack'],
+};
+
 export const PAYMENT_METHOD_LABELS: Record<string, string> = {
   CASHFREE_ONLINE: 'Online Payment',
   COD: 'Cash on Delivery',

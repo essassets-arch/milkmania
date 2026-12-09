@@ -49,6 +49,7 @@ import type {
   VendorDemandDto,
   VendorProfileDto,
   VendorReconciliationDto,
+  VendorSuppliedProductInput,
 } from './types';
 
 export const authApi = {
@@ -942,7 +943,7 @@ export const vendorOpsApi = {
   },
   createVendor(body: {
     fullName: string;
-    companyName: string;
+    companyName?: string;
     phone: string;
     email?: string;
     password: string;
@@ -951,6 +952,7 @@ export const vendorOpsApi = {
     latitude?: number;
     longitude?: number;
     notes?: string;
+    suppliedProducts?: VendorSuppliedProductInput[];
   }) {
     return apiRequest<VendorProfileDto>('/vendor/vendors', { method: 'POST', body });
   },
@@ -968,6 +970,7 @@ export const vendorOpsApi = {
       longitude?: number | null;
       isActive?: boolean;
       notes?: string | null;
+      suppliedProducts?: VendorSuppliedProductInput[];
     },
   ) {
     return apiRequest<VendorProfileDto>(`/vendor/vendors/${id}`, { method: 'PATCH', body });

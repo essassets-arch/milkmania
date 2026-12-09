@@ -4,7 +4,13 @@ jest.mock('argon2', () => ({
   argon2id: 2,
 }));
 
-import { CustomerApprovalStatus } from '@prisma/client';
+import {
+  CustomerApprovalStatus,
+  UserRole,
+  VendorProductCategory,
+} from '@prisma/client';
+import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
+import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
 import type { PrismaService } from '../../common/prisma/prisma.service';
 import type { ReceiptStorageService } from '../../common/uploads/receipt-storage.service';
 import type { AuditService } from '../audit/audit.service';
@@ -263,5 +269,264 @@ describe('VendorService.getDemandForDate', () => {
       deltaVolumeMl: 4000,
       deliveryBoyName: null,
     });
+  });
+});
+
+describe('VendorService multi-product vendor create & update', () => {
+  const actor: AuthenticatedUser = {
+    userId: 'admin_1',
+    role: UserRole.SUPER_ADMIN,
+    sessionId: 'sess_1',
+    fullName: 'Super Admin',
+    phone: '+919000000001',
+    email: 'admin@organichills.in',
+    customerProfileId: null,
+    deliveryBoyProfileId: null,
+    vendorProfileId: null,
+    staffRoleId: null,
+    permissions: [],
+  };
+
+  const req = {
+    requestId: 'req_vendor_1',
+    ip: '127.0.0.1',
+    socket: { remoteAddress: '127.0.0.1' },
+    header: jest.fn().mockReturnValue('jest-agent'),
+  } as unknown as RequestWithContext;
+
+  it('creates a vendor with Vendor Name only (syncs companyName), saves multi-category supplied products in integer paise, and derives 1L milk rate', async () => {
+    const createdProducts: Array<Record<string, unknown>> = [];
+    const tx = {
+      user: {
+        create: jest.fn().mockImplementation(async ({ data }) => ({
+          id: 'user_v1',
+          ...data,
+        })),
+      },
+      vendorProfile: {
+        create: jest.fn().mockImplementation(async ({ data }) => ({
+          id: 'vendor_1',
+          ...data,
+        })),
+      },
+      vendorSuppliedProduct: {
+        create: jest.fn().mockImplementation(async ({ data }) => {
+          const row = { id: `vp_${createdProducts.length + 1}`, ...data };
+          createdProducts.push(row);
+          return row;
+        }),
+      },
+    };
+
+    const mockPrisma = {
+      user: {
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
+      runInTransaction: jest.fn().mockImplementation(async (cb) => cb(tx)),
+    } as unknown as PrismaService;
+
+    const mockAudit = {
+      log: jest.fn().mockResolvedValue(undefined),
+    } as unknown as AuditService;
+
+    const service = new VendorService(
+      mockPrisma,
+      mockAudit,
+      {} as EffectiveMilkResolver,
+      {} as ReceiptStorageService,
+    );
+
+    const result = await service.createVendor(
+      {
+        fullName: 'Ramesh Patel Farm',
+        phone: '+919876543210',
+        password: 'StrongPassword1!',
+        suppliedProducts: [
+          {
+            category: VendorProductCategory.MILK,
+            productName: 'A2 Gir Cow Milk',
+            weightLabel: '500 ml',
+            priceMinor: 3000,
+          },
+          {
+            category: VendorProductCategory.MILK,
+            productName: 'A2 Gir Cow Milk',
+            weightLabel: '1 Litre',
+            priceMinor: 5800,
+          },
+          {
+            category: VendorProductCategory.GHEE,
+            productName: 'Bilona Desi Ghee',
+            weightLabel: '1 kg',
+            priceMinor: 165000,
+          },
+          {
+            category: VendorProductCategory.SEASONAL_FRUITS,
+            productName: 'Kesar Mango',
+            weightLabel: '5 kg Box',
+            priceMinor: 85000,
+          },
+        ],
+      },
+      actor,
+      req,
+    );
+
+    expect(result.fullName).toBe('Ramesh Patel Farm');
+    expect(result.companyName).toBe('Ramesh Patel Farm');
+    expect(result.ratePerLitreMinor).toBe(5800);
+    expect(result.suppliedProducts).toHaveLength(4);
+    expect(result.suppliedProducts[1]).toMatchObject({
+      category: VendorProductCategory.MILK,
+      categoryLabel: 'Milk',
+      productName: 'A2 Gir Cow Milk',
+      weightLabel: '1 Litre',
+      priceMinor: 5800,
+      priceFormatted: '₹58.00',
+    });
+    expect(result.suppliedProducts[3]).toMatchObject({
+      category: VendorProductCategory.SEASONAL_FRUITS,
+      categoryLabel: 'Seasonal Fruits',
+      productName: 'Kesar Mango',
+      weightLabel: '5 kg Box',
+      priceMinor: 85000,
+      priceFormatted: '₹850.00',
+    });
+    expect(tx.vendorSuppliedProduct.create).toHaveBeenCalledTimes(4);
+    expect(mockAudit.log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'VENDOR_CREATED',
+        entityType: 'VendorProfile',
+        entityId: 'vendor_1',
+        after: expect.objectContaining({
+          vendorName: 'Ramesh Patel Farm',
+          suppliedProductsCount: 4,
+          suppliedCategories: [
+            VendorProductCategory.MILK,
+            VendorProductCategory.GHEE,
+            VendorProductCategory.SEASONAL_FRUITS,
+          ],
+        }),
+      }),
+      tx,
+    );
+  });
+
+  it('replaces supplied products atomically on updateVendor and resets milk rate to 0 when vendor stops supplying milk', async () => {
+    const tx = {
+      user: {
+        update: jest.fn().mockResolvedValue({
+          id: 'user_v1',
+          fullName: 'Ramesh Orchard',
+          phone: '+919876543210',
+          email: null,
+          isActive: true,
+        }),
+      },
+      vendorProfile: {
+        update: jest.fn().mockImplementation(async ({ data }) => ({
+          id: 'vendor_1',
+          userId: 'user_v1',
+          companyName: data.companyName ?? 'Ramesh Orchard',
+          contactPhone: '+919876543210',
+          ratePerLitreMinor: data.ratePerLitreMinor ?? 0,
+          locationAddress: null,
+          latitude: null,
+          longitude: null,
+          notes: null,
+          isActive: true,
+        })),
+      },
+      vendorSuppliedProduct: {
+        deleteMany: jest.fn().mockResolvedValue({ count: 2 }),
+        create: jest.fn().mockImplementation(async ({ data }) => ({
+          id: 'vp_new_1',
+          ...data,
+        })),
+      },
+    };
+
+    const mockPrisma = {
+      vendorProfile: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'vendor_1',
+          userId: 'user_v1',
+          companyName: 'Ramesh Patel Farm',
+          contactPhone: '+919876543210',
+          ratePerLitreMinor: 5800,
+          locationAddress: null,
+          latitude: null,
+          longitude: null,
+          notes: null,
+          isActive: true,
+          user: {
+            id: 'user_v1',
+            fullName: 'Ramesh Patel Farm',
+            email: null,
+            phone: '+919876543210',
+            isActive: true,
+          },
+          suppliedProducts: [
+            {
+              id: 'vp_old_1',
+              category: VendorProductCategory.MILK,
+              productName: 'Fresh Milk',
+              weightLabel: '1 Litre',
+              priceMinor: 5800,
+              sortOrder: 0,
+            },
+          ],
+        }),
+      },
+      runInTransaction: jest.fn().mockImplementation(async (cb) => cb(tx)),
+    } as unknown as PrismaService;
+
+    const mockAudit = {
+      log: jest.fn().mockResolvedValue(undefined),
+    } as unknown as AuditService;
+
+    const service = new VendorService(
+      mockPrisma,
+      mockAudit,
+      {} as EffectiveMilkResolver,
+      {} as ReceiptStorageService,
+    );
+
+    const updated = await service.updateVendor(
+      'vendor_1',
+      {
+        fullName: 'Ramesh Orchard',
+        suppliedProducts: [
+          {
+            category: VendorProductCategory.VEGETABLES,
+            productName: 'Organic Tomato',
+            weightLabel: '1 kg',
+            priceMinor: 4200,
+          },
+        ],
+      },
+      actor,
+      req,
+    );
+
+    expect(tx.vendorSuppliedProduct.deleteMany).toHaveBeenCalledWith({
+      where: { vendorId: 'vendor_1' },
+    });
+    expect(tx.vendorSuppliedProduct.create).toHaveBeenCalledTimes(1);
+    expect(updated.fullName).toBe('Ramesh Orchard');
+    expect(updated.companyName).toBe('Ramesh Orchard');
+    expect(updated.ratePerLitreMinor).toBe(0);
+    expect(updated.suppliedProducts).toEqual([
+      {
+        id: 'vp_new_1',
+        category: VendorProductCategory.VEGETABLES,
+        categoryLabel: 'Vegetables',
+        productName: 'Organic Tomato',
+        weightLabel: '1 kg',
+        priceMinor: 4200,
+        priceFormatted: '₹42.00',
+        sortOrder: 0,
+      },
+    ]);
   });
 });

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import { X } from 'lucide-react';
+import { ArrowLeft, X } from 'lucide-react';
 
 export function SlideOverDrawer({
   open,
@@ -10,7 +10,7 @@ export function SlideOverDrawer({
   subtitle,
   children,
   footer,
-  widthClass = 'max-w-xl',
+  widthClass = 'max-w-5xl',
 }: {
   open: boolean;
   onClose: () => void;
@@ -22,59 +22,92 @@ export function SlideOverDrawer({
 }) {
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onClose();
       }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [open, onClose]);
 
   if (!open) return null;
 
+  // Ensure legacy narrow widthClass callers (e.g., max-w-md / max-w-xl / max-w-2xl)
+  // still enjoy a spacious full-screen form layout.
+  const resolvedContainerWidth =
+    widthClass === 'max-w-6xl' || widthClass === 'max-w-7xl' || widthClass === 'max-w-full'
+      ? widthClass
+      : 'max-w-5xl';
+
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end"
+      className="fixed inset-0 z-50 flex flex-col bg-hills-canvas"
       role="dialog"
       aria-modal="true"
       aria-label={title}
     >
-      <div
-        className="fixed inset-0 bg-hills-text/40 backdrop-blur-[1px] transition-opacity"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-      <div
-        className={`relative z-10 flex h-full w-full ${widthClass} flex-col border-l border-hills-border bg-hills-surface shadow-2xl`}
-      >
-        <div className="flex items-start justify-between gap-4 border-b border-hills-border bg-hills-canvas/60 px-5 py-4">
-          <div className="min-w-0">
-            <h2 className="truncate text-lg font-semibold text-hills-text">
-              {title}
-            </h2>
-            {subtitle ? (
-              <p className="mt-0.5 text-sm text-hills-secondary">{subtitle}</p>
-            ) : null}
+      {/* Sticky Full-Screen Header */}
+      <header className="shrink-0 border-b border-hills-border bg-hills-surface shadow-xs">
+        <div
+          className={`mx-auto flex w-full ${resolvedContainerWidth} items-center justify-between gap-4 px-4 py-3.5 sm:px-6`}
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Back to list"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-hills-border bg-white px-3 py-1.5 text-xs font-semibold text-hills-text transition hover:bg-hills-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-hills-green sm:text-sm"
+            >
+              <ArrowLeft className="h-4 w-4 text-hills-green" />
+              <span>Back</span>
+            </button>
+            <div className="min-w-0">
+              <h2 className="truncate text-lg font-bold tracking-tight text-hills-text sm:text-xl">
+                {title}
+              </h2>
+              {subtitle ? (
+                <p className="mt-0.5 truncate text-xs text-hills-secondary sm:text-sm">
+                  {subtitle}
+                </p>
+              ) : null}
+            </div>
           </div>
+
           <button
             type="button"
             onClick={onClose}
             aria-label="Close panel"
-            className="rounded-lg p-1.5 text-hills-muted transition hover:bg-hills-subtle hover:text-hills-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-hills-green"
+            className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-muted transition hover:bg-hills-subtle hover:text-hills-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-hills-green"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
+            <span className="hidden sm:inline">Close</span>
           </button>
         </div>
+      </header>
 
-        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+      {/* Full-Screen Scrollable Form Body */}
+      <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 sm:py-8">
+        <div
+          className={`mx-auto w-full ${resolvedContainerWidth} rounded-2xl border border-hills-border bg-hills-surface p-5 shadow-sm sm:p-8`}
+        >
+          {children}
+        </div>
+      </div>
 
-        {footer ? (
-          <div className="border-t border-hills-border bg-hills-canvas/60 px-5 py-3.5">
+      {/* Optional Sticky Full-Screen Footer */}
+      {footer ? (
+        <footer className="shrink-0 border-t border-hills-border bg-hills-surface/95 backdrop-blur-xs">
+          <div className={`mx-auto w-full ${resolvedContainerWidth} px-4 py-3.5 sm:px-6`}>
             {footer}
           </div>
-        ) : null}
-      </div>
+        </footer>
+      ) : null}
     </div>
   );
 }

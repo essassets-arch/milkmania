@@ -10,7 +10,8 @@ import {
   Req,
   Res,
 } from '@nestjs/common';
-import { UserRole } from '@prisma/client';
+import { UserRole, VendorProductCategory } from '@prisma/client';
+import { VENDOR_PRODUCT_CATEGORIES } from '@milkmania/shared';
 import { Type } from 'class-transformer';
 import {
   IsArray,
@@ -41,16 +42,39 @@ import type { RequestWithContext } from '../../common/middleware/request-id.midd
 import { ParseEntityIdPipe } from '../../common/pipes/parse-entity-id.pipe';
 import { VendorService } from './vendor.service';
 
+class VendorSuppliedProductInputDto {
+  @IsIn(VENDOR_PRODUCT_CATEGORIES)
+  category!: VendorProductCategory;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(120)
+  productName!: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(60)
+  weightLabel!: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(100_000_000)
+  priceMinor!: number;
+}
+
 class CreateVendorDto {
   @IsString()
   @MinLength(2)
   @MaxLength(120)
   fullName!: string;
 
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== undefined && v !== null && v !== '')
   @IsString()
   @MinLength(2)
   @MaxLength(140)
-  companyName!: string;
+  companyName?: string;
 
   @IsString()
   @MinLength(8)
@@ -100,6 +124,12 @@ class CreateVendorDto {
   @IsString()
   @MaxLength(300)
   notes?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => VendorSuppliedProductInputDto)
+  suppliedProducts?: VendorSuppliedProductInputDto[];
 }
 
 class UpdateVendorDto {
@@ -173,6 +203,12 @@ class UpdateVendorDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => VendorSuppliedProductInputDto)
+  suppliedProducts?: VendorSuppliedProductInputDto[];
 }
 
 class UpsertVendorBatchDto {
@@ -198,6 +234,12 @@ class UpsertVendorBatchDto {
   @IsString()
   @MaxLength(300)
   notes?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => VendorSuppliedProductInputDto)
+  suppliedProducts?: VendorSuppliedProductInputDto[];
 }
 
 class AllocationItemDto {

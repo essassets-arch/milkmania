@@ -11,6 +11,7 @@ import {
   DeliveryStatus,
   LeakageClaimStatus,
   UserRole,
+  VendorProductCategory,
 } from '@prisma/client';
 import * as argon2 from 'argon2';
 import {
@@ -22,6 +23,7 @@ import {
   getTodayIst,
   isBeforeCutoffForDeliveryDate,
   istDateToDbDate,
+  VENDOR_PRODUCT_CATEGORY_LABELS,
 } from '@milkmania/shared';
 import { ARGON2_OPTIONS } from '../../common/constants/auth.constants';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
@@ -87,6 +89,58 @@ export class VendorService {
     return first.id;
   }
 
+  private projectSuppliedProducts(
+    rows:
+      | Array<{
+          id: string;
+          category: VendorProductCategory;
+          productName: string;
+          weightLabel: string;
+          priceMinor: number;
+          sortOrder: number;
+        }>
+      | undefined,
+  ) {
+    return (rows ?? []).map((item) => ({
+      id: item.id,
+      category: item.category,
+      categoryLabel: VENDOR_PRODUCT_CATEGORY_LABELS[item.category] ?? item.category,
+      productName: item.productName,
+      weightLabel: item.weightLabel,
+      priceMinor: item.priceMinor,
+      priceFormatted: formatInrFromMinor(item.priceMinor),
+      sortOrder: item.sortOrder,
+    }));
+  }
+
+  private resolveMilkRateMinor(
+    suppliedProducts:
+      | Array<{
+          category: VendorProductCategory;
+          productName: string;
+          weightLabel: string;
+          priceMinor: number;
+        }>
+      | undefined,
+    explicitRateMinor: number | undefined,
+    fallbackRateMinor: number,
+  ): number {
+    if (explicitRateMinor !== undefined) {
+      return explicitRateMinor;
+    }
+    if (suppliedProducts && suppliedProducts.length > 0) {
+      const milkItems = suppliedProducts.filter((p) => p.category === VendorProductCategory.MILK);
+      if (milkItems.length > 0) {
+        const oneLitre = milkItems.find((p) =>
+          /^1(\.0+)?\s*(l|ltr|litre|liter)$/i.test(p.weightLabel.trim()),
+        );
+        return (oneLitre ?? milkItems[0]!).priceMinor;
+      }
+      return 0;
+    }
+    return fallbackRateMinor;
+  }
+
   async listVendors() {
     const vendors = await this.prisma.vendorProfile.findMany({
       where: { deletedAt: null, user: { deletedAt: null } },
@@ -99,6 +153,18 @@ export class VendorService {
             email: true,
             phone: true,
             isActive: true,
+          },
+        },
+        suppliedProducts: {
+          where: { isActive: true },
+          orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+          select: {
+            id: true,
+            category: true,
+            productName: true,
+            weightLabel: true,
+            priceMinor: true,
+            sortOrder: true,
           },
         },
       },
@@ -118,6 +184,7 @@ export class VendorService {
         fullName: v.user.fullName,
         email: v.user.email,
         phone: v.user.phone,
+        suppliedProducts: this.projectSuppliedProducts(v.suppliedProducts),
         createdAt: v.createdAt,
       })),
     };
@@ -126,7 +193,7 @@ export class VendorService {
   async createVendor(
     dto: {
       fullName: string;
-      companyName: string;
+      companyName?: string;
       phone: string;
       email?: string;
       password: string;
@@ -135,12 +202,34 @@ export class VendorService {
       latitude?: number | null;
       longitude?: number | null;
       notes?: string;
+      suppliedProducts?: Array<{
+        category: VendorProductCategory;
+        productName: string;
+        weightLabel: string;
+        priceMinor: number;
+      }>;
     },
     actor: AuthenticatedUser,
     req: RequestWithContext,
   ) {
     const phone = normalizePhone(dto.phone);
     const email = dto.email?.trim().toLowerCase() || null;
+    const vendorDisplayName = dto.fullName.trim();
+    const resolvedCompanyName = dto.companyName?.trim() || vendorDisplayName;
+    const normalizedProducts = (dto.suppliedProducts ?? [])
+      .map((item, idx) => ({
+        category: item.category,
+        productName: item.productName.trim(),
+        weightLabel: item.weightLabel.trim(),
+        priceMinor: item.priceMinor,
+        sortOrder: idx,
+      }))
+      .filter((item) => item.productName.length > 0 && item.weightLabel.length > 0);
+    const resolvedMilkRate = this.resolveMilkRateMinor(
+      normalizedProducts,
+      dto.ratePerLitreMinor,
+      5500,
+    );
 
     const hasLat = typeof dto.latitude === 'number' && Number.isFinite(dto.latitude);
     const hasLng = typeof dto.longitude === 'number' && Number.isFinite(dto.longitude);
@@ -172,7 +261,7 @@ export class VendorService {
       const user = await tx.user.create({
         data: {
           role: UserRole.VENDOR,
-          fullName: dto.fullName.trim(),
+          fullName: vendorDisplayName,
           phone,
           email,
           passwordHash,
@@ -182,9 +271,9 @@ export class VendorService {
       const profile = await tx.vendorProfile.create({
         data: {
           userId: user.id,
-          companyName: dto.companyName.trim(),
+          companyName: resolvedCompanyName,
           contactPhone: phone,
-          ratePerLitreMinor: dto.ratePerLitreMinor ?? 5500,
+          ratePerLitreMinor: resolvedMilkRate,
           locationAddress: dto.locationAddress?.trim() || null,
           latitude: hasLat ? dto.latitude! : null,
           longitude: hasLng ? dto.longitude! : null,
@@ -192,6 +281,33 @@ export class VendorService {
           isActive: true,
         },
       });
+      const savedProducts: Array<{
+        id: string;
+        category: VendorProductCategory;
+        productName: string;
+        weightLabel: string;
+        priceMinor: number;
+        sortOrder: number;
+      }> = [];
+      if (
+        normalizedProducts.length > 0 &&
+        typeof tx.vendorSuppliedProduct?.create === 'function'
+      ) {
+        for (const item of normalizedProducts) {
+          const row = await tx.vendorSuppliedProduct.create({
+            data: {
+              vendorId: profile.id,
+              category: item.category,
+              productName: item.productName,
+              weightLabel: item.weightLabel,
+              priceMinor: item.priceMinor,
+              sortOrder: item.sortOrder,
+              isActive: true,
+            },
+          });
+          savedProducts.push(row);
+        }
+      }
       await this.audit.log(
         {
           actorUserId: actor.userId,
@@ -200,10 +316,13 @@ export class VendorService {
           entityType: 'VendorProfile',
           entityId: profile.id,
           after: {
+            vendorName: user.fullName,
             companyName: profile.companyName,
             phone,
             email,
             locationAddress: profile.locationAddress,
+            suppliedProductsCount: savedProducts.length,
+            suppliedCategories: Array.from(new Set(savedProducts.map((p) => p.category))),
           },
           ipAddress: getTrustedClientIp(req),
           userAgent: req.header('user-agent') ?? null,
@@ -211,7 +330,7 @@ export class VendorService {
         },
         tx,
       );
-      return { user, profile };
+      return { user, profile, savedProducts };
     });
 
     return {
@@ -227,6 +346,7 @@ export class VendorService {
       longitude: created.profile.longitude,
       notes: created.profile.notes,
       isActive: true,
+      suppliedProducts: this.projectSuppliedProducts(created.savedProducts),
     };
   }
 
@@ -244,6 +364,12 @@ export class VendorService {
       longitude?: number | null;
       notes?: string | null;
       isActive?: boolean;
+      suppliedProducts?: Array<{
+        category: VendorProductCategory;
+        productName: string;
+        weightLabel: string;
+        priceMinor: number;
+      }>;
     },
     actor: AuthenticatedUser,
     req: RequestWithContext,
@@ -258,6 +384,18 @@ export class VendorService {
             email: true,
             phone: true,
             isActive: true,
+          },
+        },
+        suppliedProducts: {
+          where: { isActive: true },
+          orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+          select: {
+            id: true,
+            category: true,
+            productName: true,
+            weightLabel: true,
+            priceMinor: true,
+            sortOrder: true,
           },
         },
       },
@@ -316,6 +454,33 @@ export class VendorService {
         ? await argon2.hash(dto.password, ARGON2_OPTIONS)
         : undefined;
 
+    const normalizedProducts =
+      dto.suppliedProducts !== undefined
+        ? dto.suppliedProducts
+            .map((item, idx) => ({
+              category: item.category,
+              productName: item.productName.trim(),
+              weightLabel: item.weightLabel.trim(),
+              priceMinor: item.priceMinor,
+              sortOrder: idx,
+            }))
+            .filter((item) => item.productName.length > 0 && item.weightLabel.length > 0)
+        : undefined;
+
+    const nextCompanyName =
+      dto.companyName !== undefined
+        ? dto.companyName.trim()
+        : dto.fullName !== undefined
+          ? dto.fullName.trim()
+          : undefined;
+
+    const nextRateMinor =
+      dto.ratePerLitreMinor !== undefined
+        ? dto.ratePerLitreMinor
+        : normalizedProducts !== undefined
+          ? this.resolveMilkRateMinor(normalizedProducts, undefined, existing.ratePerLitreMinor)
+          : undefined;
+
     const updated = await this.prisma.runInTransaction(async (tx) => {
       const user = await tx.user.update({
         where: { id: existing.userId },
@@ -331,11 +496,9 @@ export class VendorService {
       const profile = await tx.vendorProfile.update({
         where: { id: existing.id },
         data: {
-          ...(dto.companyName !== undefined ? { companyName: dto.companyName.trim() } : {}),
+          ...(nextCompanyName !== undefined ? { companyName: nextCompanyName } : {}),
           ...(nextPhone !== undefined ? { contactPhone: nextPhone } : {}),
-          ...(dto.ratePerLitreMinor !== undefined
-            ? { ratePerLitreMinor: dto.ratePerLitreMinor }
-            : {}),
+          ...(nextRateMinor !== undefined ? { ratePerLitreMinor: nextRateMinor } : {}),
           ...(dto.locationAddress !== undefined
             ? { locationAddress: dto.locationAddress?.trim() || null }
             : {}),
@@ -345,6 +508,30 @@ export class VendorService {
           ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
         },
       });
+
+      let savedProducts = existing.suppliedProducts ?? [];
+      if (
+        normalizedProducts !== undefined &&
+        typeof tx.vendorSuppliedProduct?.deleteMany === 'function' &&
+        typeof tx.vendorSuppliedProduct?.create === 'function'
+      ) {
+        await tx.vendorSuppliedProduct.deleteMany({ where: { vendorId: existing.id } });
+        savedProducts = [];
+        for (const item of normalizedProducts) {
+          const row = await tx.vendorSuppliedProduct.create({
+            data: {
+              vendorId: existing.id,
+              category: item.category,
+              productName: item.productName,
+              weightLabel: item.weightLabel,
+              priceMinor: item.priceMinor,
+              sortOrder: item.sortOrder,
+              isActive: true,
+            },
+          });
+          savedProducts.push(row);
+        }
+      }
 
       if (dto.isActive === false || passwordHash !== undefined) {
         await tx.userSession.updateMany({
@@ -365,18 +552,22 @@ export class VendorService {
           entityType: 'VendorProfile',
           entityId: existing.id,
           before: {
+            vendorName: existing.user.fullName,
             companyName: existing.companyName,
             phone: existing.user.phone,
             ratePerLitreMinor: existing.ratePerLitreMinor,
             locationAddress: existing.locationAddress,
             isActive: existing.isActive,
+            suppliedProductsCount: existing.suppliedProducts?.length ?? 0,
           },
           after: {
+            vendorName: user.fullName,
             companyName: profile.companyName,
             phone: user.phone,
             ratePerLitreMinor: profile.ratePerLitreMinor,
             locationAddress: profile.locationAddress,
             isActive: profile.isActive,
+            suppliedProductsCount: savedProducts.length,
           },
           ipAddress: getTrustedClientIp(req),
           userAgent: req.header('user-agent') ?? null,
@@ -385,7 +576,7 @@ export class VendorService {
         tx,
       );
 
-      return { user, profile };
+      return { user, profile, savedProducts };
     });
 
     return {
@@ -402,6 +593,7 @@ export class VendorService {
       fullName: updated.user.fullName,
       email: updated.user.email,
       phone: updated.user.phone,
+      suppliedProducts: this.projectSuppliedProducts(updated.savedProducts),
       createdAt: updated.profile.createdAt,
     };
   }

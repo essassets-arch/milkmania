@@ -7,6 +7,7 @@ import type {
   P2pPaymentStatus,
   UserRole,
   GeoJsonPolygon,
+  VendorProductCategory,
 } from '@milkmania/shared';
 
 export interface PaginationMeta {
@@ -682,6 +683,24 @@ export interface OperationalRulesDto {
   updatedAt: string | null;
 }
 
+export interface VendorSuppliedProductDto {
+  id: string;
+  category: VendorProductCategory;
+  categoryLabel: string;
+  productName: string;
+  weightLabel: string;
+  priceMinor: number;
+  priceFormatted: string;
+  sortOrder: number;
+}
+
+export interface VendorSuppliedProductInput {
+  category: VendorProductCategory;
+  productName: string;
+  weightLabel: string;
+  priceMinor: number;
+}
+
 export interface VendorProfileDto {
   id: string;
   userId: string;
@@ -696,6 +715,7 @@ export interface VendorProfileDto {
   fullName: string;
   email: string | null;
   phone: string;
+  suppliedProducts?: VendorSuppliedProductDto[];
   createdAt: string;
 }
 

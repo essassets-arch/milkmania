@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   ArrowRight,
   Camera,
+  Check,
   CheckCircle2,
   Clock,
   Droplets,
@@ -14,12 +15,14 @@ import {
   EyeOff,
   Lock,
   MapPin,
+  Package,
   Pencil,
   Plus,
   RefreshCw,
   Save,
   Scale,
   Sparkles,
+  Trash2,
   UserCheck,
   XCircle,
 } from 'lucide-react';
@@ -27,6 +30,11 @@ import {
   addDaysIst,
   formatInrFromMinor as formatPaise,
   getTodayIst,
+  VENDOR_CATEGORY_DEFAULT_PRODUCT_NAMES,
+  VENDOR_PRODUCT_CATEGORIES,
+  VENDOR_PRODUCT_CATEGORY_LABELS,
+  VENDOR_WEIGHT_PRESETS,
+  type VendorProductCategory,
 } from '@milkmania/shared';
 import { customersApi, vendorOpsApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
@@ -59,6 +67,49 @@ function buildGoogleMapsUrl(
 function mlToLitresInput(ml: number): string {
   const litres = ml / 1000;
   return Number.isInteger(litres) ? String(litres) : litres.toFixed(2).replace(/0$/, '');
+}
+
+interface VendorProductDraftRow {
+  uid: string;
+  category: VendorProductCategory;
+  productName: string;
+  weightPreset: string;
+  customWeight: string;
+  priceRs: string;
+}
+
+function makeProductDraftRow(
+  category: VendorProductCategory,
+  initial?: { productName?: string; weightLabel?: string; priceMinor?: number },
+): VendorProductDraftRow {
+  const presets = VENDOR_WEIGHT_PRESETS[category] ?? ['1 kg'];
+  const defaultPreset =
+    category === 'MILK'
+      ? '1 Litre'
+      : category === 'GHEE'
+        ? '500 ml'
+        : presets.includes('1 kg')
+          ? '1 kg'
+          : (presets[0] ?? '1 kg');
+  const rawWeight = initial?.weightLabel?.trim() ?? defaultPreset;
+  const isKnownPreset = presets.includes(rawWeight);
+
+  return {
+    uid: `vp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    category,
+    productName:
+      initial?.productName?.trim() ||
+      VENDOR_CATEGORY_DEFAULT_PRODUCT_NAMES[category] ||
+      'Farm Product',
+    weightPreset: isKnownPreset ? rawWeight : '__CUSTOM__',
+    customWeight: isKnownPreset ? '' : rawWeight,
+    priceRs:
+      initial?.priceMinor !== undefined
+        ? (initial.priceMinor / 100).toFixed(2).replace(/\.00$/, '')
+        : category === 'MILK'
+          ? '55'
+          : '',
+  };
 }
 
 export default function VendorOpsPage() {
@@ -94,13 +145,12 @@ export default function VendorOpsPage() {
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingVendor, setEditingVendor] = useState<VendorProfileDto | null>(null);
-  const [fullName, setFullName] = useState('');
-  const [companyName, setCompanyName] = useState('');
+  const [vendorName, setVendorName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rateRs, setRateRs] = useState('55');
+  const [suppliedRows, setSuppliedRows] = useState<VendorProductDraftRow[]>([]);
   const [locationAddress, setLocationAddress] = useState('');
   const [latitude, setLatitude] = useState('');
   const [longitude, setLongitude] = useState('');
@@ -188,15 +238,46 @@ export default function VendorOpsPage() {
     };
   }, [photoUrl]);
 
+  const selectedCategories = useMemo(
+    () => Array.from(new Set(suppliedRows.map((row) => row.category))),
+    [suppliedRows],
+  );
+
+  const toggleProductCategory = (category: VendorProductCategory) => {
+    setSuppliedRows((prev) => {
+      const exists = prev.some((row) => row.category === category);
+      if (exists) {
+        return prev.filter((row) => row.category !== category);
+      }
+      return [...prev, makeProductDraftRow(category)];
+    });
+  };
+
+  const addProductRowForCategory = (category: VendorProductCategory) => {
+    setSuppliedRows((prev) => [...prev, makeProductDraftRow(category)]);
+  };
+
+  const updateProductRow = (
+    uid: string,
+    patch: Partial<Omit<VendorProductDraftRow, 'uid'>>,
+  ) => {
+    setSuppliedRows((prev) =>
+      prev.map((row) => (row.uid === uid ? { ...row, ...patch } : row)),
+    );
+  };
+
+  const removeProductRow = (uid: string) => {
+    setSuppliedRows((prev) => prev.filter((row) => row.uid !== uid));
+  };
+
   const openCreateVendor = () => {
     setEditingVendor(null);
-    setFullName('');
-    setCompanyName('');
+    setVendorName('');
     setPhone('');
     setEmail('');
     setPassword('');
     setShowPassword(false);
-    setRateRs('55');
+    setSuppliedRows([makeProductDraftRow('MILK', { priceMinor: 5500 })]);
     setLocationAddress('');
     setLatitude('');
     setLongitude('');
@@ -206,13 +287,32 @@ export default function VendorOpsPage() {
 
   const openEditVendor = (vendor: VendorProfileDto) => {
     setEditingVendor(vendor);
-    setFullName(vendor.fullName);
-    setCompanyName(vendor.companyName);
+    setVendorName(vendor.fullName || vendor.companyName);
     setPhone(vendor.phone);
     setEmail(vendor.email ?? '');
     setPassword('');
     setShowPassword(false);
-    setRateRs(String((vendor.ratePerLitreMinor / 100).toFixed(2).replace(/\.00$/, '')));
+    if (vendor.suppliedProducts && vendor.suppliedProducts.length > 0) {
+      setSuppliedRows(
+        vendor.suppliedProducts.map((p) =>
+          makeProductDraftRow(p.category, {
+            productName: p.productName,
+            weightLabel: p.weightLabel,
+            priceMinor: p.priceMinor,
+          }),
+        ),
+      );
+    } else if (vendor.ratePerLitreMinor > 0) {
+      setSuppliedRows([
+        makeProductDraftRow('MILK', {
+          productName: 'Fresh Farm Milk',
+          weightLabel: '1 Litre',
+          priceMinor: vendor.ratePerLitreMinor,
+        }),
+      ]);
+    } else {
+      setSuppliedRows([]);
+    }
     setLocationAddress(vendor.locationAddress ?? '');
     setLatitude(vendor.latitude !== null ? String(vendor.latitude) : '');
     setLongitude(vendor.longitude !== null ? String(vendor.longitude) : '');
@@ -245,6 +345,12 @@ export default function VendorOpsPage() {
     e.preventDefault();
     if (savingVendor) return;
 
+    const cleanVendorName = vendorName.trim();
+    if (cleanVendorName.length < 2) {
+      showToast('Please enter the vendor name (at least 2 characters).', 'error');
+      return;
+    }
+
     const cleanPhoneDigits = phone.replace(/\D/g, '');
     if (cleanPhoneDigits.length < 10 || cleanPhoneDigits.length > 15) {
       showToast('Please enter a valid 10-digit phone number.', 'error');
@@ -260,6 +366,64 @@ export default function VendorOpsPage() {
       showToast('New password must be at least 8 characters.', 'error');
       return;
     }
+
+    if (suppliedRows.length === 0) {
+      showToast('Please select at least one product category supplied by this vendor.', 'error');
+      return;
+    }
+
+    const parsedProducts: Array<{
+      category: VendorProductCategory;
+      productName: string;
+      weightLabel: string;
+      priceMinor: number;
+    }> = [];
+
+    for (const row of suppliedRows) {
+      const itemName = row.productName.trim();
+      const weightLabel =
+        row.weightPreset === '__CUSTOM__'
+          ? row.customWeight.trim()
+          : row.weightPreset.trim();
+      const catLabel = VENDOR_PRODUCT_CATEGORY_LABELS[row.category] ?? row.category;
+
+      if (!itemName) {
+        showToast(`Please enter a product name under ${catLabel}.`, 'error');
+        return;
+      }
+      if (!weightLabel) {
+        showToast(`Please enter a weight or pack size for "${itemName}".`, 'error');
+        return;
+      }
+      if (!row.priceRs.trim()) {
+        showToast(`Please enter the wholesale price in ₹ for "${itemName}" (${weightLabel}).`, 'error');
+        return;
+      }
+      let priceMinor: number;
+      try {
+        priceMinor = rupeesToPaise(row.priceRs.trim());
+      } catch {
+        showToast(`Please enter a valid price in ₹ for "${itemName}".`, 'error');
+        return;
+      }
+      if (priceMinor < 0) {
+        showToast(`Price for "${itemName}" cannot be negative.`, 'error');
+        return;
+      }
+      parsedProducts.push({
+        category: row.category,
+        productName: itemName,
+        weightLabel,
+        priceMinor,
+      });
+    }
+
+    const milkItems = parsedProducts.filter((p) => p.category === 'MILK');
+    const oneLitreMilk = milkItems.find((p) =>
+      /^1(\.0+)?\s*(l|ltr|litre|liter)$/i.test(p.weightLabel),
+    );
+    const derivedMilkRateMinor =
+      milkItems.length > 0 ? (oneLitreMilk ?? milkItems[0]!).priceMinor : 0;
 
     const latTrim = latitude.trim();
     const lngTrim = longitude.trim();
@@ -286,48 +450,39 @@ export default function VendorOpsPage() {
       }
     }
 
-    let rateMinor: number;
-    try {
-      rateMinor = rateRs.trim() ? rupeesToPaise(rateRs.trim()) : 0;
-    } catch {
-      showToast('Please enter a valid wholesale rate per litre in rupees.', 'error');
-      return;
-    }
-    if (rateMinor < 0) {
-      showToast('Wholesale rate cannot be negative.', 'error');
-      return;
-    }
     const trimmedAddress = locationAddress.trim();
 
     setSavingVendor(true);
     try {
       if (editingVendor) {
         await vendorOpsApi.updateVendor(editingVendor.id, {
-          fullName: fullName.trim(),
-          companyName: companyName.trim(),
+          fullName: cleanVendorName,
+          companyName: cleanVendorName,
           phone: phone.trim(),
           email: email.trim() || null,
           ...(trimmedPass ? { password: trimmedPass } : {}),
-          ratePerLitreMinor: rateMinor,
+          ratePerLitreMinor: derivedMilkRateMinor,
           locationAddress: trimmedAddress || null,
           latitude: parsedLat,
           longitude: parsedLng,
           isActive,
+          suppliedProducts: parsedProducts,
         });
-        showToast(`Updated vendor "${companyName.trim()}".`);
+        showToast(`Updated vendor "${cleanVendorName}".`);
       } else {
         await vendorOpsApi.createVendor({
-          fullName: fullName.trim(),
-          companyName: companyName.trim(),
+          fullName: cleanVendorName,
+          companyName: cleanVendorName,
           phone: phone.trim(),
           email: email.trim() || undefined,
           password: trimmedPass,
-          ratePerLitreMinor: rateMinor,
+          ratePerLitreMinor: derivedMilkRateMinor,
           locationAddress: trimmedAddress || undefined,
           latitude: parsedLat ?? undefined,
           longitude: parsedLng ?? undefined,
+          suppliedProducts: parsedProducts,
         });
-        showToast(`Added vendor "${companyName.trim()}".`);
+        showToast(`Added vendor "${cleanVendorName}".`);
       }
       setDrawerOpen(false);
       setEditingVendor(null);
@@ -351,10 +506,11 @@ export default function VendorOpsPage() {
     setTogglingVendorId(vendor.id);
     try {
       await vendorOpsApi.updateVendor(vendor.id, { isActive: nextActive });
+      const displayName = vendor.fullName || vendor.companyName;
       showToast(
         nextActive
-          ? `"${vendor.companyName}" is now Active.`
-          : `"${vendor.companyName}" is now Inactive and cannot sign in to Vendor Panel.`,
+          ? `"${displayName}" is now Active.`
+          : `"${displayName}" is now Inactive and cannot sign in to Vendor Panel.`,
       );
       await loadData();
     } catch (err) {
@@ -1001,7 +1157,7 @@ export default function VendorOpsPage() {
                   >
                     {vendors.map((v) => (
                       <option key={v.id} value={v.id}>
-                        {v.companyName}
+                        {v.fullName || v.companyName}
                       </option>
                     ))}
                   </select>
@@ -1305,11 +1461,11 @@ export default function VendorOpsPage() {
         )}
       </div>
 
-      {/* Registered Milk Vendors */}
+      {/* Registered Vendors */}
       <div className="rounded-2xl border border-hills-border bg-hills-surface p-5 space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold text-hills-text">
-            Milk Vendors ({vendors.length})
+            Registered Vendors ({vendors.length})
           </h2>
           <span className="text-xs text-hills-muted">
             Vendor portal URL: <code className="rounded bg-hills-subtle px-1.5 py-0.5">/vendor</code>
@@ -1317,8 +1473,8 @@ export default function VendorOpsPage() {
         </div>
         {vendors.length === 0 ? (
           <EmptyState
-            title="No milk vendors added yet"
-            description="Add your milk supplier so they can enter daily milk batches and distribute pouches to your delivery partners."
+            title="No vendors added yet"
+            description="Add your farm suppliers for milk, desi ghee, fruits, vegetables, or seasonal produce along with their supply weights and wholesale prices."
             actionLabel="Add Vendor"
             onAction={openCreateVendor}
           />
@@ -1326,19 +1482,51 @@ export default function VendorOpsPage() {
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {vendors.map((v) => {
               const mapsUrl = buildGoogleMapsUrl(v.latitude, v.longitude, v.locationAddress);
+              const displayName = v.fullName || v.companyName;
+              const items = v.suppliedProducts ?? [];
+              const categoryChips = Array.from(new Set(items.map((p) => p.category)));
               return (
                 <div
                   key={v.id}
                   className="flex flex-col justify-between gap-3 rounded-xl border border-hills-border bg-hills-canvas/40 p-4 sm:flex-row sm:items-start"
                 >
-                  <div className="min-w-0 space-y-1">
-                    <p className="font-semibold text-hills-text">{v.companyName}</p>
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <p className="font-semibold text-hills-text">{displayName}</p>
                     <p className="text-xs text-hills-secondary">
-                      {v.fullName} · {v.phone} {v.email ? `· ${v.email}` : ''}
+                      {v.phone} {v.email ? `· ${v.email}` : ''}
                     </p>
-                    <p className="text-xs text-hills-muted">
-                      Base rate: {formatPaise(v.ratePerLitreMinor)} / litre
-                    </p>
+                    {categoryChips.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {categoryChips.map((cat) => (
+                          <span
+                            key={cat}
+                            className="inline-flex items-center rounded-full border border-emerald-200 bg-hills-green-soft px-2 py-0.5 text-[11px] font-semibold text-hills-green"
+                          >
+                            {VENDOR_PRODUCT_CATEGORY_LABELS[cat] ?? cat}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+                    {items.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {items.map((item) => (
+                          <span
+                            key={item.id}
+                            className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2 py-0.5 text-[11px] font-medium text-hills-text"
+                          >
+                            <span>{item.productName}</span>
+                            <span className="text-hills-muted">({item.weightLabel})</span>
+                            <span className="font-semibold text-hills-green tabular-nums">
+                              {item.priceFormatted}
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                    ) : v.ratePerLitreMinor > 0 ? (
+                      <p className="text-xs text-hills-muted">
+                        Milk rate: {formatPaise(v.ratePerLitreMinor)} / litre
+                      </p>
+                    ) : null}
                     {v.locationAddress ? (
                       <p className="flex items-start gap-1.5 pt-0.5 text-xs text-hills-secondary">
                         <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-hills-green" />
@@ -1363,7 +1551,7 @@ export default function VendorOpsPage() {
                   <div className="flex shrink-0 flex-wrap items-center gap-2 self-end sm:self-start">
                     <div
                       role="group"
-                      aria-label={`Status for ${v.companyName}`}
+                      aria-label={`Status for ${displayName}`}
                       className="inline-flex rounded-lg border border-hills-border bg-white p-0.5"
                     >
                       <button
@@ -1396,7 +1584,7 @@ export default function VendorOpsPage() {
                     <button
                       type="button"
                       onClick={() => openEditVendor(v)}
-                      aria-label={`Edit ${v.companyName}`}
+                      aria-label={`Edit ${displayName}`}
                       title="Edit vendor"
                       className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
                     >
@@ -1441,110 +1629,334 @@ export default function VendorOpsPage() {
         </div>
       ) : null}
 
-      {/* Add / Edit Vendor Drawer */}
+      {/* Add / Edit Vendor Full-Screen Form */}
       <SlideOverDrawer
         open={drawerOpen}
         onClose={() => {
           setDrawerOpen(false);
           setEditingVendor(null);
         }}
-        title={editingVendor ? 'Edit Milk Vendor' : 'Add Milk Vendor'}
-        subtitle="Vendors sign in on the Vendor Panel (/vendor) to import daily pouches and track 0-0 sheets"
+        title={editingVendor ? 'Edit Vendor' : 'Add Vendor'}
+        subtitle="Set up vendor details, select which products they supply, and enter each item's pack weight & supply price"
+        footer={
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setDrawerOpen(false);
+                setEditingVendor(null);
+              }}
+              className="rounded-xl border border-hills-border bg-white px-5 py-2.5 text-sm font-medium text-hills-text hover:bg-hills-subtle"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="vendor-editor-form"
+              disabled={savingVendor}
+              className="rounded-xl bg-hills-green px-6 py-2.5 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
+            >
+              {savingVendor
+                ? 'Saving...'
+                : editingVendor
+                  ? 'Save Vendor Changes'
+                  : 'Create Vendor Account'}
+            </button>
+          </div>
+        }
       >
-        <form onSubmit={handleSaveVendor} autoComplete="off" className="space-y-4">
-          <div>
-            <label htmlFor="v-company" className="block text-sm font-medium">
-              Dairy / Vendor Company Name *
-            </label>
-            <input
-              id="v-company"
-              name="vendor-company-name"
-              type="text"
-              autoComplete="off"
-              required
-              value={companyName}
-              onChange={(e) => setCompanyName(e.target.value)}
-              placeholder="Organic HILLS Dairy Farm"
-              className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label htmlFor="v-name" className="block text-sm font-medium">
-              Contact Person Name *
-            </label>
-            <input
-              id="v-name"
-              name="vendor-contact-name"
-              type="text"
-              autoComplete="off"
-              required
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              placeholder="Ramesh Patel"
-              className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
-            />
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <form
+          id="vendor-editor-form"
+          onSubmit={handleSaveVendor}
+          autoComplete="off"
+          className="space-y-6"
+        >
+          {/* Basic Vendor Identity & Portal Login */}
+          <section className="space-y-4">
             <div>
-              <label htmlFor="v-phone" className="block text-sm font-medium">
-                Phone *
-              </label>
-              <input
-                id="v-phone"
-                name="vendor-mobile-number"
-                type="tel"
-                autoComplete="off"
-                required
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+919876543210"
-                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
-              />
+              <h3 className="text-sm font-bold text-hills-text">Vendor Details &amp; Sign-In</h3>
+              <p className="text-xs text-hills-secondary">
+                Vendors sign in on the Vendor Panel (/vendor) using their phone number or email.
+              </p>
             </div>
-            <div>
-              <label htmlFor="v-email" className="block text-sm font-medium">
-                Email (optional)
-              </label>
-              <input
-                id="v-email"
-                name="vendor-contact-email"
-                type="email"
-                autoComplete="off"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
-              />
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="v-name" className="block text-sm font-medium text-hills-text">
+                  Vendor Name *
+                </label>
+                <input
+                  id="v-name"
+                  name="vendor-display-name"
+                  type="text"
+                  autoComplete="off"
+                  required
+                  value={vendorName}
+                  onChange={(e) => setVendorName(e.target.value)}
+                  placeholder="e.g. Ramesh Patel / Green Valley Farm"
+                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="v-phone" className="block text-sm font-medium text-hills-text">
+                  Phone *
+                </label>
+                <input
+                  id="v-phone"
+                  name="vendor-mobile-number"
+                  type="tel"
+                  autoComplete="off"
+                  required
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+919876543210"
+                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="v-email" className="block text-sm font-medium text-hills-text">
+                  Email (optional)
+                </label>
+                <input
+                  id="v-email"
+                  name="vendor-contact-email"
+                  type="email"
+                  autoComplete="off"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="vendor@example.com"
+                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="v-pass" className="block text-sm font-medium text-hills-text">
+                  {editingVendor
+                    ? 'New Portal Password (optional, min 8 chars)'
+                    : 'Portal Password * (min 8 chars)'}
+                </label>
+                <div className="relative mt-1">
+                  <input
+                    id="v-pass"
+                    name="vendor-portal-password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    required={!editingVendor}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={editingVendor ? 'Leave blank to keep current password' : ''}
+                    className="w-full rounded-xl border border-hills-border bg-white py-2.5 pl-3.5 pr-10 text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-hills-muted hover:text-hills-text"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
             </div>
-          </div>
-          <div>
-            <label htmlFor="v-rate" className="block text-sm font-medium">
-              Wholesale Rate per Litre (₹)
-            </label>
-            <input
-              id="v-rate"
-              type="number"
-              min="0"
-              step="0.5"
-              value={rateRs}
-              onChange={(e) => setRateRs(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
-            />
-          </div>
+          </section>
 
-          {/* Vendor / Dairy Location Section */}
-          <div className="rounded-xl border border-hills-border bg-hills-canvas/50 p-3.5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
+          {/* Products Supplied by This Vendor — Category Selector + Dynamic Weight & Price Builder */}
+          <section className="rounded-2xl border border-emerald-200 bg-hills-green-soft/35 p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="flex items-start gap-2">
+                <Package className="mt-0.5 h-5 w-5 shrink-0 text-hills-green" />
+                <div>
+                  <h3 className="text-sm font-bold text-hills-text">
+                    Which Products Will This Vendor Supply? *
+                  </h3>
+                  <p className="text-xs text-hills-secondary">
+                    Tap the product categories below — Price &amp; Weight rows will open automatically
+                    for each selected product.
+                  </p>
+                </div>
+              </div>
+              <span className="rounded-full border border-emerald-200 bg-white px-2.5 py-0.5 text-xs font-semibold text-hills-green">
+                {selectedCategories.length} selected · {suppliedRows.length}{' '}
+                {suppliedRows.length === 1 ? 'item' : 'items'}
+              </span>
+            </div>
+
+            {/* Category Toggle Buttons */}
+            <div className="flex flex-wrap gap-2">
+              {VENDOR_PRODUCT_CATEGORIES.map((category) => {
+                const active = selectedCategories.includes(category);
+                return (
+                  <button
+                    key={category}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => toggleProductCategory(category)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
+                      active
+                        ? 'border-hills-green bg-hills-green text-white shadow-sm'
+                        : 'border-hills-border bg-white text-hills-text hover:border-hills-green/60 hover:bg-hills-green-soft/50'
+                    }`}
+                  >
+                    {active ? <Check className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5 text-hills-green" />}
+                    <span>{VENDOR_PRODUCT_CATEGORY_LABELS[category] ?? category}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Dynamic Weight & Price Rows Opened Per Selected Category */}
+            {selectedCategories.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-emerald-300 bg-white/80 px-4 py-5 text-center text-xs text-hills-secondary">
+                Select one or more product categories above (e.g., <strong>Milk</strong>,{' '}
+                <strong>Desi Ghee</strong>, <strong>Vegetables</strong>, <strong>Fruits</strong>, or{' '}
+                <strong>Seasonal Fruits</strong>) to set their supply weight and price.
+              </div>
+            ) : (
+              <div className="space-y-3.5">
+                {selectedCategories.map((category) => {
+                  const categoryRows = suppliedRows.filter((r) => r.category === category);
+                  const presets = VENDOR_WEIGHT_PRESETS[category] ?? ['1 kg'];
+                  const categoryTitle = VENDOR_PRODUCT_CATEGORY_LABELS[category] ?? category;
+                  return (
+                    <div
+                      key={category}
+                      className="rounded-xl border border-hills-border bg-white p-4 space-y-3 shadow-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hills-border/70 pb-2.5">
+                        <div className="flex items-center gap-2">
+                          <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-hills-green-soft text-xs font-bold text-hills-green">
+                            {categoryRows.length}
+                          </span>
+                          <span className="text-sm font-bold text-hills-text">
+                            {categoryTitle} — Price &amp; Weight
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => addProductRowForCategory(category)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-hills-green/40 bg-hills-green-soft/70 px-2.5 py-1 text-xs font-semibold text-hills-green hover:bg-hills-green hover:text-white transition"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          Add Price &amp; Weight
+                        </button>
+                      </div>
+
+                      <div className="space-y-3">
+                        {categoryRows.map((row) => (
+                          <div
+                            key={row.uid}
+                            className="grid grid-cols-1 gap-3 rounded-xl border border-hills-border/80 bg-hills-canvas/40 p-3 md:grid-cols-12 md:items-end"
+                          >
+                            <div className="md:col-span-4">
+                              <label className="block text-xs font-medium text-hills-secondary">
+                                Product / Variety Name *
+                              </label>
+                              <input
+                                type="text"
+                                required
+                                maxLength={120}
+                                value={row.productName}
+                                onChange={(e) =>
+                                  updateProductRow(row.uid, { productName: e.target.value })
+                                }
+                                placeholder={`e.g. ${VENDOR_CATEGORY_DEFAULT_PRODUCT_NAMES[category]}`}
+                                className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+                              />
+                            </div>
+
+                            <div className={row.weightPreset === '__CUSTOM__' ? 'md:col-span-2' : 'md:col-span-4'}>
+                              <label className="block text-xs font-medium text-hills-secondary">
+                                Weight / Pack Size *
+                              </label>
+                              <select
+                                value={row.weightPreset}
+                                onChange={(e) =>
+                                  updateProductRow(row.uid, {
+                                    weightPreset: e.target.value,
+                                    ...(e.target.value !== '__CUSTOM__' ? { customWeight: '' } : {}),
+                                  })
+                                }
+                                className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+                              >
+                                {presets.map((preset) => (
+                                  <option key={preset} value={preset}>
+                                    {preset}
+                                  </option>
+                                ))}
+                                <option value="__CUSTOM__">Custom weight...</option>
+                              </select>
+                            </div>
+
+                            {row.weightPreset === '__CUSTOM__' ? (
+                              <div className="md:col-span-2">
+                                <label className="block text-xs font-medium text-hills-secondary">
+                                  Custom Weight *
+                                </label>
+                                <input
+                                  type="text"
+                                  required
+                                  maxLength={60}
+                                  value={row.customWeight}
+                                  onChange={(e) =>
+                                    updateProductRow(row.uid, { customWeight: e.target.value })
+                                  }
+                                  placeholder="e.g. 750 g / 10 kg"
+                                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+                                />
+                              </div>
+                            ) : null}
+
+                            <div className="md:col-span-3">
+                              <label className="block text-xs font-medium text-hills-secondary">
+                                Supply Price (₹) *
+                              </label>
+                              <input
+                                type="number"
+                                required
+                                min="0"
+                                step="0.01"
+                                value={row.priceRs}
+                                onChange={(e) =>
+                                  updateProductRow(row.uid, { priceRs: e.target.value })
+                                }
+                                placeholder="e.g. 55"
+                                className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm tabular-nums"
+                              />
+                            </div>
+
+                            <div className="flex justify-end md:col-span-1">
+                              <button
+                                type="button"
+                                onClick={() => removeProductRow(row.uid)}
+                                aria-label={`Remove ${row.productName}`}
+                                title="Remove row"
+                                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-red-200 bg-red-50 text-hills-danger hover:bg-red-100"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Vendor Location Section */}
+          <section className="rounded-2xl border border-hills-border bg-hills-canvas/50 p-4 sm:p-5 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
                 <MapPin className="h-4 w-4 text-hills-green" />
-                <span className="text-sm font-semibold text-hills-text">
-                  Vendor / Dairy Location
+                <span className="text-sm font-bold text-hills-text">
+                  Vendor Location
                 </span>
               </div>
               <button
                 type="button"
                 onClick={handlePinGps}
                 disabled={pinningGps}
-                className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1 text-xs font-medium text-hills-text hover:bg-hills-subtle disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-white px-3 py-1.5 text-xs font-semibold text-hills-text hover:bg-hills-subtle disabled:opacity-60"
               >
                 <MapPin className="h-3.5 w-3.5 text-hills-green" />
                 {pinningGps ? 'Detecting...' : 'Pin Current GPS'}
@@ -1552,18 +1964,18 @@ export default function VendorOpsPage() {
             </div>
             <div>
               <label htmlFor="v-location-address" className="block text-xs font-medium text-hills-secondary">
-                Dairy / Farm Address (optional)
+                Farm / Shop Address (optional)
               </label>
               <input
                 id="v-location-address"
                 type="text"
                 value={locationAddress}
                 onChange={(e) => setLocationAddress(e.target.value)}
-                placeholder="Plot 12, SG Highway Dairy Hub, Ahmedabad"
-                className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+                placeholder="Plot 12, SG Highway Farm Hub, Ahmedabad"
+                className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3.5 py-2.5 text-sm"
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="v-lat" className="block text-xs font-medium text-hills-secondary">
                   Latitude (optional)
@@ -1575,7 +1987,7 @@ export default function VendorOpsPage() {
                   value={latitude}
                   onChange={(e) => setLatitude(e.target.value)}
                   placeholder="23.0225"
-                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3.5 py-2.5 text-sm"
                 />
               </div>
               <div>
@@ -1589,7 +2001,7 @@ export default function VendorOpsPage() {
                   value={longitude}
                   onChange={(e) => setLongitude(e.target.value)}
                   placeholder="72.5714"
-                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3.5 py-2.5 text-sm"
                 />
               </div>
             </div>
@@ -1618,39 +2030,10 @@ export default function VendorOpsPage() {
                 </p>
               );
             })()}
-          </div>
-
-          <div>
-            <label htmlFor="v-pass" className="block text-sm font-medium">
-              {editingVendor
-                ? 'New Portal Password (optional, min 8 chars)'
-                : 'Portal Password * (min 8 chars)'}
-            </label>
-            <div className="relative mt-1">
-              <input
-                id="v-pass"
-                name="vendor-portal-password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="new-password"
-                required={!editingVendor}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={editingVendor ? 'Leave blank to keep current password' : ''}
-                className="w-full rounded-xl border border-hills-border py-2 pl-3 pr-10 text-sm"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((v) => !v)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-hills-muted"
-              >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-            </div>
-          </div>
+          </section>
 
           {editingVendor ? (
-            <label className="flex items-center gap-2.5 rounded-xl border border-hills-border bg-hills-canvas/40 px-3 py-2.5 text-sm font-medium text-hills-text">
+            <label className="flex items-center gap-2.5 rounded-xl border border-hills-border bg-hills-canvas/40 px-4 py-3 text-sm font-medium text-hills-text">
               <input
                 type="checkbox"
                 checked={isActive}
@@ -1660,18 +2043,6 @@ export default function VendorOpsPage() {
               Active Vendor Account (can sign in to Vendor Panel)
             </label>
           ) : null}
-
-          <button
-            type="submit"
-            disabled={savingVendor}
-            className="w-full rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
-          >
-            {savingVendor
-              ? 'Saving...'
-              : editingVendor
-                ? 'Save Vendor Changes'
-                : 'Create Vendor Account'}
-          </button>
         </form>
       </SlideOverDrawer>
     </div>

@@ -304,3 +304,24 @@ export const PartnerCashPaymentMode = {
   SALARY_DEDUCTION: 'SALARY_DEDUCTION',
 } as const satisfies Record<PartnerCashPaymentMode, PartnerCashPaymentMode>;
 export const partnerCashPaymentModeSchema = z.enum(PARTNER_CASH_PAYMENT_MODES);
+
+export const VENDOR_PRODUCT_CATEGORIES = [
+  'MILK',
+  'GHEE',
+  'VEGETABLES',
+  'FRUITS',
+  'SEASONAL_FRUITS',
+  'DAIRY',
+  'OTHER',
+] as const;
+export type VendorProductCategory = (typeof VENDOR_PRODUCT_CATEGORIES)[number];
+export const VendorProductCategory = {
+  MILK: 'MILK',
+  GHEE: 'GHEE',
+  VEGETABLES: 'VEGETABLES',
+  FRUITS: 'FRUITS',
+  SEASONAL_FRUITS: 'SEASONAL_FRUITS',
+  DAIRY: 'DAIRY',
+  OTHER: 'OTHER',
+} as const satisfies Record<VendorProductCategory, VendorProductCategory>;
+export const vendorProductCategorySchema = z.enum(VENDOR_PRODUCT_CATEGORIES);

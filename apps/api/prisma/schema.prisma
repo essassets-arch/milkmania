@@ -151,6 +151,16 @@ enum ReviewMediaType {
   VIDEO
 }
 
+enum VendorProductCategory {
+  MILK
+  GHEE
+  VEGETABLES
+  FRUITS
+  SEASONAL_FRUITS
+  DAIRY
+  OTHER
+}
+
 model User {
   id                  String    @id @default(cuid())
   role                UserRole
@@ -705,11 +715,30 @@ model VendorProfile {
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt         DateTime? @map("deleted_at") @db.Timestamptz(6)
 
-  user    User               @relation(fields: [userId], references: [id], onDelete: Restrict)
-  batches VendorDailyBatch[]
+  user             User                    @relation(fields: [userId], references: [id], onDelete: Restrict)
+  batches          VendorDailyBatch[]
+  suppliedProducts VendorSuppliedProduct[]
 
   @@index([isActive, deletedAt])
   @@map("vendor_profiles")
+}
+
+model VendorSuppliedProduct {
+  id          String                @id @default(cuid())
+  vendorId    String                @map("vendor_id")
+  category    VendorProductCategory
+  productName String                @map("product_name")
+  weightLabel String                @map("weight_label")
+  priceMinor  Int                   @map("price_minor")
+  sortOrder   Int                   @default(0) @map("sort_order")
+  isActive    Boolean               @default(true) @map("is_active")
+  createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  vendor VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([vendorId, category, sortOrder])
+  @@map("vendor_supplied_products")
 }
 
 model VendorDailyBatch {

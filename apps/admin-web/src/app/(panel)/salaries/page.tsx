@@ -35,6 +35,7 @@ import type {
 } from '@/lib/types';
 import { PartnerCashDrawer } from '@/components/salary/PartnerCashDrawer';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
@@ -1207,29 +1208,22 @@ export default function SalariesPage() {
         </div>
       </div>
 
-      {/* Salary Adjustment Modal */}
-      {adjustRow ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-hills-text/50 p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <form
-            onSubmit={handleSaveAdjustments}
-            className="w-full max-w-md rounded-2xl border border-hills-border bg-white p-6 shadow-2xl space-y-4"
-          >
-            <div>
-              <h3 className="text-lg font-bold text-hills-text">
-                Adjust Salary — {adjustRow.fullName}
-              </h3>
-              <p className="text-xs text-hills-secondary">
-                {summary?.periodMonth ?? month} · Current payable:{' '}
-                {formatPaise(adjustRow.grossSalaryMinor)}
-              </p>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
+      {/* Salary Adjustment Full-Screen Form */}
+      <SlideOverDrawer
+        open={Boolean(adjustRow)}
+        onClose={() => setAdjustRow(null)}
+        title={adjustRow ? `Adjust Salary — ${adjustRow.fullName}` : 'Adjust Salary'}
+        subtitle={
+          adjustRow
+            ? `${summary?.periodMonth ?? month} · Current payable: ${formatPaise(adjustRow.grossSalaryMinor)}`
+            : undefined
+        }
+      >
+        {adjustRow ? (
+          <form onSubmit={handleSaveAdjustments} className="space-y-5">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label htmlFor="adj-payable-days" className="block text-xs font-medium">
+                <label htmlFor="adj-payable-days" className="block text-sm font-medium text-hills-text">
                   Payable Days (0–31)
                 </label>
                 <input
@@ -1240,11 +1234,11 @@ export default function SalariesPage() {
                   required
                   value={adjPayableDays}
                   onChange={(e) => setAdjPayableDays(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3.5 py-2.5 text-sm"
                 />
               </div>
               <div>
-                <label htmlFor="adj-working-days" className="block text-xs font-medium">
+                <label htmlFor="adj-working-days" className="block text-sm font-medium text-hills-text">
                   Month Working Days
                 </label>
                 <input
@@ -1255,12 +1249,12 @@ export default function SalariesPage() {
                   required
                   value={adjWorkingDays}
                   onChange={(e) => setAdjWorkingDays(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3.5 py-2.5 text-sm"
                 />
               </div>
             </div>
             <div>
-              <label htmlFor="adj-bonus" className="block text-xs font-medium">
+              <label htmlFor="adj-bonus" className="block text-sm font-medium text-hills-text">
                 Bonus / Incentive (₹)
               </label>
               <input
@@ -1270,13 +1264,13 @@ export default function SalariesPage() {
                 step="0.01"
                 value={adjBonusRs}
                 onChange={(e) => setAdjBonusRs(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3.5 py-2.5 text-sm"
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <div className="flex items-center justify-between gap-1">
-                  <label htmlFor="adj-advance" className="block text-xs font-medium">
+                  <label htmlFor="adj-advance" className="block text-sm font-medium text-hills-text">
                     Advance Recovery (₹)
                   </label>
                   {(adjustRow.outstandingAdvanceMinor ?? 0) > 0 ? (
@@ -1289,7 +1283,7 @@ export default function SalariesPage() {
                             .replace(/\.00$/, ''),
                         )
                       }
-                      className="text-[11px] font-bold text-hills-green hover:underline"
+                      className="text-xs font-bold text-hills-green hover:underline"
                     >
                       Fill due ({formatPaise(adjustRow.outstandingAdvanceMinor ?? 0)})
                     </button>
@@ -1302,11 +1296,11 @@ export default function SalariesPage() {
                   step="0.01"
                   value={adjAdvanceRs}
                   onChange={(e) => setAdjAdvanceRs(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3.5 py-2.5 text-sm"
                 />
               </div>
               <div>
-                <label htmlFor="adj-shortage" className="block text-xs font-medium">
+                <label htmlFor="adj-shortage" className="block text-sm font-medium text-hills-text">
                   Shortage Deduction (₹)
                 </label>
                 <input
@@ -1316,12 +1310,12 @@ export default function SalariesPage() {
                   step="0.01"
                   value={adjShortageRs}
                   onChange={(e) => setAdjShortageRs(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3.5 py-2.5 text-sm"
                 />
               </div>
             </div>
             <div>
-              <label htmlFor="adj-notes" className="block text-xs font-medium">
+              <label htmlFor="adj-notes" className="block text-sm font-medium text-hills-text">
                 Adjustment Note (optional)
               </label>
               <input
@@ -1330,51 +1324,44 @@ export default function SalariesPage() {
                 value={adjNotes}
                 onChange={(e) => setAdjNotes(e.target.value)}
                 placeholder="e.g. Festival bonus / cash shortage deduction"
-                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3.5 py-2.5 text-sm"
               />
             </div>
-            <div className="flex items-center justify-end gap-2 pt-2">
+            <div className="flex items-center justify-end gap-3 border-t border-hills-border pt-4">
               <button
                 type="button"
                 onClick={() => setAdjustRow(null)}
-                className="rounded-xl border border-hills-border px-4 py-2 text-sm font-medium"
+                className="rounded-xl border border-hills-border bg-white px-5 py-2.5 text-sm font-medium hover:bg-hills-subtle"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={busyAction}
-                className="rounded-xl bg-hills-green px-4 py-2 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
+                className="rounded-xl bg-hills-green px-6 py-2.5 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
               >
                 {busyAction ? 'Saving...' : 'Save Adjustments'}
               </button>
             </div>
           </form>
-        </div>
-      ) : null}
+        ) : null}
+      </SlideOverDrawer>
 
-      {/* Edit Cash Note Modal */}
-      {editNoteTarget ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-hills-text/50 p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <form
-            onSubmit={handleSaveEditedNote}
-            className="w-full max-w-md rounded-2xl border border-hills-border bg-white p-6 shadow-2xl space-y-4"
-          >
+      {/* Edit Cash Note Full-Screen Form */}
+      <SlideOverDrawer
+        open={Boolean(editNoteTarget)}
+        onClose={() => setEditNoteTarget(null)}
+        title={editNoteTarget ? `Edit Cash Note — ${editNoteTarget.deliveryBoyName}` : 'Edit Cash Note'}
+        subtitle={
+          editNoteTarget
+            ? `${editNoteTarget.entryDate} · ${editNoteTarget.entryTypeLabel} · ${editNoteTarget.amountFormatted}`
+            : undefined
+        }
+      >
+        {editNoteTarget ? (
+          <form onSubmit={handleSaveEditedNote} className="space-y-5">
             <div>
-              <h3 className="text-lg font-bold text-hills-text">
-                Edit Cash Note — {editNoteTarget.deliveryBoyName}
-              </h3>
-              <p className="text-xs text-hills-secondary">
-                {editNoteTarget.entryDate} · {editNoteTarget.entryTypeLabel} ·{' '}
-                {editNoteTarget.amountFormatted}
-              </p>
-            </div>
-            <div>
-              <label htmlFor="edit-cash-ref" className="block text-xs font-medium text-hills-text">
+              <label htmlFor="edit-cash-ref" className="block text-sm font-medium text-hills-text">
                 Voucher / Reference # (optional)
               </label>
               <input
@@ -1383,11 +1370,11 @@ export default function SalariesPage() {
                 maxLength={100}
                 value={editNoteRef}
                 onChange={(e) => setEditNoteRef(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3.5 py-2.5 text-sm"
               />
             </div>
             <div>
-              <label htmlFor="edit-cash-note" className="block text-xs font-medium text-hills-text">
+              <label htmlFor="edit-cash-note" className="block text-sm font-medium text-hills-text">
                 Notes *
               </label>
               <textarea
@@ -1395,31 +1382,31 @@ export default function SalariesPage() {
                 required
                 minLength={2}
                 maxLength={500}
-                rows={3}
+                rows={4}
                 value={editNoteText}
                 onChange={(e) => setEditNoteText(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3.5 py-2.5 text-sm"
               />
             </div>
-            <div className="flex items-center justify-end gap-2 pt-2">
+            <div className="flex items-center justify-end gap-3 border-t border-hills-border pt-4">
               <button
                 type="button"
                 onClick={() => setEditNoteTarget(null)}
-                className="rounded-xl border border-hills-border px-4 py-2 text-sm font-medium"
+                className="rounded-xl border border-hills-border bg-white px-5 py-2.5 text-sm font-medium hover:bg-hills-subtle"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={busyAction}
-                className="rounded-xl bg-hills-green px-4 py-2 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
+                className="rounded-xl bg-hills-green px-6 py-2.5 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
               >
                 {busyAction ? 'Saving...' : 'Save Note'}
               </button>
             </div>
           </form>
-        </div>
-      ) : null}
+        ) : null}
+      </SlideOverDrawer>
 
       <PartnerCashDrawer
         open={cashDrawerOpen}
