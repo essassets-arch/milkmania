@@ -56,12 +56,20 @@ type BadgeKey =
   | 'pendingLeakages'
   | 'pendingReviews';
 
+interface NavSubItem {
+  href: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  permission?: string;
+}
+
 interface NavItem {
   href: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   badgeKey?: BadgeKey;
   permission?: string;
+  children?: NavSubItem[];
 }
 
 interface NavGroup {
@@ -152,9 +160,27 @@ const TOP_GROUPS: NavGroup[] = [
       { href: '/salaries', label: 'Salaries & Leave', icon: Wallet, permission: 'MANAGE_SALARIES' },
       { href: '/cod-cash', label: 'COD Cash', icon: Banknote, permission: 'MANAGE_COD_CASH' },
       { href: '/zones', label: 'Delivery Areas', icon: MapPin, permission: 'MANAGE_ZONES' },
-      { href: '/milk-pouches', label: 'Milk Pouches', icon: Milk, permission: 'MANAGE_CATALOG' },
+      {
+        href: '/catalog',
+        label: 'Products',
+        icon: Package,
+        permission: 'MANAGE_CATALOG',
+        children: [
+          {
+            href: '/milk-pouches',
+            label: 'Milk Pouches',
+            icon: Milk,
+            permission: 'MANAGE_CATALOG',
+          },
+          {
+            href: '/catalog',
+            label: 'Products & Banners',
+            icon: Package,
+            permission: 'MANAGE_CATALOG',
+          },
+        ],
+      },
       { href: '/prepaid-packs', label: 'Prepaid Packs & Pincodes', icon: Wallet, permission: 'MANAGE_CATALOG' },
-      { href: '/catalog', label: 'Products & Banners', icon: Package, permission: 'MANAGE_CATALOG' },
       { href: '/coupons', label: 'Coupons & Offers', icon: Tag, permission: 'MANAGE_COUPONS' },
     ],
   },
@@ -176,10 +202,14 @@ const SYSTEM_GROUP: NavGroup[] = [
   },
 ];
 
-const ALL_NAV_ITEMS = [
-  ...TOP_GROUPS.flatMap((g) => g.items),
-  ...SYSTEM_GROUP.flatMap((g) => g.items),
-];
+const ALL_NAV_ITEMS: Array<{
+  href: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  permission?: string;
+}> = [...TOP_GROUPS, ...SYSTEM_GROUP].flatMap((g) =>
+  g.items.flatMap((item) => (item.children ? item.children : [item])),
+);
 
 function isRouteActive(pathname: string, href: string): boolean {
   if (href === '/') return pathname === '/';
@@ -196,6 +226,18 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [openSubmenu, setOpenSubmenu] = useState<string | null>(() =>
+    isRouteActive(pathname, '/milk-pouches') || isRouteActive(pathname, '/catalog')
+      ? 'Products'
+      : null,
+  );
+  const [compactPopup, setCompactPopup] = useState<{
+    label: string;
+    top: number;
+    left: number;
+    items: NavSubItem[];
+  } | null>(null);
+  const compactPopupRef = useRef<HTMLDivElement | null>(null);
   const [portalMenuOpen, setPortalMenuOpen] = useState(false);
   const portalMenuRef = useRef<HTMLDivElement | null>(null);
   const [quickJumpOpen, setQuickJumpOpen] = useState(false);
@@ -225,7 +267,25 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setMobileOpen(false);
     setPortalMenuOpen(false);
+    setCompactPopup(null);
+    if (isRouteActive(pathname, '/milk-pouches') || isRouteActive(pathname, '/catalog')) {
+      setOpenSubmenu('Products');
+    }
   }, [pathname]);
+
+  useEffect(() => {
+    if (!compactPopup) return;
+    const onClickOutside = (e: MouseEvent) => {
+      if (
+        compactPopupRef.current &&
+        !compactPopupRef.current.contains(e.target as Node)
+      ) {
+        setCompactPopup(null);
+      }
+    };
+    document.addEventListener('mousedown', onClickOutside);
+    return () => document.removeEventListener('mousedown', onClickOutside);
+  }, [compactPopup]);
 
   useEffect(() => {
     if (!portalMenuOpen) return;
@@ -256,6 +316,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       } else if (e.key === 'Escape') {
         setQuickJumpOpen(false);
         setPortalMenuOpen(false);
+        setCompactPopup(null);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -405,13 +466,25 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     return [...TOP_GROUPS, ...SYSTEM_GROUP]
       .map((g) => ({
         ...g,
-        items: g.items.filter((item) => hasPermission(item.permission)),
+        items: g.items
+          .map((item) => {
+            if (!item.children) return item;
+            const visibleChildren = item.children.filter((c) => hasPermission(c.permission));
+            return { ...item, children: visibleChildren };
+          })
+          .filter((item) => {
+            if (item.children) return item.children.length > 0;
+            return hasPermission(item.permission);
+          }),
       }))
       .filter((g) => g.items.length > 0);
   }, [hasPermission]);
 
   const visibleNavItems = useMemo(
-    () => visibleGroups.flatMap((g) => g.items),
+    () =>
+      visibleGroups.flatMap((g) =>
+        g.items.flatMap((item) => (item.children ? item.children : [item])),
+      ),
     [visibleGroups],
   );
 
@@ -486,9 +559,93 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         </p>
       ) : null}
       {group.items.map((item) => {
-        const active = isRouteActive(pathname, item.href);
         const Icon = item.icon;
         const badgeCount = item.badgeKey ? badges[item.badgeKey] : 0;
+
+        if (item.children && item.children.length > 0) {
+          const childActive = item.children.some((c) => isRouteActive(pathname, c.href));
+          const isOpen = openSubmenu === item.label;
+          return (
+            <div key={item.label} className="space-y-1">
+              <button
+                type="button"
+                aria-expanded={isCompact ? compactPopup?.label === item.label : isOpen}
+                title={isCompact ? item.label : undefined}
+                onClick={(e) => {
+                  if (isCompact) {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setCompactPopup((prev) =>
+                      prev?.label === item.label
+                        ? null
+                        : {
+                            label: item.label,
+                            top: Math.max(12, Math.min(rect.top, window.innerHeight - 160)),
+                            left: rect.right + 10,
+                            items: item.children!,
+                          },
+                    );
+                  } else {
+                    setOpenSubmenu((prev) => (prev === item.label ? null : item.label));
+                  }
+                }}
+                className={`group flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm font-medium transition ${
+                  childActive || isOpen
+                    ? 'bg-hills-green-soft text-hills-green'
+                    : 'text-hills-secondary hover:bg-hills-subtle hover:text-hills-text'
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-3">
+                  <Icon
+                    className={`h-4 w-4 shrink-0 ${
+                      childActive || isOpen
+                        ? 'text-hills-green'
+                        : 'text-hills-muted group-hover:text-hills-text'
+                    }`}
+                  />
+                  {!isCompact ? <span className="truncate">{item.label}</span> : null}
+                </span>
+                {!isCompact ? (
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 transition-transform duration-150 ${
+                      isOpen ? 'rotate-180 text-hills-green' : 'text-hills-muted'
+                    }`}
+                  />
+                ) : null}
+              </button>
+
+              {!isCompact && isOpen ? (
+                <div className="ml-3 space-y-1 rounded-xl border border-hills-border bg-hills-canvas/85 p-1.5 shadow-sm">
+                  {item.children.map((sub) => {
+                    const subActive = isRouteActive(pathname, sub.href);
+                    const SubIcon = sub.icon;
+                    return (
+                      <Link
+                        key={sub.href}
+                        href={sub.href}
+                        className={`group flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-semibold transition sm:text-[13px] ${
+                          subActive
+                            ? 'bg-hills-green text-white shadow-xs'
+                            : 'text-hills-secondary hover:bg-white hover:text-hills-text'
+                        }`}
+                      >
+                        <SubIcon
+                          className={`h-3.5 w-3.5 shrink-0 ${
+                            subActive
+                              ? 'text-white'
+                              : 'text-hills-green group-hover:text-hills-green'
+                          }`}
+                        />
+                        <span className="truncate">{sub.label}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
+          );
+        }
+
+        const active = isRouteActive(pathname, item.href);
         return (
           <Link
             key={item.href}
@@ -760,6 +917,47 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           {children}
         </main>
       </div>
+
+      {/* Compact Sidebar Sub-Menu Popup */}
+      {compactPopup ? (
+        <div
+          ref={compactPopupRef}
+          role="menu"
+          aria-label={compactPopup.label}
+          style={{ top: compactPopup.top, left: compactPopup.left }}
+          className="fixed z-[65] w-56 rounded-2xl border border-hills-border bg-white p-2 shadow-xl"
+        >
+          <p className="px-2.5 pb-1.5 pt-1 text-[10px] font-bold uppercase tracking-wider text-hills-muted">
+            {compactPopup.label}
+          </p>
+          <div className="space-y-1">
+            {compactPopup.items.map((sub) => {
+              const subActive = isRouteActive(pathname, sub.href);
+              const SubIcon = sub.icon;
+              return (
+                <Link
+                  key={sub.href}
+                  href={sub.href}
+                  role="menuitem"
+                  onClick={() => setCompactPopup(null)}
+                  className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+                    subActive
+                      ? 'bg-hills-green text-white shadow-xs'
+                      : 'text-hills-text hover:bg-hills-green-soft/60 hover:text-hills-green'
+                  }`}
+                >
+                  <SubIcon
+                    className={`h-4 w-4 shrink-0 ${
+                      subActive ? 'text-white' : 'text-hills-green'
+                    }`}
+                  />
+                  <span>{sub.label}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
 
       {/* Quick Jump Command Palette */}
       {quickJumpOpen ? (
