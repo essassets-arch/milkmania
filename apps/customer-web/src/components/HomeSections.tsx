@@ -12,7 +12,6 @@ import {
   Droplets,
   Heart,
   Leaf,
-  MapPin,
   Plus,
   Receipt,
   ShieldCheck,
@@ -44,93 +43,70 @@ import { SignatureProductCard } from './SignatureProductCard';
 
 interface HeroSlide {
   id: string;
-  eyebrow: string;
-  title: string;
+  titleLine1: string;
+  titleLine2?: string;
   subtitle: string;
   imageUrl: string;
-  primaryLabel: string;
-  primaryHref: string;
-  secondaryLabel: string;
-  secondaryHref: string;
+  ctaLabel: string;
+  ctaHref: string;
   targetProductId?: string | null;
 }
 
 export function HeroBannerCarousel({
   banners,
   cutoffLabel,
-  checkedPincode,
-  onOpenPincodeModal,
   onSelectTargetProduct,
 }: {
   banners: PublicCatalogResponse['banners'];
   cutoffLabel: string;
-  checkedPincode: { pincode: string; serviceable: boolean; areaName?: string | null } | null;
-  onOpenPincodeModal: () => void;
+  checkedPincode?: { pincode: string; serviceable: boolean; areaName?: string | null } | null;
+  onOpenPincodeModal?: () => void;
   onSelectTargetProduct?: (productId: string) => void;
 }) {
   const slides = useMemo<HeroSlide[]>(() => {
     const curated: HeroSlide[] = [
       {
-        id: 'oh-slide-milk',
-        eyebrow: '100% Pure Gir Cow A2 Milk',
-        title: 'Fresh A2 Milk, Delivered Daily Before Dawn',
-        subtitle: `Chilled within 2 hours of milking and dropped quietly at your doorstep. Pause or edit tomorrow's litres anytime before ${cutoffLabel}.`,
-        imageUrl: resolvePublicAsset('/images/hero-farm-morning.jpg'),
-        primaryLabel: 'Start Daily Milk Plan',
-        primaryHref: '/milk-plan',
-        secondaryLabel: 'Explore Farm Store',
-        secondaryHref: '/shop',
-      },
-      {
         id: 'oh-slide-ghee',
-        eyebrow: 'Traditional Vedic Bilona Craft',
-        title: 'The Power of A2 Ghee in Every Spoon',
-        subtitle:
-          'Slow-simmered in small batches from cultured A2 Gir cow curd — rich golden aroma, pure nutrition, and honest farm traceability.',
-        imageUrl: resolvePublicAsset('/images/hero-ghee-banner.jpg'),
-        primaryLabel: 'Taste The Tradition',
-        primaryHref: '/shop?category=DAIRY',
-        secondaryLabel: 'Our Purity Story',
-        secondaryHref: '/about',
+        titleLine1: 'The Power of A2 Ghee',
+        titleLine2: 'in Every Spoon',
+        subtitle: 'Golden Goodness, Rich Aroma',
+        imageUrl: resolvePublicAsset('/images/hero-banner-ghee-fullbleed.jpg'),
+        ctaLabel: 'TASTE THE TRADITION',
+        ctaHref: '/shop?category=DAIRY',
       },
       {
-        id: 'oh-slide-doorstep',
-        eyebrow: 'Direct Farm Harvest · Zero Middlemen',
-        title: 'Pure Organic Harvest, Picked Every Morning',
-        subtitle:
-          'Insulated dawn doorstep delivery of A2 milk, desi bilona ghee, and seasonal farm produce with one transparent monthly statement.',
-        imageUrl: resolvePublicAsset('/images/milk-doorstep-delivery.jpg'),
-        primaryLabel: 'Shop Farm Harvest',
-        primaryHref: '/shop',
-        secondaryLabel: 'Check Delivery Area',
-        secondaryHref: '/delivery-areas',
+        id: 'oh-slide-milk',
+        titleLine1: 'Pure Gir Cow A2 Milk',
+        titleLine2: 'Delivered Every Dawn',
+        subtitle: `Chilled at Farm · Edit Before ${cutoffLabel}`,
+        imageUrl: resolvePublicAsset('/images/hero-banner-milk-fullbleed.jpg'),
+        ctaLabel: 'START DAILY MILK PLAN',
+        ctaHref: '/milk-plan',
+      },
+      {
+        id: 'oh-slide-harvest',
+        titleLine1: 'Pure Organic Harvest',
+        titleLine2: 'Fresh From Our Farm',
+        subtitle: 'Zero Chemicals, Picked Every Morning',
+        imageUrl: resolvePublicAsset('/images/hero-banner-harvest-fullbleed.jpg'),
+        ctaLabel: 'EXPLORE FARM STORE',
+        ctaHref: '/shop',
       },
     ];
 
     const customBanners: HeroSlide[] = banners
-      .filter((b) => Boolean(b.title?.trim()))
-      .map((b) => {
-        const lowerTitle = b.title.toLowerCase();
-        const fallbackImg = /ghee|bilona|butter/.test(lowerTitle)
-          ? '/images/hero-ghee-banner.jpg'
-          : '/images/hero-farm-morning.jpg';
-        return {
-          id: b.id,
-          eyebrow: 'Featured From Organic HILLS™',
-          title: b.title,
-          subtitle:
-            b.subtitle ||
-            `Direct from our farm to your table — manage daily milk and farm essentials before ${cutoffLabel}.`,
-          imageUrl: resolveStoreMediaUrl(b.imageUrl) ?? resolvePublicAsset(fallbackImg),
-          primaryLabel: b.targetProductId ? 'View Featured Item' : 'Explore Farm Store',
-          primaryHref: '/shop',
-          secondaryLabel: 'Start Milk Plan',
-          secondaryHref: '/milk-plan',
-          targetProductId: b.targetProductId,
-        };
-      });
+      .filter((b) => Boolean(b.title?.trim()) && Boolean(b.imageUrl))
+      .map((b) => ({
+        id: b.id,
+        titleLine1: b.title,
+        subtitle: b.subtitle || 'Pure Organic Goodness, Direct From Our Farm',
+        imageUrl: resolveStoreMediaUrl(b.imageUrl) ?? resolvePublicAsset('/images/hero-banner-ghee-fullbleed.jpg'),
+        ctaLabel: b.targetProductId ? 'SHOP FEATURED OFFER' : 'EXPLORE FARM STORE',
+        ctaHref: '/shop',
+        targetProductId: b.targetProductId,
+      }));
 
-    return customBanners.length > 0 ? [...curated.slice(0, 1), ...customBanners, ...curated.slice(1)] : curated;
+    return customBanners.length > 0 ? [...curated, ...customBanners] : curated;
   }, [banners, cutoffLabel]);
 
   const [index, setIndex] = useState(0);
@@ -141,7 +117,7 @@ export function HeroBannerCarousel({
     if (slides.length <= 1 || paused) return;
     const timer = window.setInterval(() => {
       setIndex((prev) => (prev + 1) % slides.length);
-    }, 6500);
+    }, 5800);
     return () => window.clearInterval(timer);
   }, [slides.length, paused]);
 
@@ -152,193 +128,155 @@ export function HeroBannerCarousel({
 
   return (
     <section
-      className="relative w-full overflow-hidden border-b border-[#E8D9C6] bg-gradient-to-br from-[#FFFFF0] via-[#FBF5E8] to-[#F3E3CE]"
+      className="relative w-full overflow-hidden bg-[#E7DFD5]"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       aria-label="Featured Organic HILLS highlights"
     >
-      {/* Subtle Decorative Ambient Glow */}
-      <div
-        className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-[#056340]/[0.06] blur-3xl"
-        aria-hidden="true"
-      />
-      <div
-        className="pointer-events-none absolute -bottom-24 left-1/4 h-80 w-80 rounded-full bg-[#A03315]/[0.06] blur-3xl"
-        aria-hidden="true"
-      />
+      {/* Desktop: Pure Full-Bleed Edge-to-Edge GauNeeti-Style Banner */}
+      <div className="relative hidden md:block">
+        <div className="relative h-[470px] w-full lg:h-[540px] xl:h-[590px]">
+          <img
+            src={active.imageUrl}
+            alt={`${active.titleLine1} ${active.titleLine2 ?? ''}`.trim()}
+            className="h-full w-full object-cover object-left transition-all duration-700"
+          />
 
-      <div className="relative mx-auto max-w-[1380px] px-4 py-7 sm:px-6 sm:py-10 lg:py-14">
-        <div className="grid grid-cols-1 items-center gap-7 lg:grid-cols-12 lg:gap-12">
-          {/* Left Editorial Story Column */}
-          <div className="order-2 space-y-5 lg:order-1 lg:col-span-6">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#056340]/20 bg-white px-3.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#056340] shadow-sm">
-                <Leaf className="h-3.5 w-3.5 text-[#056340]" />
-                {active.eyebrow}
-              </span>
-              <button
-                type="button"
-                onClick={onOpenPincodeModal}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#A03315]/25 bg-[#FDF2EE] px-3 py-1 text-[11px] font-bold text-[#A03315] transition hover:bg-[#A03315] hover:text-white"
-              >
-                <span className="h-1.5 w-1.5 rounded-full bg-[#056340]" />
-                <MapPin className="h-3 w-3" />
-                {checkedPincode?.serviceable
-                  ? `Delivering to ${checkedPincode.pincode}`
-                  : 'Check Delivery Area'}
-              </button>
-            </div>
+          {/* Subtle right-edge readability polish only (keeps left product photography 100% untouched) */}
+          <div
+            className="pointer-events-none absolute inset-y-0 right-0 w-[56%] bg-gradient-to-l from-[#E8DFD5]/45 via-[#E8DFD5]/15 to-transparent"
+            aria-hidden="true"
+          />
 
-            <div className="space-y-3">
-              <h1 className="oh-editorial-heading text-3xl leading-[1.09] text-[#00422B] sm:text-5xl xl:text-[54px]">
-                {active.title}
+          {/* Right-Aligned Editorial Headline + Subtitle + Single Bold Terracotta CTA */}
+          <div className="absolute inset-0 mx-auto flex max-w-[1380px] items-center justify-end px-14 lg:px-20">
+            <div className="flex max-w-[650px] flex-col items-end text-right">
+              <h1 className="font-display text-4xl font-semibold leading-[1.12] tracking-tight text-[#056340] lg:text-[50px] xl:text-[56px]">
+                <span className="block">{active.titleLine1}</span>
+                {active.titleLine2 ? <span className="block">{active.titleLine2}</span> : null}
               </h1>
-              <div className="h-[3px] w-16 rounded-full bg-[#A03315]" />
-            </div>
 
-            <p className="max-w-xl text-sm leading-relaxed text-[#3E3A36] sm:text-[15px]">
-              {active.subtitle}
-            </p>
+              <p className="mt-3 text-base font-medium tracking-wide text-[#181818] lg:text-[21px]">
+                {active.subtitle}
+              </p>
 
-            {/* 3 Crisp Trust Highlights */}
-            <div className="grid max-w-lg grid-cols-3 divide-x divide-[#E8D9C6] rounded-2xl border border-[#E8D9C6] bg-white/85 py-3 shadow-sm backdrop-blur-sm">
-              <div className="px-3 text-center sm:px-4">
-                <p className="font-display text-sm font-bold text-[#056340] sm:text-base">
-                  5:30 AM
-                </p>
-                <p className="mt-0.5 text-[10px] font-semibold text-[#727373] sm:text-[11px]">
-                  Quiet Dawn Drop
-                </p>
-              </div>
-              <div className="px-3 text-center sm:px-4">
-                <p className="font-display text-sm font-bold text-[#056340] sm:text-base">
-                  2 Hours
-                </p>
-                <p className="mt-0.5 text-[10px] font-semibold text-[#727373] sm:text-[11px]">
-                  Farm Cold Chain
-                </p>
-              </div>
-              <div className="px-3 text-center sm:px-4">
-                <p className="font-display text-sm font-bold text-[#A03315] sm:text-base">
-                  100% A2
-                </p>
-                <p className="mt-0.5 text-[10px] font-semibold text-[#727373] sm:text-[11px]">
-                  Zero Preservatives
-                </p>
+              <div className="mt-8">
+                {active.targetProductId && onSelectTargetProduct ? (
+                  <button
+                    type="button"
+                    onClick={() => onSelectTargetProduct(active.targetProductId!)}
+                    className="btn-terra inline-flex min-h-[50px] items-center justify-center rounded-lg px-9 py-3.5 text-xs font-bold uppercase tracking-[0.1em] shadow-[0_10px_24px_rgba(160,51,21,0.28)] lg:text-sm"
+                  >
+                    {active.ctaLabel}
+                  </button>
+                ) : (
+                  <Link
+                    href={active.ctaHref}
+                    className="btn-terra inline-flex min-h-[50px] items-center justify-center rounded-lg px-9 py-3.5 text-xs font-bold uppercase tracking-[0.1em] shadow-[0_10px_24px_rgba(160,51,21,0.28)] lg:text-sm"
+                  >
+                    {active.ctaLabel}
+                  </Link>
+                )}
               </div>
             </div>
-
-            {/* Dual Luxury CTAs */}
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              {active.targetProductId && onSelectTargetProduct ? (
-                <button
-                  type="button"
-                  onClick={() => onSelectTargetProduct(active.targetProductId!)}
-                  className="btn-terra inline-flex min-h-[48px] items-center gap-2 rounded-full px-7 py-3 text-sm font-bold shadow-[0_10px_24px_rgba(160,51,21,0.28)]"
-                >
-                  {active.primaryLabel}
-                  <ArrowRight className="h-4 w-4" />
-                </button>
-              ) : (
-                <Link
-                  href={active.primaryHref}
-                  className="btn-terra inline-flex min-h-[48px] items-center gap-2 rounded-full px-7 py-3 text-sm font-bold shadow-[0_10px_24px_rgba(160,51,21,0.28)]"
-                >
-                  {active.primaryLabel}
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-              )}
-              <Link
-                href={active.secondaryHref}
-                className="inline-flex min-h-[48px] items-center gap-2 rounded-full border-2 border-[#056340] bg-white px-6 py-3 text-sm font-bold text-[#056340] shadow-sm transition hover:bg-[#056340] hover:text-white"
-              >
-                {active.secondaryLabel}
-              </Link>
-            </div>
-
-            {/* Integrated Refined Carousel Controls */}
-            {slides.length > 1 ? (
-              <div className="flex items-center gap-3 pt-1">
-                <button
-                  type="button"
-                  onClick={goPrev}
-                  aria-label="Previous hero slide"
-                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E8D9C6] bg-white text-[#056340] shadow-sm transition hover:border-[#056340] hover:bg-[#056340] hover:text-white"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <div className="flex items-center gap-1.5">
-                  {slides.map((slide, idx) => (
-                    <button
-                      key={slide.id}
-                      type="button"
-                      onClick={() => setIndex(idx)}
-                      aria-label={`Show slide ${idx + 1}: ${slide.title}`}
-                      className={`h-2 rounded-full transition-all ${
-                        idx === index % slides.length
-                          ? 'w-8 bg-[#A03315]'
-                          : 'w-2 bg-[#056340]/30 hover:bg-[#056340]'
-                      }`}
-                    />
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  onClick={goNext}
-                  aria-label="Next hero slide"
-                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E8D9C6] bg-white text-[#056340] shadow-sm transition hover:border-[#056340] hover:bg-[#056340] hover:text-white"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-                <span className="ml-1 text-xs font-bold tabular-nums text-[#727373]">
-                  0{(index % slides.length) + 1} / 0{slides.length}
-                </span>
-              </div>
-            ) : null}
           </div>
 
-          {/* Right Unobstructed High-Contrast Framed Photography Showcase */}
-          <div className="order-1 lg:order-2 lg:col-span-6">
-            <div className="relative overflow-hidden rounded-[28px] border-[5px] border-white bg-[#EFE3D4] shadow-[0_24px_60px_rgba(0,66,43,0.16)]">
-              <div className="relative aspect-[16/11] w-full overflow-hidden">
-                <img
-                  src={active.imageUrl}
-                  alt={active.title}
-                  className="h-full w-full object-cover object-center transition-all duration-700"
+          {/* Minimal Translucent Edge Arrows */}
+          {slides.length > 1 ? (
+            <>
+              <button
+                type="button"
+                onClick={goPrev}
+                aria-label="Previous hero slide"
+                className="absolute left-4 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/60 bg-white/30 text-white backdrop-blur-sm transition hover:bg-white/85 hover:text-[#056340] lg:left-6 lg:h-11 lg:w-11"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={goNext}
+                aria-label="Next hero slide"
+                className="absolute right-4 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/60 bg-white/30 text-white backdrop-blur-sm transition hover:bg-white/85 hover:text-[#056340] lg:right-6 lg:h-11 lg:w-11"
+              >
+                <ChevronRight className="h-5 w-5" />
+              </button>
+            </>
+          ) : null}
+
+          {/* Centered Minimal White Pill Pagination Dots */}
+          {slides.length > 1 ? (
+            <div className="absolute bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-2">
+              {slides.map((slide, idx) => (
+                <button
+                  key={slide.id}
+                  type="button"
+                  onClick={() => setIndex(idx)}
+                  aria-label={`Show slide ${idx + 1}: ${slide.titleLine1}`}
+                  className={`h-2 rounded-full transition-all shadow-sm ${
+                    idx === index % slides.length
+                      ? 'w-8 bg-white'
+                      : 'w-2 bg-white/55 hover:bg-white/90'
+                  }`}
                 />
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#00422B]/70 via-[#00422B]/15 to-transparent" />
-
-                {/* Top-Right Heritage Purity Seal */}
-                <div className="absolute right-3.5 top-3.5 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3.5 py-1.5 text-[11px] font-bold text-[#00422B] shadow-md backdrop-blur-md">
-                  <ShieldCheck className="h-3.5 w-3.5 text-[#056340]" />
-                  <span>Single-Origin Gir Farm</span>
-                </div>
-
-                {/* Bottom Frosted Live Morning Cutoff Bar */}
-                <div className="absolute bottom-3.5 left-3.5 right-3.5 flex items-center justify-between gap-3 rounded-2xl border border-white bg-white/95 px-4 py-3 shadow-xl backdrop-blur-md">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E7F4EE] text-[#056340]">
-                      <Clock className="h-4 w-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#A03315]">
-                        Daily Edit Cutoff · {cutoffLabel}
-                      </p>
-                      <p className="truncate text-xs font-semibold text-[#101010]">
-                        Add extra litres or pause tomorrow&apos;s milk in 1 tap
-                      </p>
-                    </div>
-                  </div>
-                  <Link
-                    href="/milk-plan"
-                    className="hidden shrink-0 items-center gap-1 rounded-full bg-[#056340] px-3.5 py-2 text-[11px] font-bold text-white transition hover:bg-[#00422B] sm:inline-flex"
-                  >
-                    Milk Plan
-                    <ArrowRight className="h-3 w-3" />
-                  </Link>
-                </div>
-              </div>
+              ))}
             </div>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Mobile: Clean Product Focal Crop on Top + Matching Warm Stone Typography Below */}
+      <div className="md:hidden">
+        <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#E7DFD5]">
+          <img
+            src={active.imageUrl}
+            alt={`${active.titleLine1} ${active.titleLine2 ?? ''}`.trim()}
+            className="h-full w-full object-cover object-left"
+          />
+          {slides.length > 1 ? (
+            <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5">
+              {slides.map((slide, idx) => (
+                <button
+                  key={slide.id}
+                  type="button"
+                  onClick={() => setIndex(idx)}
+                  aria-label={`Show slide ${idx + 1}`}
+                  className={`h-1.5 rounded-full transition-all ${
+                    idx === index % slides.length ? 'w-6 bg-white' : 'w-1.5 bg-white/60'
+                  }`}
+                />
+              ))}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="flex flex-col items-center bg-[#EAE2D8] px-5 py-7 text-center">
+          <h1 className="font-display text-[30px] font-semibold leading-[1.14] text-[#056340]">
+            {active.titleLine1}
+            {active.titleLine2 ? (
+              <>
+                <br />
+                {active.titleLine2}
+              </>
+            ) : null}
+          </h1>
+          <p className="mt-2 text-sm font-medium text-[#1F1F1F]">{active.subtitle}</p>
+          <div className="mt-5 w-full max-w-xs">
+            {active.targetProductId && onSelectTargetProduct ? (
+              <button
+                type="button"
+                onClick={() => onSelectTargetProduct(active.targetProductId!)}
+                className="btn-terra inline-flex min-h-[46px] w-full items-center justify-center rounded-lg px-6 py-3 text-xs font-bold uppercase tracking-[0.1em]"
+              >
+                {active.ctaLabel}
+              </button>
+            ) : (
+              <Link
+                href={active.ctaHref}
+                className="btn-terra inline-flex min-h-[46px] w-full items-center justify-center rounded-lg px-6 py-3 text-xs font-bold uppercase tracking-[0.1em]"
+              >
+                {active.ctaLabel}
+              </Link>
+            )}
           </div>
         </div>
       </div>

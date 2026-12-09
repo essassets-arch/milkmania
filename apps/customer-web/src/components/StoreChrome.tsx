@@ -362,26 +362,26 @@ export function StoreHeader() {
   return (
     <>
       <header className="sticky top-0 z-30 border-b border-[#E8D9C6] bg-white shadow-[0_2px_14px_rgba(0,66,43,0.05)]">
-        <div className="mx-auto flex h-16 max-w-[1380px] items-center justify-between gap-3 px-3 sm:h-[74px] sm:px-6">
+        <div className="mx-auto flex h-16 max-w-[1380px] items-center justify-between gap-2 px-3 sm:h-[74px] sm:gap-3 sm:px-6">
           {/* Left: Mobile Menu + Brand Lockup */}
-          <div className="flex shrink-0 items-center gap-2.5">
+          <div className="flex min-w-0 shrink items-center gap-2 sm:shrink-0 sm:gap-2.5">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open menu"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#E8D9C6] bg-white text-[#056340] hover:bg-[#FFFFF0] lg:hidden"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E8D9C6] bg-white text-[#056340] hover:bg-[#FFFFF0] sm:h-10 sm:w-10 lg:hidden"
             >
               <Menu className="h-5 w-5" />
             </button>
 
-            <Link href="/" className="group flex shrink-0 items-center gap-2.5">
+            <Link href="/" className="group flex min-w-0 items-center gap-2 sm:shrink-0 sm:gap-2.5">
               <img
                 src={resolvePublicAsset('/brand/organic-hills-emblem-square-512.png')}
                 alt="Organic HILLS"
-                className="h-10 w-10 shrink-0 rounded-xl border border-[#E8D9C6] bg-white object-contain p-0.5 shadow-sm transition group-hover:scale-105 sm:h-11 sm:w-11"
+                className="h-9 w-9 shrink-0 rounded-xl border border-[#E8D9C6] bg-white object-contain p-0.5 shadow-sm transition group-hover:scale-105 sm:h-11 sm:w-11"
               />
               <div className="min-w-0 leading-tight">
-                <p className="font-display whitespace-nowrap text-[17px] font-bold tracking-tight text-[#056340] sm:text-[21px]">
+                <p className="font-display truncate text-[15px] font-bold tracking-tight text-[#056340] sm:whitespace-nowrap sm:text-[21px]">
                   Organic HILLS™
                 </p>
                 <p className="hidden text-[9.5px] font-bold tracking-[0.14em] text-[#A03315] sm:block">
@@ -412,13 +412,13 @@ export function StoreHeader() {
           </nav>
 
           {/* Right: Clean, Minimal Action Cluster (Always 100% Visible) */}
-          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             {/* Mobile-only Pincode Button (desktop lives cleanly in top green bar) */}
             <button
               type="button"
               onClick={openPincodeModal}
               aria-label="Check delivery pincode"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#E8D9C6] bg-[#FFFFF0] text-[#A03315] lg:hidden"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#E8D9C6] bg-[#FFFFF0] text-[#A03315] sm:h-10 sm:w-10 lg:hidden"
             >
               <MapPin className="h-4 w-4" />
             </button>
@@ -428,7 +428,7 @@ export function StoreHeader() {
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="Search products"
-              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-full border border-[#E8D9C6] bg-[#FFFFF0]/70 px-3 text-xs font-bold text-[#00422B] transition hover:border-[#056340] hover:bg-white hover:text-[#056340] xl:px-4"
+              className="inline-flex h-9 w-9 items-center justify-center gap-1.5 rounded-full border border-[#E8D9C6] bg-[#FFFFF0]/70 text-xs font-bold text-[#00422B] transition hover:border-[#056340] hover:bg-white hover:text-[#056340] sm:h-10 sm:w-auto sm:px-3 xl:px-4"
             >
               <Search className="h-4 w-4 shrink-0" />
               <span className="hidden xl:inline">Search</span>
@@ -442,7 +442,7 @@ export function StoreHeader() {
                   onClick={() => setAccountMenuOpen((o) => !o)}
                   aria-expanded={accountMenuOpen}
                   aria-haspopup="menu"
-                  className="inline-flex h-10 items-center gap-2 rounded-full border border-[#056340]/25 bg-[#E7F4EE] px-3 text-xs font-bold text-[#00422B] transition hover:bg-emerald-100"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#056340]/25 bg-[#E7F4EE] px-1.5 text-xs font-bold text-[#00422B] transition hover:bg-emerald-100 sm:h-10 sm:gap-2 sm:px-3"
                 >
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#056340] text-[11px] font-extrabold text-white">
                     {(accountDisplayName || 'A').charAt(0).toUpperCase()}
@@ -550,7 +550,8 @@ export function StoreHeader() {
               <button
                 type="button"
                 onClick={() => openAuthModal({ step: 'PHONE' })}
-                className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[#056340] bg-white px-3.5 text-xs font-bold text-[#056340] transition hover:bg-[#056340] hover:text-white"
+                aria-label={t.signIn}
+                className="inline-flex h-9 w-9 items-center justify-center gap-1.5 rounded-full border border-[#056340] bg-white text-xs font-bold text-[#056340] transition hover:bg-[#056340] hover:text-white sm:h-10 sm:w-auto sm:px-3.5"
               >
                 <User className="h-4 w-4" />
                 <span className="hidden sm:inline">{t.signIn}</span>
@@ -562,7 +563,7 @@ export function StoreHeader() {
               type="button"
               onClick={openCart}
               aria-label="Open farm basket"
-              className="relative inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-[#056340] px-3.5 text-xs font-bold text-white shadow-soft transition hover:bg-[#00422B] sm:px-4"
+              className="relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#056340] px-2.5 text-xs font-bold text-white shadow-soft transition hover:bg-[#00422B] sm:h-10 sm:gap-2 sm:px-4"
             >
               <ShoppingBag className="h-4 w-4 shrink-0" />
               <span className="hidden sm:inline">Basket</span>
