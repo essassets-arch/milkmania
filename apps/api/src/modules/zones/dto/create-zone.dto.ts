@@ -21,6 +21,12 @@ import { IsGeoJsonPolygonConstraint } from '../validators/geojson-polygon.valida
 import { ZonePincodeInputDto } from './detect-pincodes.dto';
 
 export class CreateZoneDto {
+  @ValidateIf((_obj, value) => value !== undefined && value !== null)
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(100)
+  city?: string | null;
+
   @Transform(trimString)
   @IsString()
   @MinLength(2)
@@ -37,6 +43,14 @@ export class CreateZoneDto {
 
   @Validate(IsGeoJsonPolygonConstraint)
   geoJsonPolygon!: GeoJsonPolygon;
+
+  @ValidateIf((_obj, value) => value !== undefined && value !== null)
+  @Transform(trimString)
+  @IsString()
+  @Matches(ENTITY_ID_REGEX, {
+    message: 'Please select a valid vendor or warehouse.',
+  })
+  assignedVendorId?: string | null;
 
   @ValidateIf((_obj, value) => value !== undefined && value !== null)
   @Transform(trimString)

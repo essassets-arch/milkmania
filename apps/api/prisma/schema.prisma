@@ -280,6 +280,7 @@ model DeliveryBoyProfile {
 
 model DeliveryZone {
   id                    String    @id @default(cuid())
+  city                  String?
   name                  String
   color                 String    @default("#0E7A3E")
   geoJsonPolygon        Json      @map("geo_json_polygon") @db.JsonB
@@ -287,6 +288,7 @@ model DeliveryZone {
   maxLat                Float     @map("max_lat")
   minLng                Float     @map("min_lng")
   maxLng                Float     @map("max_lng")
+  assignedVendorId      String?   @map("assigned_vendor_id")
   assignedDeliveryBoyId String?   @map("assigned_delivery_boy_id")
   isActive              Boolean   @default(true) @map("is_active")
   priority              Int       @default(0)
@@ -294,6 +296,7 @@ model DeliveryZone {
   updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt             DateTime? @map("deleted_at") @db.Timestamptz(6)
 
+  assignedVendor      VendorProfile?                 @relation(fields: [assignedVendorId], references: [id], onDelete: SetNull)
   assignedDeliveryBoy DeliveryBoyProfile?            @relation(fields: [assignedDeliveryBoyId], references: [id], onDelete: SetNull)
   customers           CustomerProfile[]
   societyGroups       CustomerSocietyGroup[]
@@ -301,6 +304,8 @@ model DeliveryZone {
   pincodes            ServiceablePincode[]
 
   @@index([isActive, deletedAt])
+  @@index([city])
+  @@index([assignedVendorId])
   @@index([assignedDeliveryBoyId])
   @@index([minLat, maxLat, minLng, maxLng])
   @@map("delivery_zones")
@@ -718,6 +723,7 @@ model VendorProfile {
   user             User                    @relation(fields: [userId], references: [id], onDelete: Restrict)
   batches          VendorDailyBatch[]
   suppliedProducts VendorSuppliedProduct[]
+  assignedZones    DeliveryZone[]
 
   @@index([isActive, deletedAt])
   @@map("vendor_profiles")

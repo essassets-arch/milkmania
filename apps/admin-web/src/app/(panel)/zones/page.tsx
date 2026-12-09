@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Building2,
   CheckCircle2,
   Crosshair,
   Loader2,
@@ -10,14 +11,16 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Store,
   Trash2,
+  Truck,
   X,
 } from 'lucide-react';
 import {
   GeoJsonPolygonSchema,
   type GeoJsonPolygon,
 } from '@milkmania/shared';
-import { deliveryBoysApi, zonesApi } from '@/lib/admin-api';
+import { deliveryBoysApi, vendorOpsApi, zonesApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import { pluralize } from '@/lib/copy';
 import type {
@@ -26,6 +29,7 @@ import type {
   DetectedPincodeDto,
   PlaceSearchResultDto,
   TestPointResultDto,
+  VendorProfileDto,
 } from '@/lib/types';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -42,19 +46,37 @@ const ZONE_COLOR_PRESETS = [
   '#9333EA',
 ];
 
+const DEFAULT_CITY_SUGGESTIONS = [
+  'Ahmedabad',
+  'Gandhinagar',
+  'Surat',
+  'Vadodara',
+  'Rajkot',
+  'Bhavnagar',
+  'Jamnagar',
+  'Pune',
+  'Mumbai',
+  'Jaipur',
+  'Indore',
+];
+
 export default function ZonesPage() {
   const { showToast } = useToast();
 
   const [zones, setZones] = useState<DeliveryZoneDto[]>([]);
+  const [vendors, setVendors] = useState<VendorProfileDto[]>([]);
   const [deliveryBoys, setDeliveryBoys] = useState<DeliveryBoyDto[]>([]);
+  const [cityListFilter, setCityListFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
+  const [city, setCity] = useState('');
+  const [assignedVendorId, setAssignedVendorId] = useState('');
+  const [assignedDeliveryBoyId, setAssignedDeliveryBoyId] = useState('');
   const [name, setName] = useState('');
   const [color, setColor] = useState('#0E7A3E');
   const [priority, setPriority] = useState('1');
-  const [assignedDeliveryBoyId, setAssignedDeliveryBoyId] = useState('');
   const [isActive, setIsActive] = useState(true);
   const [draftPolygon, setDraftPolygon] = useState<GeoJsonPolygon | null>(null);
   const [polygonError, setPolygonError] = useState('');
@@ -100,12 +122,14 @@ export default function ZonesPage() {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const [zonesRes, boysRes] = await Promise.all([
+      const [zonesRes, boysRes, vendorsRes] = await Promise.all([
         zonesApi.list({ limit: 100, sortBy: 'priority', sortOrder: 'desc' }, signal),
         deliveryBoysApi.list({ isActive: 'true', limit: 100 }, signal),
+        vendorOpsApi.listVendors(signal).catch(() => ({ items: [] })),
       ]);
       setZones(zonesRes.items);
       setDeliveryBoys(boysRes.items);
+      setVendors((vendorsRes.items ?? []).filter((v) => v.isActive));
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
       setErrorMsg(
@@ -131,6 +155,10 @@ export default function ZonesPage() {
       const res = await zonesApi.detectPincodes(polygon);
       if (seq !== detectSeqRef.current) return;
       const found = res.detected ?? [];
+      const firstDetectedCity = found.find((item) => item.city?.trim())?.city?.trim();
+      if (firstDetectedCity) {
+        setCity((prev) => (prev.trim() ? prev : firstDetectedCity));
+      }
       setAttachedPincodes((prev) => {
         const map = new Map<string, DetectedPincodeDto>();
         if (!replaceExisting) {
@@ -175,7 +203,7 @@ export default function ZonesPage() {
     setManualPincodeError('');
     setAttachedPincodes((prev) => {
       if (prev.some((p) => p.pincode === clean)) return prev;
-      return [...prev, { pincode: clean, city: null, areaName: null }].sort(
+      return [...prev, { pincode: clean, city: city.trim() || null, areaName: null }].sort(
         (a, b) => a.pincode.localeCompare(b.pincode),
       );
     });
@@ -188,10 +216,12 @@ export default function ZonesPage() {
 
   const startNewZone = () => {
     setSelectedZoneId(null);
+    setCity('');
+    setAssignedVendorId('');
+    setAssignedDeliveryBoyId('');
     setName('');
     setColor('#0E7A3E');
     setPriority('1');
-    setAssignedDeliveryBoyId('');
     setIsActive(true);
     setDraftPolygon(null);
     setAttachedPincodes([]);
@@ -204,10 +234,12 @@ export default function ZonesPage() {
 
   const selectZone = (zone: DeliveryZoneDto) => {
     setSelectedZoneId(zone.id);
+    setCity(zone.city ?? zone.pincodes?.find((p) => p.city)?.city ?? '');
+    setAssignedVendorId(zone.assignedVendorId ?? '');
+    setAssignedDeliveryBoyId(zone.assignedDeliveryBoyId ?? '');
     setName(zone.name);
     setColor(zone.color);
     setPriority(String(zone.priority));
-    setAssignedDeliveryBoyId(zone.assignedDeliveryBoyId ?? '');
     setIsActive(zone.isActive);
     setDraftPolygon(zone.geoJsonPolygon);
     setAttachedPincodes(
@@ -222,6 +254,29 @@ export default function ZonesPage() {
     setPolygonError('');
     setTestPinMode(false);
   };
+
+  const citySuggestions = useMemo(() => {
+    const set = new Set<string>(DEFAULT_CITY_SUGGESTIONS);
+    for (const z of zones) {
+      if (z.city?.trim()) set.add(z.city.trim());
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [zones]);
+
+  const savedCities = useMemo(() => {
+    const set = new Set<string>();
+    for (const z of zones) {
+      if (z.city?.trim()) set.add(z.city.trim());
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [zones]);
+
+  const filteredZones = useMemo(() => {
+    if (!cityListFilter) return zones;
+    return zones.filter(
+      (z) => (z.city ?? '').trim().toLowerCase() === cityListFilter.toLowerCase(),
+    );
+  }, [zones, cityListFilter]);
 
   const handleSaveZone = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -266,21 +321,26 @@ export default function ZonesPage() {
       return;
     }
 
+    const trimmedCity = city.trim() || null;
     savingRef.current = true;
     setSaving(true);
     try {
       if (selectedZoneId) {
         const updated = await zonesApi.update(selectedZoneId, {
+          city: trimmedCity,
           name: trimmedName,
           color,
           priority: parsedPriority,
           isActive,
+          assignedVendorId: assignedVendorId || null,
           assignedDeliveryBoyId: assignedDeliveryBoyId || null,
           geoJsonPolygon: parsedPoly.data,
           pincodes: attachedPincodes,
         });
         showToast(`Updated delivery area "${updated.name}".`);
         setSelectedZoneId(updated.id);
+        setCity(updated.city ?? '');
+        setAssignedVendorId(updated.assignedVendorId ?? '');
         setAttachedPincodes(
           (updated.pincodes ?? []).map((p) => ({
             pincode: p.pincode,
@@ -290,16 +350,20 @@ export default function ZonesPage() {
         );
       } else {
         const created = await zonesApi.create({
+          city: trimmedCity,
           name: trimmedName,
           color,
           priority: parsedPriority,
           isActive,
+          assignedVendorId: assignedVendorId || null,
           assignedDeliveryBoyId: assignedDeliveryBoyId || null,
           geoJsonPolygon: parsedPoly.data,
           pincodes: attachedPincodes,
         });
         showToast(`Saved new delivery area "${created.name}".`);
         setSelectedZoneId(created.id);
+        setCity(created.city ?? '');
+        setAssignedVendorId(created.assignedVendorId ?? '');
         setAttachedPincodes(
           (created.pincodes ?? []).map((p) => ({
             pincode: p.pincode,
@@ -332,6 +396,9 @@ export default function ZonesPage() {
       if (selectedZoneId === deleteTarget.id) {
         setSelectedZoneId(null);
         setDraftPolygon(null);
+        setCity('');
+        setAssignedVendorId('');
+        setAssignedDeliveryBoyId('');
         setName('');
       }
       setDeleteTarget(null);
@@ -646,6 +713,9 @@ export default function ZonesPage() {
                   type="button"
                   onClick={() => {
                     setSelectedZoneId(null);
+                    setCity('');
+                    setAssignedVendorId('');
+                    setAssignedDeliveryBoyId('');
                     setName('');
                     setDraftPolygon(null);
                     setAttachedPincodes([]);
@@ -659,6 +729,85 @@ export default function ZonesPage() {
               ) : null}
             </div>
 
+            {/* 1. City */}
+            <div>
+              <label
+                htmlFor="zone-city"
+                className="flex items-center gap-1.5 text-sm font-medium text-hills-text"
+              >
+                <Building2 className="h-3.5 w-3.5 text-hills-green" />
+                <span>City</span>
+              </label>
+              <input
+                id="zone-city"
+                type="text"
+                list="zone-city-suggestions"
+                maxLength={100}
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                placeholder="e.g. Ahmedabad, Gandhinagar, Surat..."
+                className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm text-hills-text focus:border-hills-green focus:outline-none focus:ring-2 focus:ring-hills-green/20"
+              />
+              <datalist id="zone-city-suggestions">
+                {citySuggestions.map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
+            </div>
+
+            {/* 2. Assigned Vendor / Warehouse */}
+            <div>
+              <label
+                htmlFor="zone-vendor"
+                className="flex items-center gap-1.5 text-sm font-medium text-hills-text"
+              >
+                <Store className="h-3.5 w-3.5 text-hills-green" />
+                <span>Vendor / Warehouse</span>
+              </label>
+              <select
+                id="zone-vendor"
+                value={assignedVendorId}
+                onChange={(e) => setAssignedVendorId(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm text-hills-text focus:border-hills-green focus:outline-none focus:ring-2 focus:ring-hills-green/20"
+              >
+                <option value="">Not assigned yet</option>
+                {vendors.map((v) => {
+                  const displayName = v.fullName || v.companyName;
+                  return (
+                    <option key={v.id} value={v.id}>
+                      {displayName}
+                      {v.locationAddress ? ` — ${v.locationAddress}` : ` (${v.phone})`}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+
+            {/* 3. Assigned Delivery Partner */}
+            <div>
+              <label
+                htmlFor="zone-delivery-boy"
+                className="flex items-center gap-1.5 text-sm font-medium text-hills-text"
+              >
+                <Truck className="h-3.5 w-3.5 text-hills-green" />
+                <span>Assigned Delivery Partner</span>
+              </label>
+              <select
+                id="zone-delivery-boy"
+                value={assignedDeliveryBoyId}
+                onChange={(e) => setAssignedDeliveryBoyId(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm text-hills-text focus:border-hills-green focus:outline-none focus:ring-2 focus:ring-hills-green/20"
+              >
+                <option value="">Not assigned yet</option>
+                {deliveryBoys.map((boy) => (
+                  <option key={boy.id} value={boy.id}>
+                    {boy.fullName} ({boy.employeeCode ?? boy.phone})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* 4. Area Name */}
             <div>
               <label
                 htmlFor="zone-name"
@@ -675,28 +824,6 @@ export default function ZonesPage() {
                 placeholder="e.g. Green Valley Phase 2"
                 className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm text-hills-text focus:border-hills-green focus:outline-none focus:ring-2 focus:ring-hills-green/20"
               />
-            </div>
-
-            <div>
-              <label
-                htmlFor="zone-delivery-boy"
-                className="block text-sm font-medium text-hills-text"
-              >
-                Assigned Delivery Partner
-              </label>
-              <select
-                id="zone-delivery-boy"
-                value={assignedDeliveryBoyId}
-                onChange={(e) => setAssignedDeliveryBoyId(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm text-hills-text focus:border-hills-green focus:outline-none focus:ring-2 focus:ring-hills-green/20"
-              >
-                <option value="">Not assigned yet</option>
-                {deliveryBoys.map((boy) => (
-                  <option key={boy.id} value={boy.id}>
-                    {boy.fullName} ({boy.employeeCode ?? boy.phone})
-                  </option>
-                ))}
-              </select>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -883,23 +1010,44 @@ export default function ZonesPage() {
 
           {/* Saved Zones List */}
           <div className="rounded-2xl border border-hills-border bg-hills-surface p-4 shadow-sm">
-            <h3 className="text-sm font-semibold text-hills-text">
-              Saved Delivery Areas ({zones.length})
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-hills-text">
+                Saved Delivery Areas ({filteredZones.length})
+              </h3>
+              {savedCities.length > 0 ? (
+                <select
+                  aria-label="Filter saved areas by city"
+                  value={cityListFilter}
+                  onChange={(e) => setCityListFilter(e.target.value)}
+                  className="rounded-lg border border-hills-border bg-white px-2.5 py-1 text-xs font-medium text-hills-text focus:border-hills-green focus:outline-none"
+                >
+                  <option value="">All Cities</option>
+                  {savedCities.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+            </div>
             {loading && zones.length === 0 ? (
               <p className="mt-4 text-sm text-hills-muted">Loading areas...</p>
-            ) : zones.length === 0 ? (
+            ) : filteredZones.length === 0 ? (
               <div className="mt-3">
                 <EmptyState
-                  title="No delivery areas yet"
-                  description="Draw your first area boundary on the map to start auto-assigning customers."
-                  actionLabel="Draw New Area"
-                  onAction={startNewZone}
+                  title={zones.length === 0 ? 'No delivery areas yet' : 'No areas in this city'}
+                  description={
+                    zones.length === 0
+                      ? 'Draw your first area boundary on the map to start auto-assigning customers.'
+                      : 'Switch back to All Cities or draw a new area for this city.'
+                  }
+                  actionLabel={zones.length === 0 ? 'Draw New Area' : 'Show All Cities'}
+                  onAction={zones.length === 0 ? startNewZone : () => setCityListFilter('')}
                 />
               </div>
             ) : (
               <div className="no-scrollbar mt-3 max-h-[340px] space-y-2 overflow-y-auto pr-1">
-                {zones.map((zone) => {
+                {filteredZones.map((zone) => {
                   const selected = zone.id === selectedZoneId;
                   return (
                     <div
@@ -924,12 +1072,27 @@ export default function ZonesPage() {
                           className="h-3.5 w-3.5 shrink-0 rounded-full border border-white shadow"
                           style={{ backgroundColor: zone.color }}
                         />
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-hills-text">
-                            {zone.name}
-                          </p>
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="truncate text-sm font-semibold text-hills-text">
+                              {zone.name}
+                            </p>
+                            {zone.city ? (
+                              <span className="inline-flex items-center rounded-full border border-hills-border bg-white px-2 py-0.5 text-[10px] font-semibold text-hills-secondary">
+                                {zone.city}
+                              </span>
+                            ) : null}
+                          </div>
+                          {zone.assignedVendor ? (
+                            <p className="truncate text-xs text-hills-secondary">
+                              Vendor / Warehouse:{' '}
+                              <span className="font-medium text-hills-text">
+                                {zone.assignedVendor.fullName}
+                              </span>
+                            </p>
+                          ) : null}
                           <p className="truncate text-xs text-hills-secondary">
-                            {zone.assignedDeliveryBoy?.fullName ?? 'Unassigned'} ·{' '}
+                            Partner: {zone.assignedDeliveryBoy?.fullName ?? 'Unassigned'} ·{' '}
                             {pluralize(zone._count.customers, 'customer')}
                           </p>
                           {zone.pincodes && zone.pincodes.length > 0 ? (

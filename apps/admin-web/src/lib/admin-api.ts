@@ -206,9 +206,11 @@ export const zonesApi = {
     );
   },
   create(body: {
+    city?: string | null;
     name: string;
     color?: string;
     geoJsonPolygon: GeoJsonPolygon;
+    assignedVendorId?: string | null;
     assignedDeliveryBoyId?: string | null;
     isActive?: boolean;
     priority?: number;
@@ -223,9 +225,11 @@ export const zonesApi = {
   update(
     id: string,
     body: Partial<{
+      city: string | null;
       name: string;
       color: string;
       geoJsonPolygon: GeoJsonPolygon;
+      assignedVendorId: string | null;
       assignedDeliveryBoyId: string | null;
       isActive: boolean;
       priority: number;

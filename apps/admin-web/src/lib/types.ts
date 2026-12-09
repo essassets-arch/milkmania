@@ -127,6 +127,7 @@ export interface PincodeCheckResultDto {
 
 export interface DeliveryZoneDto {
   id: string;
+  city: string | null;
   name: string;
   color: string;
   geoJsonPolygon: GeoJsonPolygon;
@@ -134,11 +135,20 @@ export interface DeliveryZoneDto {
   maxLat: number;
   minLng: number;
   maxLng: number;
+  assignedVendorId: string | null;
   assignedDeliveryBoyId: string | null;
   isActive: boolean;
   priority: number;
   createdAt: string;
   updatedAt: string;
+  assignedVendor?: {
+    id: string;
+    fullName: string;
+    companyName: string;
+    phone: string;
+    locationAddress: string | null;
+    isActive: boolean;
+  } | null;
   assignedDeliveryBoy: {
     id: string;
     employeeCode: string | null;

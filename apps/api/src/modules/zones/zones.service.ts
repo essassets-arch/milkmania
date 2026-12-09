@@ -55,6 +55,60 @@ export interface MatchedZoneResult {
   } | null;
 }
 
+const ZONE_RELATIONS_INCLUDE = {
+  assignedVendor: {
+    select: {
+      id: true,
+      companyName: true,
+      contactPhone: true,
+      locationAddress: true,
+      isActive: true,
+      deletedAt: true,
+      user: {
+        select: {
+          id: true,
+          fullName: true,
+          phone: true,
+          isActive: true,
+          deletedAt: true,
+        },
+      },
+    },
+  },
+  assignedDeliveryBoy: {
+    select: {
+      id: true,
+      employeeCode: true,
+      isActive: true,
+      deletedAt: true,
+      user: {
+        select: {
+          id: true,
+          fullName: true,
+          phone: true,
+          isActive: true,
+          deletedAt: true,
+        },
+      },
+    },
+  },
+  pincodes: {
+    select: {
+      id: true,
+      pincode: true,
+      city: true,
+      areaName: true,
+      isActive: true,
+    },
+    orderBy: { pincode: 'asc' as const },
+  },
+  _count: {
+    select: {
+      customers: { where: { deletedAt: null } },
+    },
+  },
+} satisfies Prisma.DeliveryZoneInclude;
+
 @Injectable()
 export class ZonesService {
   private readonly reverseGeocodeCache = new Map<
@@ -83,6 +137,7 @@ export class ZonesService {
 
   private toDto(zone: {
     id: string;
+    city?: string | null;
     name: string;
     color: string;
     geoJsonPolygon: Prisma.JsonValue;
@@ -90,11 +145,27 @@ export class ZonesService {
     maxLat: number;
     minLng: number;
     maxLng: number;
+    assignedVendorId?: string | null;
     assignedDeliveryBoyId: string | null;
     isActive: boolean;
     priority: number;
     createdAt: Date;
     updatedAt: Date;
+    assignedVendor?: {
+      id: string;
+      companyName: string;
+      contactPhone: string;
+      locationAddress: string | null;
+      isActive: boolean;
+      deletedAt: Date | null;
+      user: {
+        id: string;
+        fullName: string;
+        phone: string;
+        isActive: boolean;
+        deletedAt: Date | null;
+      };
+    } | null;
     assignedDeliveryBoy?: {
       id: string;
       employeeCode: string | null;
@@ -127,8 +198,17 @@ export class ZonesService {
       db.user.isActive &&
       db.user.deletedAt === null;
 
+    const vendor = zone.assignedVendor;
+    const isVendorActive =
+      vendor &&
+      vendor.isActive &&
+      vendor.deletedAt === null &&
+      vendor.user.isActive &&
+      vendor.user.deletedAt === null;
+
     return {
       id: zone.id,
+      city: zone.city ?? null,
       name: zone.name,
       color: zone.color,
       geoJsonPolygon: zone.geoJsonPolygon as unknown as GeoJsonPolygon,
@@ -136,11 +216,22 @@ export class ZonesService {
       maxLat: zone.maxLat,
       minLng: zone.minLng,
       maxLng: zone.maxLng,
+      assignedVendorId: zone.assignedVendorId ?? null,
       assignedDeliveryBoyId: zone.assignedDeliveryBoyId,
       isActive: zone.isActive,
       priority: zone.priority,
       createdAt: zone.createdAt,
       updatedAt: zone.updatedAt,
+      assignedVendor: vendor
+        ? {
+            id: vendor.id,
+            fullName: vendor.user.fullName || vendor.companyName,
+            companyName: vendor.companyName,
+            phone: vendor.user.phone || vendor.contactPhone,
+            locationAddress: vendor.locationAddress,
+            isActive: Boolean(isVendorActive),
+          }
+        : null,
       assignedDeliveryBoy: db
         ? {
             id: db.id,
@@ -449,6 +540,7 @@ export class ZonesService {
     zoneId: string,
     isActive: boolean,
     pincodes: ZonePincodeInputDto[],
+    fallbackCity?: string | null,
   ): Promise<void> {
     const deduped = new Map<string, ZonePincodeInputDto>();
     for (const item of pincodes) {
@@ -456,7 +548,7 @@ export class ZonesService {
       if (/^\d{6}$/.test(code) && !deduped.has(code)) {
         deduped.set(code, {
           pincode: code,
-          city: item.city?.trim() || null,
+          city: item.city?.trim() || fallbackCity?.trim() || null,
           areaName: item.areaName?.trim() || null,
         });
       }
@@ -611,6 +703,32 @@ export class ZonesService {
     };
   }
 
+  private async verifyActiveVendor(
+    client: Prisma.TransactionClient | PrismaService,
+    vendorId: string,
+  ): Promise<void> {
+    const vendor = await client.vendorProfile.findFirst({
+      where: {
+        id: vendorId,
+        isActive: true,
+        deletedAt: null,
+        user: {
+          isActive: true,
+          deletedAt: null,
+        },
+      },
+      select: { id: true },
+    });
+
+    if (!vendor) {
+      throw new BadRequestException({
+        code: 'INVALID_REFERENCE',
+        message: 'Please select an active vendor or warehouse.',
+        userMessage: 'Please select an active vendor or warehouse.',
+      });
+    }
+  }
+
   private async verifyActiveDeliveryBoy(
     client: Prisma.TransactionClient | PrismaService,
     deliveryBoyId: string,
@@ -763,6 +881,14 @@ export class ZonesService {
       where.isActive = query.isActive === 'true';
     }
 
+    if (query.city && query.city.trim().length > 0) {
+      where.city = { equals: query.city.trim(), mode: 'insensitive' };
+    }
+
+    if (query.assignedVendorId) {
+      where.assignedVendorId = query.assignedVendorId;
+    }
+
     if (query.assignedDeliveryBoyId) {
       where.assignedDeliveryBoyId = query.assignedDeliveryBoyId;
     }
@@ -771,6 +897,15 @@ export class ZonesService {
       const q = query.search.trim();
       where.OR = [
         { name: { contains: q, mode: 'insensitive' } },
+        { city: { contains: q, mode: 'insensitive' } },
+        {
+          assignedVendor: {
+            OR: [
+              { companyName: { contains: q, mode: 'insensitive' } },
+              { user: { fullName: { contains: q, mode: 'insensitive' } } },
+            ],
+          },
+        },
         {
           assignedDeliveryBoy: {
             user: { fullName: { contains: q, mode: 'insensitive' } },
@@ -798,40 +933,7 @@ export class ZonesService {
         orderBy,
         skip,
         take: query.limit,
-        include: {
-          assignedDeliveryBoy: {
-            select: {
-              id: true,
-              employeeCode: true,
-              isActive: true,
-              deletedAt: true,
-              user: {
-                select: {
-                  id: true,
-                  fullName: true,
-                  phone: true,
-                  isActive: true,
-                  deletedAt: true,
-                },
-              },
-            },
-          },
-          pincodes: {
-            select: {
-              id: true,
-              pincode: true,
-              city: true,
-              areaName: true,
-              isActive: true,
-            },
-            orderBy: { pincode: 'asc' },
-          },
-          _count: {
-            select: {
-              customers: { where: { deletedAt: null } },
-            },
-          },
-        },
+        include: ZONE_RELATIONS_INCLUDE,
       }),
       this.prisma.deliveryZone.count({ where }),
     ]);
@@ -850,30 +952,7 @@ export class ZonesService {
   async getById(id: string) {
     const zone = await this.prisma.deliveryZone.findFirst({
       where: { id, deletedAt: null },
-      include: {
-        assignedDeliveryBoy: {
-          select: {
-            id: true,
-            employeeCode: true,
-            isActive: true,
-            deletedAt: true,
-            user: {
-              select: {
-                id: true,
-                fullName: true,
-                phone: true,
-                isActive: true,
-                deletedAt: true,
-              },
-            },
-          },
-        },
-        _count: {
-          select: {
-            customers: { where: { deletedAt: null } },
-          },
-        },
-      },
+      include: ZONE_RELATIONS_INCLUDE,
     });
 
     if (!zone) {
@@ -897,22 +976,29 @@ export class ZonesService {
       });
     }
 
+    const city = dto.city?.trim() || null;
     const polygon = this.sanitizePolygon(dto.geoJsonPolygon);
     const bbox = computePolygonBoundingBox(polygon);
     const color = dto.color ?? '#0E7A3E';
     const isActive = dto.isActive ?? true;
     const priority = dto.priority ?? 0;
+    const assignedVendorId =
+      dto.assignedVendorId === undefined ? null : dto.assignedVendorId;
     const assignedDeliveryBoyId =
       dto.assignedDeliveryBoyId === undefined ? null : dto.assignedDeliveryBoyId;
 
     const created = await this.prisma.runInTransaction(async (tx) => {
       await this.ensureUniqueZoneName(tx, name);
+      if (assignedVendorId) {
+        await this.verifyActiveVendor(tx, assignedVendorId);
+      }
       if (assignedDeliveryBoyId) {
         await this.verifyActiveDeliveryBoy(tx, assignedDeliveryBoyId);
       }
 
       const zone = await tx.deliveryZone.create({
         data: {
+          city,
           name,
           color,
           geoJsonPolygon: polygon as unknown as Prisma.InputJsonValue,
@@ -920,86 +1006,21 @@ export class ZonesService {
           maxLat: bbox.maxLat,
           minLng: bbox.minLng,
           maxLng: bbox.maxLng,
+          assignedVendorId,
           assignedDeliveryBoyId,
           isActive,
           priority,
         },
-        include: {
-          assignedDeliveryBoy: {
-            select: {
-              id: true,
-              employeeCode: true,
-              isActive: true,
-              deletedAt: true,
-              user: {
-                select: {
-                  id: true,
-                  fullName: true,
-                  phone: true,
-                  isActive: true,
-                  deletedAt: true,
-                },
-              },
-            },
-          },
-          pincodes: {
-            select: {
-              id: true,
-              pincode: true,
-              city: true,
-              areaName: true,
-              isActive: true,
-            },
-            orderBy: { pincode: 'asc' },
-          },
-          _count: {
-            select: {
-              customers: { where: { deletedAt: null } },
-            },
-          },
-        },
+        include: ZONE_RELATIONS_INCLUDE,
       });
 
       if (dto.pincodes && dto.pincodes.length > 0) {
-        await this.syncZonePincodes(tx, zone.id, zone.isActive, dto.pincodes);
+        await this.syncZonePincodes(tx, zone.id, zone.isActive, dto.pincodes, city);
       }
 
       const zoneWithPincodes = await tx.deliveryZone.findUniqueOrThrow({
         where: { id: zone.id },
-        include: {
-          assignedDeliveryBoy: {
-            select: {
-              id: true,
-              employeeCode: true,
-              isActive: true,
-              deletedAt: true,
-              user: {
-                select: {
-                  id: true,
-                  fullName: true,
-                  phone: true,
-                  isActive: true,
-                  deletedAt: true,
-                },
-              },
-            },
-          },
-          pincodes: {
-            select: {
-              id: true,
-              pincode: true,
-              city: true,
-              areaName: true,
-              isActive: true,
-            },
-            orderBy: { pincode: 'asc' },
-          },
-          _count: {
-            select: {
-              customers: { where: { deletedAt: null } },
-            },
-          },
-        },
+        include: ZONE_RELATIONS_INCLUDE,
       });
 
       await this.audit.log(
@@ -1011,8 +1032,10 @@ export class ZonesService {
           entityId: zone.id,
           after: {
             id: zone.id,
+            city: zone.city,
             name: zone.name,
             color: zone.color,
+            assignedVendorId: zone.assignedVendorId,
             assignedDeliveryBoyId: zone.assignedDeliveryBoyId,
             isActive: zone.isActive,
             priority: zone.priority,
@@ -1057,6 +1080,9 @@ export class ZonesService {
       });
     }
 
+    const nextCity =
+      dto.city === undefined ? undefined : dto.city?.trim() || null;
+
     const sanitizedPolygon =
       dto.geoJsonPolygon !== undefined
         ? this.sanitizePolygon(dto.geoJsonPolygon)
@@ -1070,6 +1096,10 @@ export class ZonesService {
         await this.ensureUniqueZoneName(tx, nextName, existing.id);
       }
 
+      if (dto.assignedVendorId !== undefined && dto.assignedVendorId !== null) {
+        await this.verifyActiveVendor(tx, dto.assignedVendorId);
+      }
+
       if (
         dto.assignedDeliveryBoyId !== undefined &&
         dto.assignedDeliveryBoyId !== null
@@ -1080,6 +1110,7 @@ export class ZonesService {
       const zone = await tx.deliveryZone.update({
         where: { id: existing.id },
         data: {
+          ...(nextCity !== undefined ? { city: nextCity } : {}),
           ...(nextName !== undefined ? { name: nextName } : {}),
           ...(dto.color !== undefined ? { color: dto.color } : {}),
           ...(sanitizedPolygon !== undefined && bbox !== undefined
@@ -1092,50 +1123,26 @@ export class ZonesService {
                 maxLng: bbox.maxLng,
               }
             : {}),
+          ...(dto.assignedVendorId !== undefined
+            ? { assignedVendorId: dto.assignedVendorId }
+            : {}),
           ...(dto.assignedDeliveryBoyId !== undefined
             ? { assignedDeliveryBoyId: dto.assignedDeliveryBoyId }
             : {}),
           ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
           ...(dto.priority !== undefined ? { priority: dto.priority } : {}),
         },
-        include: {
-          assignedDeliveryBoy: {
-            select: {
-              id: true,
-              employeeCode: true,
-              isActive: true,
-              deletedAt: true,
-              user: {
-                select: {
-                  id: true,
-                  fullName: true,
-                  phone: true,
-                  isActive: true,
-                  deletedAt: true,
-                },
-              },
-            },
-          },
-          pincodes: {
-            select: {
-              id: true,
-              pincode: true,
-              city: true,
-              areaName: true,
-              isActive: true,
-            },
-            orderBy: { pincode: 'asc' },
-          },
-          _count: {
-            select: {
-              customers: { where: { deletedAt: null } },
-            },
-          },
-        },
+        include: ZONE_RELATIONS_INCLUDE,
       });
 
       if (dto.pincodes !== undefined) {
-        await this.syncZonePincodes(tx, zone.id, zone.isActive, dto.pincodes);
+        await this.syncZonePincodes(
+          tx,
+          zone.id,
+          zone.isActive,
+          dto.pincodes,
+          zone.city,
+        );
       } else if (dto.isActive !== undefined) {
         await tx.serviceablePincode.updateMany({
           where: { zoneId: zone.id },
@@ -1168,40 +1175,7 @@ export class ZonesService {
 
       const zoneWithPincodes = await tx.deliveryZone.findUniqueOrThrow({
         where: { id: zone.id },
-        include: {
-          assignedDeliveryBoy: {
-            select: {
-              id: true,
-              employeeCode: true,
-              isActive: true,
-              deletedAt: true,
-              user: {
-                select: {
-                  id: true,
-                  fullName: true,
-                  phone: true,
-                  isActive: true,
-                  deletedAt: true,
-                },
-              },
-            },
-          },
-          pincodes: {
-            select: {
-              id: true,
-              pincode: true,
-              city: true,
-              areaName: true,
-              isActive: true,
-            },
-            orderBy: { pincode: 'asc' },
-          },
-          _count: {
-            select: {
-              customers: { where: { deletedAt: null } },
-            },
-          },
-        },
+        include: ZONE_RELATIONS_INCLUDE,
       });
 
       await this.audit.log(
@@ -1212,15 +1186,19 @@ export class ZonesService {
           entityType: 'DeliveryZone',
           entityId: zone.id,
           before: {
+            city: existing.city,
             name: existing.name,
             color: existing.color,
+            assignedVendorId: existing.assignedVendorId,
             assignedDeliveryBoyId: existing.assignedDeliveryBoyId,
             isActive: existing.isActive,
             priority: existing.priority,
           },
           after: {
+            city: zone.city,
             name: zone.name,
             color: zone.color,
+            assignedVendorId: zone.assignedVendorId,
             assignedDeliveryBoyId: zone.assignedDeliveryBoyId,
             isActive: zone.isActive,
             priority: zone.priority,

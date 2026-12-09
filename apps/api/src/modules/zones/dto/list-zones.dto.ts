@@ -12,6 +12,19 @@ export class ListZonesDto extends PaginationQueryDto {
   @IsOptional()
   @Transform(trimString)
   @IsString()
+  city?: string;
+
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @Matches(ENTITY_ID_REGEX, {
+    message: 'Please select a valid vendor or warehouse.',
+  })
+  assignedVendorId?: string;
+
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
   @Matches(ENTITY_ID_REGEX, {
     message: 'Please select a valid delivery partner.',
   })
