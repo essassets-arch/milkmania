@@ -230,21 +230,13 @@ export function HomeFaqAccordion({ faqs }: { faqs: FaqItemPublic[] }) {
           <h2 className="oh-editorial-heading text-3xl leading-[1.15] sm:text-[40px]">
             Frequently Asked Questions
           </h2>
-          <p className="text-xs leading-relaxed text-[#3F3A35] sm:text-sm">
-            Everything you need to know about sunrise milk deliveries, pausing your calendar, A2
-            bilona ghee batches, and monthly billing.
-          </p>
         </div>
 
         <div className="rounded-2xl border border-[#EAE0D3] bg-[#FAF7F1] p-5 shadow-soft">
           <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#00422B]">
             Farm Support Concierge
           </p>
-          <p className="mt-1.5 text-xs leading-relaxed text-[#3F3A35]">
-            Need help setting up your daily delivery calendar or checking pincode availability? Our
-            team responds promptly every day.
-          </p>
-          <div className="mt-4 flex flex-wrap items-center gap-3">
+          <div className="mt-3.5 flex flex-wrap items-center gap-3">
             <Link
               href="/support"
               className="btn-terra inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-xs font-bold shadow-sm"

@@ -413,10 +413,6 @@ export function EssentialsCarouselSection({
             <h2 className="oh-editorial-heading text-3xl sm:text-4xl">
               Our Farm&apos;s Finest Essentials
             </h2>
-            <p className="text-xs leading-relaxed text-[#3F3A35] sm:text-sm">
-              Handpicked Gir cow A2 milk, Vedic bilona ghee, and pure morning harvest delivered
-              direct from our pastures.
-            </p>
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
@@ -655,10 +651,6 @@ export function WayOfLifeCategoryGrid({
           <h2 className="oh-editorial-heading mt-2 text-3xl sm:text-4xl">
             Explore the Organic HILLS™ Way of Life
           </h2>
-          <p className="mt-2 text-xs leading-relaxed text-[#3F3A35] sm:text-sm">
-            Wholesome Indian kitchen staples nurtured on ethical farms and brought directly to your
-            family table.
-          </p>
         </div>
 
         {/* Asymmetric Editorial Bento: 2 Flagship Pillars + 4 Curated Collections */}
@@ -785,9 +777,6 @@ export function WherePurityMeetsCareSection({
           <h2 className="oh-editorial-heading mt-2 text-3xl sm:text-4xl">
             Where Purity Meets Daily Care
           </h2>
-          <p className="mt-1.5 text-xs text-[#3F3A35] sm:text-sm">
-            Browse by harvest category — every item is freshly packed and synced live with your account.
-          </p>
         </div>
 
         {/* Sleek Pill Tab Bar + Controls */}
@@ -913,11 +902,6 @@ export function WherePurityMeetsCareSection({
                     <h3 className="oh-editorial-heading text-2xl leading-tight sm:text-3xl">
                       Crafted Fresh in Small Batches Every Morning
                     </h3>
-                    <p className="text-xs leading-relaxed text-[#52463D] sm:text-sm">
-                      We never stockpile warehouse shelves. Every jar of Vedic bilona A2 ghee and
-                      every seasonal harvest basket is packed directly at our Gir farm and delivered
-                      alongside your morning milk route.
-                    </p>
                     <ul className="space-y-2 pt-1 text-xs font-semibold text-[#00422B]">
                       {[
                         '100% single-origin indigenous Gir farm dairy',
@@ -1038,10 +1022,6 @@ export function WhyChoosePillarsSection() {
               <h2 className="font-display text-3xl font-medium italic leading-[1.12] tracking-tight text-white sm:text-4xl lg:text-[42px]">
                 Why Families Trust Our Farm Every Morning
               </h2>
-              <p className="text-sm leading-relaxed text-emerald-50/90">
-                Honest Indian dairy farming rooted in Vedic care, single-origin traceability, and
-                complete doorstep accountability — without middlemen or shortcuts.
-              </p>
             </div>
 
             <div className="overflow-hidden rounded-2xl border border-white/15 bg-[#002618] shadow-2xl">
@@ -1179,11 +1159,6 @@ export function A2GheeEditorialSplitSection({
             <h2 className="oh-editorial-heading text-3xl leading-[1.15] sm:text-[42px]">
               The Organic HILLS™ A2 Ghee &amp; Dairy Collection
             </h2>
-            <p className="text-sm leading-relaxed text-[#4E463F]">
-              Crafted the slow, timeless way — whole Gir cow A2 milk is cultured into rich curd,
-              hand-churned with a traditional wooden bilona at dawn, and gently simmered until
-              golden, aromatic ghee emerges.
-            </p>
           </div>
 
           {/* 3-Step Artisanal Process Strip */}
@@ -1412,10 +1387,6 @@ export function MilkSubscriptionSpotlightSection({
                 <h2 className="oh-editorial-heading text-3xl leading-[1.15] sm:text-4xl">
                   Farm-Fresh Gir Cow A2 Milk, Tailored to Your Calendar
                 </h2>
-                <p className="text-xs leading-relaxed text-[#52463D] sm:text-sm">
-                  Set your everyday household quantity once. Add extra pouches when guests visit or
-                  pause deliveries for travel with a single tap — billed honestly once a month.
-                </p>
               </div>
 
               {/* Clean Lucide Check Grid */}
@@ -1563,10 +1534,6 @@ export function DualPromoSpotlightCards() {
               <h3 className="font-display text-2xl font-semibold italic leading-tight drop-shadow-[0_2px_6px_rgba(0,0,0,0.5)] sm:text-3xl">
                 Pure A2 Gir Cow Bilona Ghee
               </h3>
-              <p className="mt-1.5 max-w-md text-xs font-medium leading-relaxed text-white/95 drop-shadow-[0_1px_3px_rgba(0,0,0,0.45)] sm:text-sm">
-                Cultured whole-milk curd churned at sunrise for rich aroma, golden grain, and
-                everyday vitality.
-              </p>
               <Link
                 href="/shop?category=DAIRY"
                 className="btn-terra mt-5 inline-flex items-center gap-2 rounded-full px-6 py-2.5 text-xs font-bold shadow-md"
@@ -1591,10 +1558,6 @@ export function DualPromoSpotlightCards() {
               <h3 className="font-display text-2xl font-semibold italic leading-tight drop-shadow-[0_2px_6px_rgba(0,0,0,0.5)] sm:text-3xl">
                 Prepaid Milk Saver Packs
               </h3>
-              <p className="mt-1.5 max-w-md text-xs font-medium leading-relaxed text-white/95 drop-shadow-[0_1px_3px_rgba(0,0,0,0.45)] sm:text-sm">
-                Prepay your monthly milk litres to unlock instant wallet bonus credits and locked
-                farm rates.
-              </p>
               <a
                 href="#prepaid-packs"
                 className="mt-5 inline-flex items-center gap-2 rounded-full bg-white px-6 py-2.5 text-xs font-bold text-[#00422B] shadow-md transition hover:bg-[#F6EDE4]"
@@ -1655,20 +1618,14 @@ export function InteractiveFarmBasketBuilder({
   return (
     <section className="w-full border-t border-[#EFE7DC] bg-white py-14 sm:py-20">
       <div className="mx-auto max-w-[1380px] px-4 sm:px-6">
-        <div className="flex flex-col items-start justify-between gap-3 md:flex-row md:items-end">
-          <div className="max-w-xl space-y-2">
-            <span className="oh-eyebrow">
-              <ShoppingBasket className="h-3.5 w-3.5" />
-              Curate Your Morning Box
-            </span>
-            <h2 className="oh-editorial-heading text-3xl sm:text-4xl">
-              Build Your Custom Farm Basket
-            </h2>
-          </div>
-          <p className="max-w-md text-xs leading-relaxed text-[#3F3A35] sm:text-sm">
-            Select up to 3 fresh farm essentials on the left and drop your personalized harvest box
-            straight into your cart in one click.
-          </p>
+        <div className="space-y-2">
+          <span className="oh-eyebrow">
+            <ShoppingBasket className="h-3.5 w-3.5" />
+            Curate Your Morning Box
+          </span>
+          <h2 className="oh-editorial-heading text-3xl sm:text-4xl">
+            Build Your Custom Farm Basket
+          </h2>
         </div>
 
         {/* Split-Column Harvest Basket Studio */}
@@ -1928,9 +1885,6 @@ export function VoicesCustomerStoryCarousel({ reviews }: { reviews: PublicReview
           <h2 className="oh-editorial-heading mt-2 text-3xl sm:text-4xl">
             The Voices of Organic HILLS™
           </h2>
-          <p className="mt-1.5 text-xs text-[#3F3A35] sm:text-sm">
-            Real families who wake up to pure farm milk and honest organic food every morning.
-          </p>
         </div>
 
         <div className="mt-9 overflow-hidden rounded-3xl border border-[#EAE0D3] bg-white shadow-elevated lg:grid lg:grid-cols-12">

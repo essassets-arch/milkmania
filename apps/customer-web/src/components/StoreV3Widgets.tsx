@@ -79,7 +79,6 @@ export function PrepaidSaverPacksSection({
           Smart Family Savings
         </span>
         <h2 className="oh-editorial-heading mt-2 text-3xl sm:text-4xl">{t.prepaidPacksTitle}</h2>
-        <p className="mt-1.5 text-xs text-[#727373] sm:text-sm">{t.prepaidPacksSub}</p>
       </div>
 
       {errorMsg ? (
@@ -813,9 +812,6 @@ export function CustomerReviewsSection({
             <h2 className="oh-editorial-heading mt-1 text-2xl sm:text-3xl">
               Verified Customer Reviews
             </h2>
-            <p className="mt-0.5 text-xs text-[#3F3A35] sm:text-sm">
-              Honest household feedback, fresh malai photos, and official farm team replies.
-            </p>
           </div>
         </div>
 
