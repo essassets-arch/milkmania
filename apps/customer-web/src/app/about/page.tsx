@@ -20,7 +20,7 @@ export default function AboutUsPage() {
   return (
     <StoreShell mainClassName="w-full flex-1 bg-white">
       {/* Editorial Farm Story Hero */}
-      <section className="relative w-full overflow-hidden bg-[#FFFFF0]">
+      <section className="relative w-full overflow-hidden bg-[#FAF7F1]">
         <div className="mx-auto grid max-w-[1380px] grid-cols-1 items-center gap-8 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-12 lg:gap-12">
           <div className="space-y-5 lg:col-span-6">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#056340]/20 bg-white px-3.5 py-1 text-xs font-bold text-[#056340]">
@@ -68,8 +68,8 @@ export default function AboutUsPage() {
       {/* 4 Core Pillars */}
       <WhyChoosePillarsSection />
 
-      {/* Vedic Bilona Story Split on Soft Apricot Peach */}
-      <section className="w-full bg-[#FFF0E0] py-14 sm:py-20">
+      {/* Vedic Bilona Story Split on Soft Warm Sand */}
+      <section className="w-full bg-[#F6EDE4] py-14 sm:py-20">
         <div className="mx-auto grid max-w-[1380px] grid-cols-1 items-center gap-8 px-4 sm:px-6 lg:grid-cols-12 lg:gap-12">
           <div className="order-2 lg:order-1 lg:col-span-6">
             <div className="overflow-hidden rounded-3xl border border-[#A03315]/35 bg-white shadow-elevated">
@@ -119,7 +119,7 @@ export default function AboutUsPage() {
       <BrandPromiseMarqueeRibbon cutoffLabel={cutoffLabel} />
 
       {/* Farm Purity Cold-Chain Story */}
-      <section className="mx-auto max-w-[1380px] px-4 py-14 sm:px-6 sm:py-18">
+      <section className="mx-auto max-w-[1380px] px-4 py-14 sm:px-6 sm:py-20">
         <FarmPurityPromiseSection />
       </section>
 
@@ -127,7 +127,7 @@ export default function AboutUsPage() {
       <ImpactProofNumbersStrip cutoffLabel={cutoffLabel} />
 
       {/* Final Invitation */}
-      <section className="w-full bg-[#FFFFF0] py-14">
+      <section className="w-full border-t border-[#EFE7DC] bg-[#FAF7F1] py-14 sm:py-16">
         <div className="mx-auto max-w-3xl space-y-4 px-4 text-center sm:px-6">
           <h2 className="oh-editorial-heading text-3xl sm:text-4xl">
             Bring Pure Farm Mornings to Your Home

@@ -176,7 +176,7 @@ export default function CustomerStorefrontPage() {
 
       {/* 10b. Live Prepaid Milk Saver Packs (when configured by Super Admin) */}
       {catalog?.prepaidPacks && catalog.prepaidPacks.length > 0 ? (
-        <section className="w-full bg-[#FFFFF0] py-12 sm:py-16">
+        <section className="w-full border-y border-[#EFE7DC] bg-[#FAF7F1] py-14 sm:py-20">
           <div className="mx-auto max-w-[1380px] px-4 sm:px-6">
             <PrepaidSaverPacksSection
               packs={catalog.prepaidPacks}
@@ -212,7 +212,7 @@ export default function CustomerStorefrontPage() {
       <VoicesCustomerStoryCarousel reviews={publicReviews} />
 
       {/* 13. Verified Customer Reviews Grid & Write Review */}
-      <section className="w-full bg-[#FFFFF0]/65 py-12 sm:py-16">
+      <section className="w-full bg-white py-14 sm:py-20">
         <div className="mx-auto max-w-[1380px] px-4 sm:px-6">
           <CustomerReviewsSection
             user={user}
@@ -227,7 +227,7 @@ export default function CustomerStorefrontPage() {
       </section>
 
       {/* 14. Asymmetric 2-Column Frequently Asked Questions */}
-      <section className="w-full bg-white py-14 sm:py-18">
+      <section className="w-full border-t border-[#EFE7DC] bg-[#FAF7F1] py-14 sm:py-20">
         <div className="mx-auto max-w-[1380px] px-4 sm:px-6">
           <HomeFaqAccordion faqs={catalog?.faqs ?? []} />
         </div>

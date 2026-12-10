@@ -5,7 +5,9 @@ import Link from 'next/link';
 import {
   ArrowRight,
   Award,
+  CalendarDays,
   Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -13,6 +15,7 @@ import {
   Heart,
   Leaf,
   Plus,
+  Quote,
   Receipt,
   ShieldCheck,
   ShoppingBasket,
@@ -398,40 +401,40 @@ export function EssentialsCarouselSection({
   };
 
   return (
-    <section className="w-full bg-white py-12 sm:py-16">
+    <section className="w-full bg-white py-14 sm:py-20">
       <div className="mx-auto max-w-[1380px] px-4 sm:px-6">
-        {/* Centered Editorial Title + Right Controls */}
-        <div className="relative flex flex-col items-center gap-4 text-center">
-          <div className="space-y-1.5">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FDF2EE] px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#A03315]">
-              <Sparkles className="h-3 w-3" />
+        {/* Clean Editorial Header Row */}
+        <div className="flex flex-col items-start justify-between gap-5 border-b border-[#EFE7DC] pb-6 md:flex-row md:items-end">
+          <div className="max-w-xl space-y-2">
+            <span className="oh-eyebrow">
+              <Sparkles className="h-3.5 w-3.5" />
               Farm Bestsellers
             </span>
             <h2 className="oh-editorial-heading text-3xl sm:text-4xl">
               Our Farm&apos;s Finest Essentials
             </h2>
-            <p className="text-xs text-[#727373] sm:text-sm">
-              Handpicked daily Gir cow A2 milk, Vedic bilona ghee, and pure farm harvest delivered
-              fresh to your home.
+            <p className="text-xs leading-relaxed text-[#6F6B66] sm:text-sm">
+              Handpicked Gir cow A2 milk, Vedic bilona ghee, and pure morning harvest delivered
+              direct from our pastures.
             </p>
           </div>
 
-          <div className="flex items-center gap-2 sm:absolute sm:bottom-0 sm:right-0">
+          <div className="flex shrink-0 items-center gap-2">
             {useCarousel ? (
               <button
                 type="button"
                 onClick={() => scrollTrack(-1)}
                 aria-label="Scroll essentials left"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E8D9C6] bg-white text-[#056340] transition hover:border-[#056340] hover:bg-[#056340] hover:text-white"
+                className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E6DDD2] bg-white text-[#00422B] transition hover:border-[#056340] hover:bg-[#056340] hover:text-white"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
             ) : null}
             <Link
               href="/shop"
-              className="inline-flex h-9 items-center gap-1 rounded-full border border-[#A03315] bg-white px-4 text-xs font-bold text-[#A03315] transition hover:bg-[#A03315] hover:text-white"
+              className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[#A03315] bg-white px-5 text-xs font-bold tracking-wide text-[#A03315] transition hover:bg-[#A03315] hover:text-white"
             >
-              View All
+              View All Harvest
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
             {useCarousel ? (
@@ -439,7 +442,7 @@ export function EssentialsCarouselSection({
                 type="button"
                 onClick={() => scrollTrack(1)}
                 aria-label="Scroll essentials right"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E8D9C6] bg-white text-[#056340] transition hover:border-[#056340] hover:bg-[#056340] hover:text-white"
+                className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E6DDD2] bg-white text-[#00422B] transition hover:border-[#056340] hover:bg-[#056340] hover:text-white"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
@@ -451,18 +454,18 @@ export function EssentialsCarouselSection({
         {loading ? (
           <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {[1, 2, 3, 4].map((n) => (
-              <div key={n} className="h-[420px] animate-pulse rounded-2xl bg-[#FFFFF0]" />
+              <div key={n} className="h-[400px] animate-pulse rounded-2xl bg-[#FAF7F1]" />
             ))}
           </div>
         ) : totalShowcaseCount === 0 ? (
-          <div className="mt-8 rounded-2xl border border-[#E8D9C6] bg-[#FFFFF0] p-10 text-center">
-            <p className="oh-editorial-heading text-xl">Fresh Harvest Arriving Soon</p>
-            <p className="mt-1 text-xs text-[#727373]">
+          <div className="mt-8 rounded-3xl border border-[#EAE0D3] bg-[#FAF7F1] p-10 text-center">
+            <p className="oh-editorial-heading text-2xl">Fresh Harvest Arriving Soon</p>
+            <p className="mt-1.5 text-xs text-[#6F6B66] sm:text-sm">
               Start your daily A2 cow milk subscription while our seasonal store restocks.
             </p>
             <Link
               href="/milk-plan"
-              className="btn-terra mt-4 inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-xs font-bold"
+              className="btn-terra mt-5 inline-flex items-center gap-1.5 rounded-full px-6 py-2.5 text-xs font-bold"
             >
               Start Daily Milk Plan
               <ArrowRight className="h-3.5 w-3.5" />
@@ -495,7 +498,7 @@ export function EssentialsCarouselSection({
               />
             ))}
 
-            {/* Matching Daily A2 Milk Subscription Cards to fill out the 4-card luxury row */}
+            {/* Matching Daily A2 Milk Subscription Cards aligned with SignatureProductCard */}
             {showcasePouches.map((pouch, idx) => {
               const litres = pouch.volumeMl / 1000;
               const perLitreMinor =
@@ -509,7 +512,7 @@ export function EssentialsCarouselSection({
               return (
                 <article
                   key={pouch.id}
-                  className={`group flex flex-col justify-between overflow-hidden rounded-2xl border border-[#056340]/30 bg-white shadow-[0_6px_24px_rgba(16,16,16,0.05)] transition duration-300 hover:-translate-y-1.5 hover:border-[#056340] hover:shadow-[0_18px_40px_rgba(5,99,64,0.12)] ${
+                  className={`group flex flex-col justify-between overflow-hidden rounded-2xl border border-[#EAE0D3] bg-white shadow-[0_2px_16px_rgba(35,26,19,0.04)] transition-all duration-300 hover:-translate-y-1 hover:border-[#056340]/50 hover:shadow-[0_18px_40px_-14px_rgba(5,99,64,0.14)] ${
                     useCarousel
                       ? 'w-[78vw] max-w-[310px] shrink-0 snap-start sm:w-[290px] lg:w-[calc((100%-60px)/4)] lg:max-w-none'
                       : ''
@@ -518,57 +521,53 @@ export function EssentialsCarouselSection({
                   <div>
                     <Link
                       href="/milk-plan"
-                      className="relative block aspect-[4/3.6] w-full overflow-hidden bg-[#EFE3D4]"
+                      className="relative block aspect-[4/3.4] w-full overflow-hidden bg-[#F2EBE1]"
                     >
                       <img
                         src={pouchImg}
                         alt={pouch.name}
-                        className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+                        className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.06]"
                       />
-                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#00422B]/40 via-transparent to-transparent" />
-                      <span className="absolute left-3 top-3 rounded-full bg-[#056340]/95 px-2.5 py-1 text-[10px] font-extrabold tracking-wide text-white shadow-md backdrop-blur-sm">
-                        DAILY MILK PLAN
+                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#00422B]/35 via-transparent to-transparent" />
+                      <span className="absolute left-3 top-3 rounded-full bg-[#00422B]/95 px-2.5 py-1 text-[10px] font-bold tracking-wider text-white shadow-sm backdrop-blur-sm">
+                        DAILY PLAN
                       </span>
-                      <span className="absolute bottom-3 right-3 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-extrabold tabular-nums text-[#00422B] shadow-sm">
+                      <span className="absolute bottom-3 right-3 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-bold tabular-nums text-[#00422B] shadow-sm">
                         {formatInrFromMinor(perLitreMinor)} / L
                       </span>
                     </Link>
 
-                    <div className="space-y-2.5 px-4 pb-3 pt-3.5">
+                    <div className="space-y-2 px-4 pb-3 pt-4">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#056340]">
-                          Fresh A2 Subscription
+                        <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#056340]">
+                          A2 Milk Subscription
                         </span>
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#056340]">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#52463D]">
                           <Sunrise className="h-3 w-3 text-[#A03315]" />
                           5:30 AM Drop
                         </span>
                       </div>
 
                       <Link href="/milk-plan" className="block">
-                        <h3 className="oh-editorial-heading line-clamp-1 text-[19px] leading-snug group-hover:text-[#A03315]">
+                        <h3 className="font-display line-clamp-1 text-[18px] font-medium leading-snug text-[#00422B] transition group-hover:text-[#A03315]">
                           {pouch.name}
                         </h3>
-                        <p className="mt-1 line-clamp-2 min-h-[32px] text-xs leading-relaxed text-[#5C5855]">
+                        <p className="mt-1 line-clamp-2 min-h-[34px] text-xs leading-relaxed text-[#655E57]">
                           {pouch.description ||
                             'Chilled Gir cow A2 milk delivered quietly to your doorstep every morning.'}
                         </p>
                       </Link>
 
-                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                        <span className="inline-flex items-center rounded-full border border-[#056340]/35 bg-[#FFFFF0] px-2.5 py-0.5 text-[11px] font-semibold text-[#00422B]">
-                          {litres.toFixed(1).replace(/\.0$/, '')} Litre Fresh Pack
+                      <div className="flex items-center justify-between gap-2 border-t border-[#EFE7DC] pt-2.5">
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="text-lg font-extrabold tabular-nums text-[#161514]">
+                            {pouch.priceFormatted}
+                          </span>
+                          <span className="text-[11px] font-medium text-[#8A847D]">/ pouch</span>
+                        </div>
+                        <span className="rounded-md bg-[#E7F4EE] px-2 py-0.5 text-[10px] font-bold text-[#056340]">
+                          {litres.toFixed(1).replace(/\.0$/, '')} L · Free Drop
                         </span>
-                        <span className="inline-flex items-center rounded-full bg-[#E7F4EE] px-2 py-0.5 text-[10px] font-bold text-[#056340]">
-                          Free Delivery
-                        </span>
-                      </div>
-
-                      <div className="flex items-baseline gap-2 border-t border-[#E8D9C6]/70 pt-2.5">
-                        <span className="text-xl font-black tabular-nums text-[#101010]">
-                          {pouch.priceFormatted}
-                        </span>
-                        <span className="text-[11px] font-semibold text-[#727373]">per pouch</span>
                       </div>
                     </div>
                   </div>
@@ -576,7 +575,7 @@ export function EssentialsCarouselSection({
                   <div className="px-4 pb-4 pt-1">
                     <Link
                       href="/milk-plan"
-                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#056340] px-4 py-2 text-xs font-bold tracking-wide text-white shadow-sm transition hover:bg-[#00422B]"
+                      className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-[#056340] px-4 py-2 text-xs font-bold tracking-wide text-white shadow-sm transition hover:bg-[#00422B]"
                     >
                       Schedule Daily
                       <ArrowRight className="h-3.5 w-3.5" />
@@ -606,23 +605,28 @@ export function WayOfLifeCategoryGrid({
     return Math.min(...perLitreList);
   }, [milkPouches]);
 
-  const tiles = [
+  const flagshipTiles = [
     {
       title: 'Daily A2 Cow Milk',
       caption: lowestMilkPerLitre
-        ? `Morning doorstep drops from ${formatInrFromMinor(lowestMilkPerLitre)}/L`
-        : 'Dawn-fresh Gir cow milk subscription',
+        ? `Dawn-chilled single-origin Gir herd subscriptions starting at ${formatInrFromMinor(lowestMilkPerLitre)}/L.`
+        : 'Dawn-chilled single-origin Gir herd milk delivered before 7:30 AM.',
       href: '/milk-plan',
       image: resolvePublicAsset('/images/milk-doorstep-delivery.jpg'),
-      badge: 'Daily Delivery',
+      badge: 'Daily Morning Drop',
+      cta: 'Configure Milk Plan',
     },
     {
       title: 'A2 Bilona Ghee & Dairy',
-      caption: 'Hand-churned desi ghee & pure curd craft',
+      caption: 'Whole A2 curd hand-churned with wooden bilona in small batches for pure aroma.',
       href: '/shop?category=DAIRY',
       image: resolvePublicAsset('/images/hero-ghee-banner.jpg'),
-      badge: 'Vedic Bilona',
+      badge: 'Vedic Bilona Craft',
+      cta: 'Shop A2 Dairy',
     },
+  ];
+
+  const curatedTiles = [
     {
       title: 'Organic Vegetables',
       caption: 'Chemical-free morning field harvest',
@@ -631,67 +635,104 @@ export function WayOfLifeCategoryGrid({
       badge: 'Farm Picked',
     },
     {
-      title: 'Fresh Seasonal Fruits',
-      caption: 'Sun-ripened orchard fruits in season',
+      title: 'Seasonal Fruits',
+      caption: 'Naturally ripened orchard produce',
       href: '/shop?category=FRUITS',
       image: resolvePublicAsset('/images/cat-fruits.jpg'),
       badge: 'Orchard Fresh',
     },
     {
-      title: 'Prepaid Milk Saver Packs',
-      caption: 'Lock in extra savings on monthly litres',
+      title: 'Prepaid Saver Packs',
+      caption: 'Lock in extra monthly milk savings',
       href: '/#prepaid-packs',
       image: resolvePublicAsset('/images/hero-milk-banner.jpg'),
-      badge: 'Best Value',
+      badge: 'Family Value',
     },
     {
-      title: 'Farm Specials & Harvest',
-      caption: 'Explore the complete Organic HILLS™ store',
+      title: 'Full Farm Harvest',
+      caption: 'Browse all farm-direct essentials',
       href: '/shop',
       image: resolvePublicAsset('/images/hero-farm-morning.jpg'),
-      badge: 'Full Catalog',
+      badge: 'Complete Catalog',
     },
   ];
 
   return (
-    <section className="w-full bg-[#FFFFF0] py-14 sm:py-18">
+    <section className="w-full border-y border-[#EFE7DC] bg-[#FAF7F1] py-14 sm:py-20">
       <div className="mx-auto max-w-[1380px] px-4 sm:px-6">
         <div className="mx-auto max-w-2xl text-center">
-          <h2 className="oh-editorial-heading text-3xl sm:text-4xl">
+          <span className="oh-eyebrow">Curated Collections</span>
+          <h2 className="oh-editorial-heading mt-2 text-3xl sm:text-4xl">
             Explore the Organic HILLS™ Way of Life
           </h2>
-          <p className="mt-2 text-xs text-[#727373] sm:text-sm">
-            Wholesome Indian staples nurtured on ethical farms and brought straight to your kitchen.
+          <p className="mt-2 text-xs leading-relaxed text-[#6F6B66] sm:text-sm">
+            Wholesome Indian kitchen staples nurtured on ethical farms and brought directly to your
+            family table.
           </p>
         </div>
 
-        <div className="mt-9 grid grid-cols-2 gap-3.5 sm:gap-5 lg:grid-cols-3">
-          {tiles.map((tile) => (
-            <Link
-              key={tile.title}
-              href={tile.href}
-              className="group relative aspect-[4/3] overflow-hidden rounded-2xl bg-[#EFE3D4] shadow-soft transition duration-300 hover:-translate-y-1 hover:shadow-elevated sm:aspect-[16/11]"
-            >
-              <img
-                src={tile.image}
-                alt={tile.title}
-                className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
-              />
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
-              <span className="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-0.5 text-[10px] font-bold text-[#056340] shadow-sm backdrop-blur-sm sm:px-3 sm:py-1 sm:text-[11px]">
-                {tile.badge}
-              </span>
-              <div className="absolute inset-x-0 bottom-0 p-3.5 text-white sm:p-5">
-                <h3 className="font-display text-base font-medium italic leading-tight sm:text-2xl">
-                  {tile.title}
-                </h3>
-                <p className="mt-0.5 hidden text-xs text-white/85 sm:block">{tile.caption}</p>
-                <span className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#FFF0E0] transition group-hover:translate-x-1">
-                  Explore <ArrowRight className="h-3 w-3" />
+        {/* Asymmetric Editorial Bento: 2 Flagship Pillars + 4 Curated Collections */}
+        <div className="mt-10 space-y-4 sm:space-y-5">
+          <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
+            {flagshipTiles.map((tile) => (
+              <Link
+                key={tile.title}
+                href={tile.href}
+                className="group relative aspect-[16/10] overflow-hidden rounded-3xl bg-[#E8DFD3] shadow-[0_8px_28px_-10px_rgba(35,26,19,0.18)] ring-1 ring-inset ring-white/20 transition duration-500 hover:-translate-y-1 hover:shadow-elevated sm:aspect-[16/9]"
+              >
+                <img
+                  src={tile.image}
+                  alt={tile.title}
+                  className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.05]"
+                />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#101A15]/85 via-[#101A15]/25 to-transparent" />
+                <span className="absolute left-5 top-5 rounded-full border border-white/25 bg-black/30 px-3.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-white backdrop-blur-md">
+                  {tile.badge}
                 </span>
-              </div>
-            </Link>
-          ))}
+                <div className="absolute inset-x-0 bottom-0 p-6 text-white sm:p-8">
+                  <h3 className="font-display text-2xl font-medium italic leading-tight sm:text-3xl">
+                    {tile.title}
+                  </h3>
+                  <p className="mt-1.5 max-w-md text-xs leading-relaxed text-white/85 sm:text-sm">
+                    {tile.caption}
+                  </p>
+                  <span className="mt-4 inline-flex items-center gap-2 rounded-full bg-white/95 px-4 py-2 text-xs font-bold text-[#00422B] shadow-sm transition group-hover:bg-[#A03315] group-hover:text-white">
+                    {tile.cta}
+                    <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3.5 sm:gap-5 lg:grid-cols-4">
+            {curatedTiles.map((tile) => (
+              <Link
+                key={tile.title}
+                href={tile.href}
+                className="group relative aspect-[4/3.2] overflow-hidden rounded-2xl bg-[#E8DFD3] shadow-soft ring-1 ring-inset ring-white/15 transition duration-500 hover:-translate-y-1 hover:shadow-elevated"
+              >
+                <img
+                  src={tile.image}
+                  alt={tile.title}
+                  className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.06]"
+                />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#101A15]/82 via-[#101A15]/20 to-transparent" />
+                <span className="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-0.5 text-[10px] font-bold text-[#00422B] shadow-sm backdrop-blur-sm">
+                  {tile.badge}
+                </span>
+                <div className="absolute inset-x-0 bottom-0 p-4 text-white sm:p-5">
+                  <h3 className="font-display text-base font-medium italic leading-tight sm:text-xl">
+                    {tile.title}
+                  </h3>
+                  <p className="mt-0.5 hidden text-[11px] text-white/80 sm:block">{tile.caption}</p>
+                  <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-[#F6EDE4] transition group-hover:translate-x-1">
+                    Explore <ArrowRight className="h-3 w-3" />
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
         </div>
       </div>
     </section>
@@ -748,20 +789,21 @@ export function WherePurityMeetsCareSection({
   };
 
   return (
-    <section id="farm-catalog" className="w-full bg-white py-14 sm:py-18">
+    <section id="farm-catalog" className="w-full bg-white py-14 sm:py-20">
       <div className="mx-auto max-w-[1380px] px-4 sm:px-6">
         <div className="text-center">
-          <h2 className="oh-editorial-heading text-3xl sm:text-4xl">
+          <span className="oh-eyebrow">Direct From Our Farm</span>
+          <h2 className="oh-editorial-heading mt-2 text-3xl sm:text-4xl">
             Where Purity Meets Daily Care
           </h2>
-          <p className="mt-1.5 text-xs text-[#727373] sm:text-sm">
-            Browse by category — every item is freshly harvested and synced live with your account.
+          <p className="mt-1.5 text-xs text-[#6F6B66] sm:text-sm">
+            Browse by harvest category — every item is freshly packed and synced live with your account.
           </p>
         </div>
 
-        {/* Clean Underlined Tab Bar + Right Arrows */}
-        <div className="mt-7 flex flex-col items-center justify-between gap-4 border-b border-[#E8D9C6] pb-3 sm:flex-row">
-          <div className="no-scrollbar flex w-full items-center gap-6 overflow-x-auto sm:w-auto sm:justify-start">
+        {/* Sleek Pill Tab Bar + Controls */}
+        <div className="mt-8 flex flex-col items-center justify-between gap-4 border-b border-[#EFE7DC] pb-4 sm:flex-row">
+          <div className="no-scrollbar flex w-full items-center gap-1.5 overflow-x-auto rounded-full bg-[#FAF7F1] p-1 ring-1 ring-[#EAE0D3] sm:w-auto">
             {tabs.map((tab) => {
               const isActive = activeTab === tab.id;
               return (
@@ -776,59 +818,61 @@ export function WherePurityMeetsCareSection({
                     setActiveTab(tab.id);
                     if (scrollerRef.current) scrollerRef.current.scrollLeft = 0;
                   }}
-                  className={`relative shrink-0 pb-2 text-sm font-semibold transition ${
+                  className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold transition sm:text-[13px] ${
                     isActive
-                      ? 'text-[#056340]'
-                      : 'text-[#727373] hover:text-[#A03315]'
+                      ? 'bg-[#00422B] text-white shadow-sm'
+                      : 'text-[#52463D] hover:bg-white hover:text-[#056340]'
                   }`}
                 >
                   <span className="inline-flex items-center gap-1.5">
                     {tab.id === 'SAVED' ? (
-                      <Heart className={`h-3.5 w-3.5 ${isActive ? 'fill-[#A03315] text-[#A03315]' : ''}`} />
+                      <Heart className={`h-3.5 w-3.5 ${isActive ? 'fill-white text-white' : 'text-[#A03315]'}`} />
                     ) : null}
                     {tab.label}
                   </span>
-                  {isActive ? (
-                    <span className="absolute inset-x-0 -bottom-[13px] h-[2.5px] rounded-full bg-[#056340]" />
-                  ) : null}
                 </button>
               );
             })}
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={() => scrollTrack(-1)}
-              aria-label="Scroll category products left"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E8D9C6] bg-white text-[#056340] transition hover:border-[#056340] hover:bg-[#056340] hover:text-white"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
+            {tabProducts.length > 2 ? (
+              <button
+                type="button"
+                onClick={() => scrollTrack(-1)}
+                aria-label="Scroll category products left"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E6DDD2] bg-white text-[#00422B] transition hover:border-[#056340] hover:bg-[#056340] hover:text-white"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+            ) : null}
             <Link
               href={activeTab !== 'ALL' && activeTab !== 'SAVED' ? `/shop?category=${activeTab}` : '/shop'}
-              className="inline-flex h-9 items-center rounded-full border border-[#A03315] bg-white px-4 text-xs font-bold text-[#A03315] transition hover:bg-[#A03315] hover:text-white"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#A03315] bg-white px-4 text-xs font-bold text-[#A03315] transition hover:bg-[#A03315] hover:text-white"
             >
               View All
+              <ArrowRight className="h-3.5 w-3.5" />
             </Link>
-            <button
-              type="button"
-              onClick={() => scrollTrack(1)}
-              aria-label="Scroll category products right"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E8D9C6] bg-white text-[#056340] transition hover:border-[#056340] hover:bg-[#056340] hover:text-white"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
+            {tabProducts.length > 2 ? (
+              <button
+                type="button"
+                onClick={() => scrollTrack(1)}
+                aria-label="Scroll category products right"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E6DDD2] bg-white text-[#00422B] transition hover:border-[#056340] hover:bg-[#056340] hover:text-white"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            ) : null}
           </div>
         </div>
 
         {/* Product Track — Balanced Spotlight Layout when 1-2 items, Full Carousel when 3+ */}
         {tabProducts.length === 0 ? (
-          <div className="mt-8 rounded-2xl border border-[#E8D9C6] bg-[#FFFFF0] p-10 text-center">
-            <p className="oh-editorial-heading text-xl">
+          <div className="mt-8 rounded-3xl border border-[#EAE0D3] bg-[#FAF7F1] p-10 text-center">
+            <p className="oh-editorial-heading text-2xl">
               {activeTab === 'SAVED' ? 'No saved favorites yet' : 'Fresh Harvest Arriving Soon'}
             </p>
-            <p className="mt-1 text-xs text-[#727373]">
+            <p className="mt-1.5 text-xs text-[#6F6B66] sm:text-sm">
               {activeTab === 'SAVED'
                 ? 'Tap the heart on any farm product to keep your family essentials handy.'
                 : 'Explore All Harvest or start your daily A2 milk subscription.'}
@@ -836,13 +880,13 @@ export function WherePurityMeetsCareSection({
             <button
               type="button"
               onClick={() => setActiveTab('ALL')}
-              className="btn-terra mt-4 rounded-full px-5 py-2 text-xs font-bold"
+              className="btn-terra mt-5 rounded-full px-6 py-2.5 text-xs font-bold"
             >
               Show All Harvest
             </button>
           </div>
         ) : tabProducts.length <= 2 ? (
-          <div className="mt-7 grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-12">
             <div
               className={`grid grid-cols-1 gap-5 ${
                 tabProducts.length === 1
@@ -864,31 +908,38 @@ export function WherePurityMeetsCareSection({
               ))}
             </div>
 
-            {/* Balanced Editorial Harvest Companion Card (Eliminates Empty Right Void!) */}
+            {/* Refined Editorial Harvest Companion Card */}
             <div
-              className={`relative overflow-hidden rounded-3xl border border-[#E8D9C6] bg-[#FFFFF0] shadow-soft ${
+              className={`relative overflow-hidden rounded-3xl border border-[#EAE0D3] bg-[#FAF7F1] shadow-soft ${
                 tabProducts.length === 1 ? 'lg:col-span-8' : 'lg:col-span-5'
               }`}
             >
               <div className="grid h-full grid-cols-1 md:grid-cols-12">
                 <div className="flex flex-col justify-between space-y-5 p-6 sm:p-8 md:col-span-7">
                   <div className="space-y-3">
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E7F4EE] px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-[#056340]">
-                      <Leaf className="h-3.5 w-3.5" />
+                    <span className="oh-eyebrow">
+                      <Leaf className="h-3.5 w-3.5 text-[#056340]" />
                       Small-Batch Farm Craft
                     </span>
                     <h3 className="oh-editorial-heading text-2xl leading-tight sm:text-3xl">
                       Crafted Fresh in Small Batches Every Morning
                     </h3>
-                    <p className="text-xs leading-relaxed text-[#4E4C4A] sm:text-sm">
+                    <p className="text-xs leading-relaxed text-[#52463D] sm:text-sm">
                       We never stockpile warehouse shelves. Every jar of Vedic bilona A2 ghee and
                       every seasonal harvest basket is packed directly at our Gir farm and delivered
                       alongside your morning milk route.
                     </p>
-                    <ul className="space-y-1.5 pt-1 text-xs font-semibold text-[#00422B]">
-                      <li>▸ 100% single-origin indigenous Gir farm dairy</li>
-                      <li>▸ Zero synthetic preservatives, colours, or middlemen</li>
-                      <li>▸ Delivered chilled straight to your doorstep</li>
+                    <ul className="space-y-2 pt-1 text-xs font-semibold text-[#00422B]">
+                      {[
+                        '100% single-origin indigenous Gir farm dairy',
+                        'Zero synthetic preservatives, colours, or middlemen',
+                        'Delivered chilled straight to your doorstep',
+                      ].map((item) => (
+                        <li key={item} className="flex items-center gap-2">
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#056340]" />
+                          <span>{item}</span>
+                        </li>
+                      ))}
                     </ul>
                   </div>
 
@@ -902,7 +953,7 @@ export function WherePurityMeetsCareSection({
                     </Link>
                     <Link
                       href="/shop"
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[#056340] bg-white px-5 py-2.5 text-xs font-bold text-[#056340] hover:bg-[#056340] hover:text-white"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#056340] bg-white px-5 py-2.5 text-xs font-bold text-[#056340] transition hover:bg-[#056340] hover:text-white"
                     >
                       Explore Full Store
                     </Link>
@@ -921,7 +972,7 @@ export function WherePurityMeetsCareSection({
         ) : (
           <div
             ref={scrollerRef}
-            className="no-scrollbar mt-7 flex snap-x snap-mandatory gap-5 overflow-x-auto pb-2"
+            className="no-scrollbar mt-8 flex snap-x snap-mandatory gap-5 overflow-x-auto pb-2"
           >
             {tabProducts.map((product) => (
               <SignatureProductCard
@@ -946,57 +997,83 @@ export function WherePurityMeetsCareSection({
 export function WhyChoosePillarsSection() {
   const pillars = [
     {
+      num: '01',
+      tag: 'Lab Verified',
       icon: ShieldCheck,
       title: 'Zero Hormones & Adulterants',
-      body: 'Every batch is tested for purity — zero synthetic boosters, preservatives, or milk powder.',
+      body: 'Every morning batch is checked for natural purity — strictly zero synthetic boosters, preservatives, or milk powder.',
     },
     {
+      num: '02',
+      tag: 'Single-Origin Herd',
       icon: Sprout,
-      title: 'Fresh from Our Gir Farm',
-      body: 'Free-grazing indigenous Gir cows nourished on natural green fodder and clean water.',
+      title: 'Ethically Raised Gir Farm',
+      body: 'Free-grazing indigenous Gir cows nourished on mineral-rich green fodder, clean water, and open-pasture care.',
     },
     {
+      num: '03',
+      tag: '4°C Cold Chain',
       icon: ThermometerSnowflake,
       title: 'Unprocessed & Rapid-Chilled',
-      body: 'Cooled to 4°C within hours of dawn milking to preserve natural enzymes and creaminess.',
+      body: 'Cooled to 4°C within two hours of dawn milking to protect natural enzymes, aroma, and rich thick malai.',
     },
     {
+      num: '04',
+      tag: 'Zero Hidden Fees',
       icon: Receipt,
       title: 'Transparent Monthly Billing',
-      body: 'Check every morning delivery on your calendar and settle one simple monthly statement.',
+      body: 'Track every doorstep delivery on your live milk calendar and settle one itemized monthly statement effortlessly.',
     },
   ];
 
   return (
-    <section className="w-full border-y border-[#E8D9C6]/70 bg-white py-12 sm:py-16">
+    <section className="w-full border-y border-[#EFE7DC] bg-[#FAF7F1] py-14 sm:py-20">
       <div className="mx-auto max-w-[1380px] px-4 sm:px-6">
-        <div className="text-center">
-          <h2 className="oh-editorial-heading text-3xl sm:text-4xl">
-            Why Choose Organic HILLS™?
-          </h2>
-          <p className="mt-1.5 text-xs text-[#727373] sm:text-sm">
-            Honest dairy farming rooted in tradition, care, and complete household transparency.
+        <div className="flex flex-col items-start justify-between gap-4 md:flex-row md:items-end">
+          <div className="max-w-xl space-y-2">
+            <span className="oh-eyebrow">The Organic HILLS™ Standard</span>
+            <h2 className="oh-editorial-heading text-3xl sm:text-4xl">
+              Why Families Trust Our Farm Every Morning
+            </h2>
+          </div>
+          <p className="max-w-md text-xs leading-relaxed text-[#6F6B66] sm:text-sm">
+            Honest Indian dairy farming rooted in Vedic care, single-origin traceability, and
+            complete household transparency.
           </p>
         </div>
 
-        <div className="mt-9 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {pillars.map((pillar) => {
-            const Icon = pillar.icon;
-            return (
-              <div
-                key={pillar.title}
-                className="flex flex-col items-center rounded-2xl border border-[#E8D9C6]/80 bg-[#FFFFF0]/60 px-5 py-7 text-center transition hover:border-[#A03315]/60 hover:bg-white hover:shadow-soft"
-              >
-                <div className="flex h-14 w-14 items-center justify-center rounded-full border border-[#A03315]/30 bg-[#FDF2EE] text-[#A03315]">
-                  <Icon className="h-6 w-6 stroke-[1.75]" />
+        {/* Architectural Hairline-Divided 4-Pillar Editorial Strip */}
+        <div className="mt-9 overflow-hidden rounded-3xl border border-[#EAE0D3] bg-white shadow-[0_6px_28px_-10px_rgba(35,26,19,0.08)]">
+          <div className="grid grid-cols-1 divide-y divide-[#EFE7DC] sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
+            {pillars.map((pillar, idx) => {
+              const Icon = pillar.icon;
+              return (
+                <div
+                  key={pillar.title}
+                  className={`group relative flex flex-col justify-between p-6 transition duration-300 hover:bg-[#FAF7F1]/70 sm:p-7 ${
+                    idx >= 2 ? 'sm:border-t sm:border-[#EFE7DC] lg:border-t-0' : ''
+                  } ${idx % 2 === 1 ? 'sm:border-l sm:border-[#EFE7DC] lg:border-l-0' : ''}`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="font-display text-3xl font-light italic text-[#D9C7B4] transition group-hover:text-[#A03315]">
+                        {pillar.num}
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#EAE0D3] bg-[#FAF7F1] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#00422B]">
+                        <Icon className="h-3 w-3 text-[#A03315]" />
+                        {pillar.tag}
+                      </span>
+                    </div>
+                    <h3 className="mt-5 font-display text-lg font-medium leading-snug text-[#00422B]">
+                      {pillar.title}
+                    </h3>
+                    <p className="mt-2 text-xs leading-relaxed text-[#655E57]">{pillar.body}</p>
+                  </div>
+                  <div className="mt-6 h-[2px] w-8 rounded-full bg-[#E6DDD2] transition-all duration-300 group-hover:w-14 group-hover:bg-[#A03315]" />
                 </div>
-                <h3 className="mt-4 font-display text-lg font-semibold text-[#101010]">
-                  {pillar.title}
-                </h3>
-                <p className="mt-2 text-xs leading-relaxed text-[#727373]">{pillar.body}</p>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       </div>
     </section>
@@ -1031,27 +1108,44 @@ export function A2GheeEditorialSplitSection({
 
   const progressPercent = Math.round(((activeIdx + 1) / safeCount) * 100);
 
+  const bilonaSteps = [
+    { step: '01', label: 'Whole A2 Curd', note: 'Slow-cultured overnight' },
+    { step: '02', label: 'Wooden Bilona', note: 'Hand-churned at dawn' },
+    { step: '03', label: 'Golden Simmer', note: 'Small-batch granular ghee' },
+  ];
+
   return (
-    <section className="w-full bg-[#FFF0E0] py-14 sm:py-20">
-      <div className="mx-auto grid max-w-[1380px] grid-cols-1 items-center gap-8 px-4 sm:px-6 lg:grid-cols-12 lg:gap-12">
-        {/* Left Story + Mini Product Carousel */}
+    <section className="w-full bg-[#F6EDE4] py-16 sm:py-20">
+      <div className="mx-auto grid max-w-[1380px] grid-cols-1 items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:gap-12">
+        {/* Left Story + Craft Steps + Product Highlights */}
         <div className="space-y-6 lg:col-span-6">
           <div className="space-y-3">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#A03315]/25 bg-white/85 px-3.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#A03315]">
+            <span className="oh-eyebrow">
               <Sparkles className="h-3.5 w-3.5" />
-              Vedic Bilona Craft
+              Vedic Bilona Heritage
             </span>
-            <h2 className="oh-editorial-heading text-3xl leading-tight sm:text-[42px]">
+            <h2 className="oh-editorial-heading text-3xl leading-[1.15] sm:text-[42px]">
               The Organic HILLS™ A2 Ghee &amp; Dairy Collection
             </h2>
-            <p className="text-sm leading-relaxed text-[#3E3935]">
-              Crafted the slow, timeless way — whole A2 Gir cow milk is cultured into rich curd,
-              hand-churned with a wooden bilona at dawn, and gently simmered until golden, aromatic
-              ghee emerges. Pure nourishment for every Indian kitchen.
+            <p className="text-sm leading-relaxed text-[#4E463F]">
+              Crafted the slow, timeless way — whole Gir cow A2 milk is cultured into rich curd,
+              hand-churned with a traditional wooden bilona at dawn, and gently simmered until
+              golden, aromatic ghee emerges.
             </p>
           </div>
 
-          {/* Compact White Mini-Cards */}
+          {/* 3-Step Artisanal Process Strip */}
+          <div className="grid grid-cols-3 gap-2.5 rounded-2xl border border-[#E6D5C3] bg-white/75 p-3.5 backdrop-blur-sm">
+            {bilonaSteps.map((s) => (
+              <div key={s.step} className="space-y-0.5 border-r border-[#EAE0D3] pr-2 last:border-r-0 last:pr-0">
+                <span className="font-display text-xs font-bold italic text-[#A03315]">{s.step}</span>
+                <p className="text-xs font-bold text-[#00422B]">{s.label}</p>
+                <p className="text-[10px] leading-snug text-[#6F6B66]">{s.note}</p>
+              </div>
+            ))}
+          </div>
+
+          {/* Refined Product Highlight Cards */}
           {visiblePair.length > 0 ? (
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               {visiblePair.map((prod) => {
@@ -1060,38 +1154,44 @@ export function A2GheeEditorialSplitSection({
                 return (
                   <div
                     key={prod.id}
-                    className="flex items-center gap-3.5 rounded-2xl border border-[#A03315]/45 bg-white p-3.5 shadow-soft"
+                    className="group flex items-center gap-3.5 rounded-2xl border border-[#E6D5C3] bg-white p-3.5 shadow-soft transition hover:border-[#A03315]/50 hover:shadow-elevated"
                   >
                     <button
                       type="button"
                       onClick={() => onOpenDetail(prod)}
-                      className="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-[#EFE3D4]"
+                      className="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-[#F2EBE1]"
                     >
-                      <img src={imgSrc} alt={prod.name} className="h-full w-full object-cover" />
+                      <img
+                        src={imgSrc}
+                        alt={prod.name}
+                        className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                      />
                     </button>
                     <div className="min-w-0 flex-1">
                       <button
                         type="button"
                         onClick={() => onOpenDetail(prod)}
-                        className="block w-full truncate text-left font-display text-sm font-semibold italic text-[#056340] hover:text-[#A03315]"
+                        className="block w-full truncate text-left font-display text-[15px] font-medium text-[#00422B] hover:text-[#A03315]"
                       >
                         {prod.name}
                       </button>
-                      <p className="mt-0.5 text-xs font-bold tabular-nums text-[#101010]">
-                        From {prod.priceFormatted}
-                      </p>
-                      <p className="text-[10px] text-[#727373]">{prod.unitLabel}</p>
+                      <div className="mt-0.5 flex items-baseline gap-1.5">
+                        <span className="text-sm font-extrabold tabular-nums text-[#161514]">
+                          {prod.priceFormatted}
+                        </span>
+                        <span className="text-[10px] font-medium text-[#7A746E]">{prod.unitLabel}</span>
+                      </div>
                       <button
                         type="button"
                         disabled={prod.stockQty <= 0}
                         onClick={() => onAddToCart(prod)}
-                        className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-[#A03315] underline decoration-[#A03315]/60 underline-offset-4 transition hover:text-[#056340] disabled:opacity-40"
+                        className="mt-2.5 inline-flex items-center gap-1 rounded-full bg-[#FAF7F1] px-3 py-1 text-[11px] font-bold text-[#A03315] ring-1 ring-[#A03315]/30 transition hover:bg-[#A03315] hover:text-white disabled:opacity-40"
                       >
                         {prod.stockQty <= 0
-                          ? 'Restocking Soon'
+                          ? 'Restocking'
                           : qty > 0
-                            ? `In Basket (${qty}) · + Add`
-                            : 'Add To Cart'}
+                            ? `In Cart (${qty}) · +1`
+                            : '+ Add to Cart'}
                       </button>
                     </div>
                   </div>
@@ -1100,22 +1200,22 @@ export function A2GheeEditorialSplitSection({
             </div>
           ) : null}
 
-          {/* Terracotta Progress Bar & Controls */}
+          {/* Progress Bar + Carousel Controls + CTA */}
           <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
             <div className="flex flex-1 items-center gap-3">
-              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#E8D9C6]">
+              <div className="h-1 flex-1 overflow-hidden rounded-full bg-[#DFCEBC]">
                 <div
                   className="h-full rounded-full bg-[#A03315] transition-all duration-300"
                   style={{ width: `${progressPercent}%` }}
                 />
               </div>
-              {featured.length > 1 ? (
+              {featured.length > 2 ? (
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => setSlideIdx((i) => (i - 1 + safeCount) % safeCount)}
                     aria-label="Previous dairy highlight"
-                    className="flex h-8 w-8 items-center justify-center rounded-full border border-[#A03315]/40 bg-white text-[#A03315] transition hover:bg-[#A03315] hover:text-white"
+                    className="flex h-9 w-9 items-center justify-center rounded-full border border-[#D8C4AF] bg-white text-[#00422B] transition hover:border-[#A03315] hover:bg-[#A03315] hover:text-white"
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </button>
@@ -1123,7 +1223,7 @@ export function A2GheeEditorialSplitSection({
                     type="button"
                     onClick={() => setSlideIdx((i) => (i + 1) % safeCount)}
                     aria-label="Next dairy highlight"
-                    className="flex h-8 w-8 items-center justify-center rounded-full border border-[#A03315]/40 bg-white text-[#A03315] transition hover:bg-[#A03315] hover:text-white"
+                    className="flex h-9 w-9 items-center justify-center rounded-full border border-[#D8C4AF] bg-white text-[#00422B] transition hover:border-[#A03315] hover:bg-[#A03315] hover:text-white"
                   >
                     <ChevronRight className="h-4 w-4" />
                   </button>
@@ -1133,7 +1233,7 @@ export function A2GheeEditorialSplitSection({
 
             <Link
               href="/shop?category=DAIRY"
-              className="btn-terra inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-xs font-bold"
+              className="btn-terra inline-flex items-center gap-2 rounded-full px-6 py-2.5 text-xs font-bold shadow-soft"
             >
               Explore All A2 Dairy
               <ArrowRight className="h-3.5 w-3.5" />
@@ -1141,16 +1241,29 @@ export function A2GheeEditorialSplitSection({
           </div>
         </div>
 
-        {/* Right Heritage Illustration */}
+        {/* Right Framed Editorial Heritage Illustration */}
         <div className="lg:col-span-6">
-          <div className="relative overflow-hidden rounded-3xl border border-[#A03315]/30 bg-white shadow-elevated">
-            <img
-              src={resolvePublicAsset('/images/bilona-story-illustration.jpg')}
-              alt="Traditional Indian wooden bilona churning A2 Gir cow curd in an earthen matka"
-              className="aspect-[4/3] w-full object-cover"
-            />
-            <div className="absolute bottom-4 left-4 rounded-full bg-white/95 px-4 py-1.5 text-xs font-bold text-[#056340] shadow-md backdrop-blur-sm">
-              || सर्वे संतु निरामया || · Pure A2 Tradition
+          <div className="relative overflow-hidden rounded-3xl border border-[#E0CEBC] bg-white p-2.5 shadow-elevated">
+            <div className="relative overflow-hidden rounded-[20px]">
+              <img
+                src={resolvePublicAsset('/images/bilona-story-illustration.jpg')}
+                alt="Traditional Indian wooden bilona churning A2 Gir cow curd in an earthen matka"
+                className="aspect-[4/3] w-full object-cover"
+              />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1A130D]/60 via-transparent to-transparent" />
+              <div className="absolute bottom-4 left-4 right-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/25 bg-[#00422B]/85 px-4 py-3 text-white backdrop-blur-md">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#E8C478]">
+                    || सर्वे संतु निरामया ||
+                  </p>
+                  <p className="text-xs font-semibold text-white/95">
+                    30+ Litres of Whole Gir A2 Milk → 1 Litre Pure Bilona Ghee
+                  </p>
+                </div>
+                <span className="rounded-full bg-white/15 px-3 py-1 text-[10px] font-bold text-[#F6EDE4]">
+                  Small Batch
+                </span>
+              </div>
             </div>
           </div>
         </div>
@@ -1174,16 +1287,16 @@ export function BrandPromiseMarqueeRibbon({ cutoffLabel }: { cutoffLabel: string
     phrases.map((text, idx) => (
       <span
         key={`${prefix}-${idx}`}
-        className="inline-flex items-center gap-6 px-4 font-display text-lg font-medium italic text-white/95 sm:text-2xl"
+        className="inline-flex items-center gap-6 px-4 font-display text-base font-medium italic tracking-wide text-white/95 sm:text-xl"
       >
         <span>{text}</span>
-        <span className="h-1.5 w-1.5 rounded-full bg-[#FFF0E0]" aria-hidden="true" />
+        <span className="h-1.5 w-1.5 rounded-full bg-[#E8C478]" aria-hidden="true" />
       </span>
     ));
 
   return (
     <section
-      className="w-full overflow-hidden bg-[#056340] py-4 sm:py-5"
+      className="w-full overflow-hidden border-y border-white/10 bg-[#00422B] py-4"
       aria-label="Organic HILLS purity promises"
     >
       <div className="animate-oh-marquee flex w-max items-center whitespace-nowrap">
@@ -1203,98 +1316,137 @@ export function MilkSubscriptionSpotlightSection({
   milkPouches: PublicCatalogResponse['milkPouches'];
   cutoffLabel: string;
 }) {
+  const ritualSteps = [
+    { num: '01', label: 'Choose Daily Pack', detail: 'Pick 500 ml, 1 L, or family pouches' },
+    { num: '02', label: `Edit Before ${cutoffLabel}`, detail: 'Pause trips or add litres in 1 tap' },
+    { num: '03', label: '5:30 AM Doorstep Drop', detail: 'Chilled drop + transparent monthly bill' },
+  ];
+
   return (
-    <section id="milk-pouches" className="w-full bg-white py-14 sm:py-18">
+    <section id="milk-pouches" className="w-full bg-white py-14 sm:py-20">
       <div className="mx-auto max-w-[1380px] px-4 sm:px-6">
-        <div className="overflow-hidden rounded-3xl border border-[#A03315]/50 bg-[#FFFFF0] shadow-elevated lg:grid lg:grid-cols-12">
-          {/* Left Hero Photography */}
-          <div className="relative lg:col-span-6">
-            <img
-              src={resolvePublicAsset('/images/milk-doorstep-delivery.jpg')}
-              alt="Fresh Organic HILLS Gir cow A2 milk delivered at sunrise"
-              className="h-full min-h-[280px] w-full object-cover"
-            />
-            <div className="absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-full bg-[#056340]/95 px-3.5 py-1.5 text-xs font-bold text-white shadow-md backdrop-blur-sm">
-              <Sunrise className="h-3.5 w-3.5 text-[#FFF0E0]" />
-              5:30 AM – 7:30 AM Quiet Doorstep Drop
+        <div className="overflow-hidden rounded-3xl border border-[#EAE0D3] bg-[#FAF7F1] shadow-elevated">
+          <div className="lg:grid lg:grid-cols-12">
+            {/* Left Full-Bleed Dawn Photography with Floating Verification Pill */}
+            <div className="relative lg:col-span-6">
+              <img
+                src={resolvePublicAsset('/images/milk-doorstep-delivery.jpg')}
+                alt="Fresh Organic HILLS Gir cow A2 milk delivered at sunrise"
+                className="h-full min-h-[300px] w-full object-cover"
+              />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#002819]/75 via-transparent to-transparent" />
+              <div className="absolute bottom-5 left-5 right-5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/20 bg-[#00422B]/88 px-4 py-3 text-white backdrop-blur-md">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/15 text-[#E8C478]">
+                    <Sunrise className="h-4 w-4" />
+                  </span>
+                  <div className="leading-tight">
+                    <p className="text-xs font-bold text-white">5:30 AM – 7:30 AM Quiet Drop</p>
+                    <p className="text-[11px] text-emerald-100/85">
+                      Rapid-chilled to 4°C at our Gir farm within 2 hours of milking
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Right Editorial Subscription Panel */}
+            <div className="flex flex-col justify-center space-y-6 p-6 sm:p-10 lg:col-span-6">
+              <div className="space-y-2.5">
+                <span className="oh-eyebrow">
+                  <Droplets className="h-3.5 w-3.5 text-[#056340]" />
+                  Daily Morning Subscription
+                </span>
+                <h2 className="oh-editorial-heading text-3xl leading-[1.15] sm:text-4xl">
+                  Farm-Fresh Gir Cow A2 Milk, Tailored to Your Calendar
+                </h2>
+                <p className="text-xs leading-relaxed text-[#52463D] sm:text-sm">
+                  Set your everyday household quantity once. Add extra pouches when guests visit or
+                  pause deliveries for travel with a single tap — billed honestly once a month.
+                </p>
+              </div>
+
+              {/* Clean Lucide Check Grid */}
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {[
+                  '100% Pure Indigenous A2 Milk',
+                  'Rapid-Chilled Within 2 Hours',
+                  `Flexible Pause Before ${cutoffLabel}`,
+                  'Zero Delivery Fee on Daily Milk',
+                ].map((point) => (
+                  <div
+                    key={point}
+                    className="flex items-center gap-2 text-xs font-semibold text-[#00422B]"
+                  >
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[#056340]" />
+                    <span>{point}</span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Interactive Live Milk Pouch Rate Cards */}
+              {milkPouches.length > 0 ? (
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {milkPouches.slice(0, 4).map((pouch) => {
+                    const litres = pouch.volumeMl / 1000;
+                    const perLitreMinor =
+                      litres > 0 ? Math.round(pouch.priceMinor / litres) : pouch.priceMinor;
+                    return (
+                      <Link
+                        key={pouch.id}
+                        href="/milk-plan"
+                        className="group flex items-center justify-between rounded-2xl border border-[#EAE0D3] bg-white px-4 py-3 shadow-sm transition hover:border-[#056340] hover:shadow-soft"
+                      >
+                        <div>
+                          <p className="text-xs font-bold text-[#00422B] group-hover:text-[#A03315]">
+                            {pouch.name}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-[#6F6B66]">
+                            {litres.toFixed(1).replace(/\.0$/, '')} L ·{' '}
+                            {formatInrFromMinor(perLitreMinor)}/L
+                          </p>
+                        </div>
+                        <span className="text-base font-extrabold tabular-nums text-[#A03315]">
+                          {pouch.priceFormatted}
+                        </span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              ) : null}
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <Link
+                  href="/milk-plan"
+                  className="btn-terra inline-flex min-h-[46px] items-center gap-2 rounded-full px-7 py-2.5 text-sm font-bold shadow-soft"
+                >
+                  <CalendarDays className="h-4 w-4" />
+                  Configure Daily Plan
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+                <a
+                  href="#prepaid-packs"
+                  className="inline-flex min-h-[46px] items-center gap-2 rounded-full border border-[#056340]/40 bg-white px-5 py-2.5 text-sm font-bold text-[#056340] transition hover:border-[#056340] hover:bg-[#056340] hover:text-white"
+                >
+                  View Saver Packs
+                </a>
+              </div>
             </div>
           </div>
 
-          {/* Right Milk Subscription Buy-Box */}
-          <div className="flex flex-col justify-center space-y-5 p-6 sm:p-10 lg:col-span-6">
-            <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E7F4EE] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#056340]">
-                <Droplets className="h-3.5 w-3.5" />
-                Daily Morning Subscription
-              </span>
-              <h2 className="oh-editorial-heading mt-2.5 text-3xl leading-tight sm:text-4xl">
-                Farm-Fresh Gir Cow A2 Milk
-              </h2>
-              <p className="mt-2 text-xs leading-relaxed text-[#4E4C4A] sm:text-sm">
-                Start a flexible daily calendar tailored for your family. Add extra litres for
-                guests or mark vacation days with one tap — billed honestly once a month.
-              </p>
-            </div>
-
-            {/* 2x2 Green Triangle Checklist */}
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {[
-                '100% Pure Indigenous A2 Milk',
-                'Rapid-Chilled Within 2 Hours',
-                `Flexible Pause Before ${cutoffLabel}`,
-                'Zero Delivery Fee on Daily Milk',
-              ].map((point) => (
-                <div key={point} className="flex items-start gap-2 text-xs font-semibold text-[#101010]">
-                  <span className="mt-0.5 text-[#056340]" aria-hidden="true">
-                    ▸
-                  </span>
-                  <span>{point}</span>
+          {/* Integrated 3-Step Morning Ritual Strip */}
+          <div className="grid grid-cols-1 divide-y divide-[#EAE0D3] border-t border-[#EAE0D3] bg-white/80 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+            {ritualSteps.map((step) => (
+              <div key={step.num} className="flex items-center gap-3.5 px-6 py-4">
+                <span className="font-display text-2xl font-light italic text-[#A03315]">
+                  {step.num}
+                </span>
+                <div className="leading-snug">
+                  <p className="text-xs font-bold text-[#00422B]">{step.label}</p>
+                  <p className="text-[11px] text-[#6F6B66]">{step.detail}</p>
                 </div>
-              ))}
-            </div>
-
-            {/* Live Milk Pouch Prices */}
-            {milkPouches.length > 0 ? (
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {milkPouches.slice(0, 4).map((pouch) => {
-                  const litres = pouch.volumeMl / 1000;
-                  const perLitreMinor =
-                    litres > 0 ? Math.round(pouch.priceMinor / litres) : pouch.priceMinor;
-                  return (
-                    <div
-                      key={pouch.id}
-                      className="flex items-center justify-between rounded-xl border border-[#056340]/25 bg-white px-3.5 py-2.5 shadow-sm"
-                    >
-                      <div>
-                        <p className="text-xs font-bold text-[#00422B]">{pouch.name}</p>
-                        <p className="text-[11px] text-[#727373]">
-                          {litres.toFixed(1).replace(/\.0$/, '')} L · {formatInrFromMinor(perLitreMinor)}/L
-                        </p>
-                      </div>
-                      <span className="text-sm font-extrabold tabular-nums text-[#A03315]">
-                        {pouch.priceFormatted}
-                      </span>
-                    </div>
-                  );
-                })}
               </div>
-            ) : null}
-
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <Link
-                href="/milk-plan"
-                className="btn-terra inline-flex min-h-[44px] items-center gap-2 rounded-full px-6 py-2.5 text-sm font-bold shadow-soft"
-              >
-                Subscribe Daily
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-              <a
-                href="#prepaid-packs"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[#056340] bg-white px-5 py-2.5 text-sm font-bold text-[#056340] transition hover:bg-[#056340] hover:text-white"
-              >
-                Prepaid Saver Packs
-              </a>
-            </div>
+            ))}
           </div>
         </div>
       </div>
@@ -1305,35 +1457,37 @@ export function MilkSubscriptionSpotlightSection({
 export function ImpactProofNumbersStrip({ cutoffLabel }: { cutoffLabel: string }) {
   const shortCutoff = cutoffLabel.replace(/\s*IST$/i, '');
   const stats = [
-    { icon: Award, value: '100%', label: 'Pure Indigenous A2 Gir Herd' },
-    { icon: Sunrise, value: '5:30 AM', label: 'Quiet Dawn Doorstep Drop' },
-    { icon: ShieldCheck, value: 'Zero', label: 'Preservatives or Hormones' },
-    { icon: Clock, value: shortCutoff, label: 'Flexible Evening Cutoff' },
-    { icon: ThermometerSnowflake, value: '2 Hrs', label: 'Farm-to-Chill Cold Chain' },
-    { icon: Leaf, value: 'Direct', label: 'Farm-to-Family Sourcing' },
+    { icon: Award, value: '100%', label: 'Indigenous A2 Gir Herd' },
+    { icon: Sunrise, value: '5:30 AM', label: 'Quiet Dawn Delivery' },
+    { icon: ShieldCheck, value: '0%', label: 'Hormones or Additives' },
+    { icon: Clock, value: shortCutoff, label: 'Flexible Edit Cutoff' },
+    { icon: ThermometerSnowflake, value: '< 2 Hrs', label: 'Farm-to-4°C Chilling' },
+    { icon: Leaf, value: 'Direct', label: 'Zero Middlemen Chain' },
   ];
 
   return (
     <section className="w-full bg-white py-6 sm:py-10">
       <div className="mx-auto max-w-[1380px] px-4 sm:px-6">
-        <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
-          {stats.map((stat) => {
-            const Icon = stat.icon;
-            return (
-              <div
-                key={stat.label}
-                className="flex flex-col items-center justify-center rounded-2xl border border-[#056340] bg-white px-3 py-5 text-center shadow-soft transition hover:-translate-y-0.5 hover:bg-[#FFFFF0]"
-              >
-                <Icon className="h-5 w-5 text-[#A03315]" />
-                <p className="mt-2 font-display text-2xl font-bold text-[#056340] sm:text-3xl">
-                  {stat.value}
-                </p>
-                <p className="mt-1 text-[11px] font-semibold leading-snug text-[#4E4C4A]">
-                  {stat.label}
-                </p>
-              </div>
-            );
-          })}
+        <div className="overflow-hidden rounded-3xl bg-[#00422B] shadow-elevated ring-1 ring-white/10">
+          <div className="grid grid-cols-2 divide-x divide-y divide-white/10 sm:grid-cols-3 lg:grid-cols-6 lg:divide-y-0">
+            {stats.map((stat) => {
+              const Icon = stat.icon;
+              return (
+                <div
+                  key={stat.label}
+                  className="flex flex-col items-center justify-center px-4 py-6 text-center transition hover:bg-white/[0.04]"
+                >
+                  <Icon className="h-4 w-4 text-[#E8C478]/90" />
+                  <p className="mt-2 font-display text-2xl font-medium tracking-tight text-white sm:text-[28px]">
+                    {stat.value}
+                  </p>
+                  <p className="mt-1 text-[11px] font-medium leading-snug text-emerald-100/80">
+                    {stat.label}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
     </section>
@@ -1342,63 +1496,65 @@ export function ImpactProofNumbersStrip({ cutoffLabel }: { cutoffLabel: string }
 
 export function DualPromoSpotlightCards() {
   return (
-    <section className="w-full bg-white py-10 sm:py-14">
+    <section className="w-full bg-white py-10 sm:py-16">
       <div className="mx-auto grid max-w-[1380px] grid-cols-1 gap-5 px-4 sm:px-6 md:grid-cols-2">
         {/* Card 1: Pure A2 Bilona Ghee */}
-        <div className="group relative overflow-hidden rounded-3xl border border-[#A03315]/40 bg-[#FFF0E0] shadow-soft">
+        <div className="group relative overflow-hidden rounded-3xl bg-[#1A130D] shadow-[0_12px_32px_-12px_rgba(35,26,19,0.25)] ring-1 ring-inset ring-white/15">
           <div className="relative aspect-[16/10] w-full overflow-hidden">
             <img
               src={resolvePublicAsset('/images/hero-ghee-banner.jpg')}
               alt="Pure A2 Gir Cow Bilona Ghee in golden glass jar"
-              className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+              className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.05]"
             />
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1A130D]/90 via-[#1A130D]/30 to-transparent" />
+            <span className="absolute left-6 top-6 rounded-full border border-white/25 bg-black/30 px-3.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#E8C478] backdrop-blur-md">
+              Small-Batch Artisanal
+            </span>
             <div className="absolute inset-x-0 bottom-0 p-6 text-white sm:p-8">
-              <span className="inline-block rounded-full bg-[#A03315] px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-white">
-                Small-Batch Artisanal
-              </span>
-              <h3 className="mt-2 font-display text-2xl font-medium italic sm:text-3xl">
+              <h3 className="font-display text-2xl font-medium italic leading-tight sm:text-3xl">
                 Pure A2 Gir Cow Bilona Ghee
               </h3>
-              <p className="mt-1 max-w-md text-xs text-white/90 sm:text-sm">
-                Cultured curd churned at sunrise for rich aroma, golden grain, and everyday vitality.
+              <p className="mt-1.5 max-w-md text-xs leading-relaxed text-white/85 sm:text-sm">
+                Cultured whole-milk curd churned at sunrise for rich aroma, golden grain, and
+                everyday vitality.
               </p>
               <Link
                 href="/shop?category=DAIRY"
-                className="btn-terra mt-4 inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-xs font-bold"
+                className="btn-terra mt-5 inline-flex items-center gap-2 rounded-full px-6 py-2.5 text-xs font-bold shadow-md"
               >
                 Explore A2 Ghee
-                <ArrowRight className="h-3.5 w-3.5" />
+                <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
               </Link>
             </div>
           </div>
         </div>
 
         {/* Card 2: Prepaid Milk Saver Packs */}
-        <div className="group relative overflow-hidden rounded-3xl border border-[#056340]/40 bg-[#FFFFF0] shadow-soft">
+        <div className="group relative overflow-hidden rounded-3xl bg-[#002819] shadow-[0_12px_32px_-12px_rgba(0,66,43,0.28)] ring-1 ring-inset ring-white/15">
           <div className="relative aspect-[16/10] w-full overflow-hidden">
             <img
               src={resolvePublicAsset('/images/hero-farm-morning.jpg')}
               alt="Organic HILLS sunrise farm pastures and fresh milk savings"
-              className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+              className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.05]"
             />
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#00422B]/88 via-[#00422B]/30 to-transparent" />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#002819]/92 via-[#002819]/35 to-transparent" />
+            <span className="absolute left-6 top-6 rounded-full border border-white/25 bg-black/30 px-3.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#E8C478] backdrop-blur-md">
+              Household Value
+            </span>
             <div className="absolute inset-x-0 bottom-0 p-6 text-white sm:p-8">
-              <span className="inline-block rounded-full bg-white/95 px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-[#056340]">
-                Household Savings
-              </span>
-              <h3 className="mt-2 font-display text-2xl font-medium italic sm:text-3xl">
+              <h3 className="font-display text-2xl font-medium italic leading-tight sm:text-3xl">
                 Prepaid Milk Saver Packs
               </h3>
-              <p className="mt-1 max-w-md text-xs text-white/90 sm:text-sm">
-                Prepay your monthly milk litres to unlock instant savings and seamless wallet credits.
+              <p className="mt-1.5 max-w-md text-xs leading-relaxed text-white/85 sm:text-sm">
+                Prepay your monthly milk litres to unlock instant wallet bonus credits and locked
+                farm rates.
               </p>
               <a
                 href="#prepaid-packs"
-                className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-xs font-bold text-[#056340] shadow-sm transition hover:bg-[#FFF0E0]"
+                className="mt-5 inline-flex items-center gap-2 rounded-full bg-white px-6 py-2.5 text-xs font-bold text-[#00422B] shadow-md transition hover:bg-[#F6EDE4]"
               >
                 View Saver Packs
-                <ArrowRight className="h-3.5 w-3.5" />
+                <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
               </a>
             </div>
           </div>
@@ -1451,172 +1607,198 @@ export function InteractiveFarmBasketBuilder({
   };
 
   return (
-    <section className="w-full bg-white py-14 sm:py-18">
-      <div className="mx-auto max-w-[1380px] space-y-6 px-4 sm:px-6">
-        <div className="mx-auto max-w-2xl text-center">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FDF2EE] px-3.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#A03315]">
-            <ShoppingBasket className="h-3.5 w-3.5" />
-            Custom Harvest Combo
-          </span>
-          <h2 className="oh-editorial-heading mt-2 text-3xl sm:text-4xl">
-            Create Your Own Farm Basket
-          </h2>
-          <p className="mt-1.5 text-xs text-[#727373] sm:text-sm">
-            Pick up to 3 fresh farm favorites below and drop them into your basket in a single tap.
+    <section className="w-full border-t border-[#EFE7DC] bg-white py-14 sm:py-20">
+      <div className="mx-auto max-w-[1380px] px-4 sm:px-6">
+        <div className="flex flex-col items-start justify-between gap-3 md:flex-row md:items-end">
+          <div className="max-w-xl space-y-2">
+            <span className="oh-eyebrow">
+              <ShoppingBasket className="h-3.5 w-3.5" />
+              Curate Your Morning Box
+            </span>
+            <h2 className="oh-editorial-heading text-3xl sm:text-4xl">
+              Build Your Custom Farm Basket
+            </h2>
+          </div>
+          <p className="max-w-md text-xs leading-relaxed text-[#6F6B66] sm:text-sm">
+            Select up to 3 fresh farm essentials on the left and drop your personalized harvest box
+            straight into your cart in one click.
           </p>
         </div>
 
-        {/* Top Selectable Compact Product Strip */}
-        <div className="no-scrollbar flex gap-3.5 overflow-x-auto pb-2">
-          {available.slice(0, 10).map((prod) => {
-            const imgSrc = resolveProductDisplayImage(prod);
-            const pickedCount = slots.filter((s) => s?.id === prod.id).length;
-            return (
-              <div
-                key={prod.id}
-                className="flex w-[190px] shrink-0 flex-col justify-between rounded-2xl border border-[#E8D9C6] bg-white p-3 shadow-soft transition hover:border-[#A03315]/70"
-              >
-                <div>
-                  <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-[#EFE3D4]">
-                    <img src={imgSrc} alt={prod.name} className="h-full w-full object-cover" />
-                    {pickedCount > 0 ? (
-                      <span className="absolute right-2 top-2 inline-flex h-6 min-w-[24px] items-center justify-center rounded-full bg-[#056340] px-1.5 text-[10px] font-extrabold text-white shadow">
-                        ×{pickedCount}
-                      </span>
-                    ) : null}
-                  </div>
-                  <p className="mt-2.5 line-clamp-1 font-display text-sm font-medium italic text-[#056340]">
-                    {prod.name}
-                  </p>
-                  <p className="text-[11px] text-[#727373]">{prod.unitLabel}</p>
-                  <p className="mt-1 text-sm font-extrabold tabular-nums text-[#101010]">
-                    {prod.priceFormatted}
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => handlePickProduct(prod)}
-                  className="btn-terra mt-3 inline-flex w-full items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-bold"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Add To Basket
-                </button>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Bottom Peach "Your Healthy Farm Basket" Live Slot Summary */}
-        <div className="rounded-3xl border border-[#A03315]/55 bg-[#FFF0E0] p-5 shadow-soft sm:p-7">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <div>
-              <h3 className="oh-editorial-heading text-2xl">Your Healthy Farm Basket</h3>
-              <p className="text-xs text-[#4E4C4A]">
-                {summary.itemCount === 0
-                  ? 'Tap any product above to fill your 3-item farm basket.'
-                  : summary.isComplete
-                    ? 'Your 3-item farm basket is complete and ready to add to cart!'
-                    : `${summary.itemCount} of ${summary.maxSlots} slots filled — pick ${summary.maxSlots - summary.itemCount} more or add now.`}
-              </p>
-            </div>
-            <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-[#056340] shadow-sm">
-              <Check className="h-3.5 w-3.5" />
-              {summary.itemCount} / {summary.maxSlots} Picked
-            </span>
-          </div>
-
-          {/* Progress Rule */}
-          <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-white/80">
-            <div
-              className="h-full rounded-full bg-[#A03315] transition-all duration-300"
-              style={{ width: `${Math.max(8, summary.fillPercent)}%` }}
-            />
-          </div>
-
-          {/* 3 Visual Slots */}
-          <div className="mt-5 grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-            {slots.map((item, idx) => {
-              if (!item) {
-                return (
-                  <div
-                    key={`slot-empty-${idx}`}
-                    className="flex min-h-[86px] items-center justify-center rounded-2xl border-2 border-dashed border-[#A03315]/30 bg-white/60 px-4 py-3 text-center"
-                  >
-                    <p className="text-xs font-semibold text-[#727373]">
-                      Basket Slot {idx + 1} · Pick an item above
-                    </p>
-                  </div>
-                );
-              }
-              const imgSrc = resolveStoreMediaUrl(item.imageUrl);
+        {/* Split-Column Harvest Basket Studio */}
+        <div className="mt-9 grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+          {/* Left: Clean Selectable Farm Product Grid */}
+          <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:col-span-7">
+            {available.slice(0, 6).map((prod) => {
+              const imgSrc = resolveProductDisplayImage(prod);
+              const pickedCount = slots.filter((s) => s?.id === prod.id).length;
               return (
                 <div
-                  key={`slot-filled-${idx}-${item.id}`}
-                  className="flex items-center gap-3 rounded-2xl border border-[#A03315]/45 bg-white p-3 shadow-sm"
+                  key={prod.id}
+                  className={`group flex flex-col justify-between overflow-hidden rounded-2xl border bg-white p-3 transition duration-200 ${
+                    pickedCount > 0
+                      ? 'border-[#056340] shadow-soft ring-1 ring-[#056340]/15'
+                      : 'border-[#EAE0D3] hover:border-[#C9B39B] hover:shadow-soft'
+                  }`}
                 >
-                  <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-[#EFE3D4]">
-                    {imgSrc ? (
-                      <img src={imgSrc} alt={item.name} className="h-full w-full object-cover" />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center text-[#056340]">
-                        <Leaf className="h-5 w-5" />
-                      </div>
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-bold text-[#101010]">{item.name}</p>
-                    <p className="text-[11px] text-[#727373]">{item.unitLabel}</p>
-                    <p className="mt-0.5 text-xs font-extrabold tabular-nums text-[#056340]">
-                      {item.priceFormatted}
+                  <div>
+                    <div className="relative aspect-[4/3.2] w-full overflow-hidden rounded-xl bg-[#F2EBE1]">
+                      <img
+                        src={imgSrc}
+                        alt={prod.name}
+                        className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                      />
+                      {pickedCount > 0 ? (
+                        <span className="absolute right-2 top-2 inline-flex h-6 min-w-[24px] items-center justify-center rounded-full bg-[#00422B] px-1.5 text-[10px] font-bold text-white shadow">
+                          ×{pickedCount}
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="mt-2.5 line-clamp-1 font-display text-[15px] font-medium text-[#00422B]">
+                      {prod.name}
                     </p>
+                    <div className="mt-0.5 flex items-baseline justify-between gap-1">
+                      <span className="text-sm font-extrabold tabular-nums text-[#161514]">
+                        {prod.priceFormatted}
+                      </span>
+                      <span className="truncate text-[10px] font-medium text-[#7A746E]">
+                        {prod.unitLabel}
+                      </span>
+                    </div>
                   </div>
+
                   <button
                     type="button"
-                    onClick={() => handleRemoveSlot(idx)}
-                    aria-label={`Remove ${item.name} from basket slot ${idx + 1}`}
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#FDF2EE] text-[#A03315] hover:bg-[#A03315] hover:text-white"
+                    onClick={() => handlePickProduct(prod)}
+                    className={`mt-3 inline-flex w-full items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-bold transition ${
+                      pickedCount > 0
+                        ? 'bg-[#E7F4EE] text-[#056340] hover:bg-[#056340] hover:text-white'
+                        : 'btn-terra'
+                    }`}
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <Plus className="h-3.5 w-3.5" />
+                    {pickedCount > 0 ? 'Add Another' : 'Add to Box'}
                   </button>
                 </div>
               );
             })}
           </div>
 
-          {/* Basket Total & CTA */}
-          <div className="mt-5 flex flex-col justify-between gap-4 border-t border-[#A03315]/20 pt-4 sm:flex-row sm:items-center">
-            <div className="flex flex-wrap items-baseline gap-3">
+          {/* Right: Sticky Editorial Basket Summary Card */}
+          <div className="rounded-3xl border border-[#EAE0D3] bg-[#FAF7F1] p-6 shadow-elevated lg:sticky lg:top-24 lg:col-span-5">
+            <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#727373]">
-                  Estimated Basket Total
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#A03315]">
+                  Custom Harvest Box
                 </p>
-                <p className="text-2xl font-extrabold tabular-nums text-[#101010]">
-                  {formatInrFromMinor(summary.totalMinor)}
-                </p>
+                <h3 className="oh-editorial-heading mt-0.5 text-2xl">Your Farm Basket</h3>
               </div>
-              {summary.savingsMinor > 0 ? (
-                <span className="rounded-full bg-[#056340] px-3 py-1 text-[11px] font-bold text-white">
-                  You Save {formatInrFromMinor(summary.savingsMinor)}
-                </span>
-              ) : null}
-              {addedBanner ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-xs font-bold text-[#056340] shadow-sm">
-                  <Check className="h-3.5 w-3.5" />
-                  Added to your cart!
-                </span>
-              ) : null}
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-bold text-[#00422B] ring-1 ring-[#EAE0D3]">
+                <Check className="h-3.5 w-3.5 text-[#056340]" />
+                {summary.itemCount} / {summary.maxSlots}
+              </span>
             </div>
 
-            <button
-              type="button"
-              disabled={summary.itemCount === 0}
-              onClick={handleAddBundle}
-              className="btn-terra inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full px-7 py-2.5 text-sm font-bold shadow-soft disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              <ShoppingBasket className="h-4 w-4" />
-              Add Basket to Cart ({summary.itemCount})
-            </button>
+            <p className="mt-1.5 text-xs text-[#655E57]">
+              {summary.itemCount === 0
+                ? 'Select any fresh products on the left to build your 3-item farm box.'
+                : summary.isComplete
+                  ? 'All 3 slots filled — your harvest basket is ready to add to cart.'
+                  : `${summary.itemCount} of ${summary.maxSlots} items selected — add ${summary.maxSlots - summary.itemCount} more or checkout now.`}
+            </p>
+
+            {/* Sleek Progress Meter */}
+            <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-[#E6DDD2]">
+              <div
+                className="h-full rounded-full bg-[#056340] transition-all duration-300"
+                style={{ width: `${summary.itemCount === 0 ? 4 : summary.fillPercent}%` }}
+              />
+            </div>
+
+            {/* 3 Clean Numbered Slot Rows */}
+            <div className="mt-5 space-y-2.5">
+              {slots.map((item, idx) => {
+                if (!item) {
+                  return (
+                    <div
+                      key={`slot-empty-${idx}`}
+                      className="flex min-h-[68px] items-center gap-3 rounded-2xl border border-dashed border-[#D6C6B4] bg-white/60 px-4 py-2.5"
+                    >
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F6EDE4] font-display text-xs font-bold italic text-[#A03315]">
+                        0{idx + 1}
+                      </span>
+                      <p className="text-xs font-medium text-[#7A746E]">
+                        Empty slot — pick a farm product
+                      </p>
+                    </div>
+                  );
+                }
+                const imgSrc = resolveProductDisplayImage(item);
+                return (
+                  <div
+                    key={`slot-filled-${idx}-${item.id}`}
+                    className="flex items-center gap-3 rounded-2xl border border-[#EAE0D3] bg-white p-2.5 shadow-sm"
+                  >
+                    <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-[#F2EBE1]">
+                      <img src={imgSrc} alt={item.name} className="h-full w-full object-cover" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-bold text-[#161514]">{item.name}</p>
+                      <p className="text-[11px] text-[#6F6B66]">
+                        {item.unitLabel} ·{' '}
+                        <strong className="tabular-nums text-[#056340]">
+                          {item.priceFormatted}
+                        </strong>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveSlot(idx)}
+                      aria-label={`Remove ${item.name} from basket slot ${idx + 1}`}
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#FAF7F1] text-[#6F6B66] transition hover:bg-[#A03315] hover:text-white"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Summary Total & Full-Width CTA */}
+            <div className="mt-5 space-y-3 border-t border-[#EAE0D3] pt-4">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#6F6B66]">
+                  Basket Total
+                </span>
+                <div className="flex items-center gap-2">
+                  {summary.savingsMinor > 0 ? (
+                    <span className="rounded-full bg-[#E7F4EE] px-2.5 py-0.5 text-[10px] font-bold text-[#056340]">
+                      Save {formatInrFromMinor(summary.savingsMinor)}
+                    </span>
+                  ) : null}
+                  <span className="text-2xl font-extrabold tabular-nums text-[#161514]">
+                    {formatInrFromMinor(summary.totalMinor)}
+                  </span>
+                </div>
+              </div>
+
+              {addedBanner ? (
+                <div className="flex items-center justify-center gap-1.5 rounded-xl bg-[#E7F4EE] px-3 py-2 text-xs font-bold text-[#00422B]">
+                  <Check className="h-3.5 w-3.5 text-[#056340]" />
+                  Basket items added to your cart!
+                </div>
+              ) : null}
+
+              <button
+                type="button"
+                disabled={summary.itemCount === 0}
+                onClick={handleAddBundle}
+                className="btn-terra inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full px-6 py-2.5 text-sm font-bold shadow-soft disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <ShoppingBasket className="h-4 w-4" />
+                Add Basket to Cart ({summary.itemCount})
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -1679,33 +1861,53 @@ export function VoicesCustomerStoryCarousel({ reviews }: { reviews: PublicReview
   }, [reviews]);
 
   const [idx, setIdx] = useState(0);
-  const current = stories[idx % stories.length] ?? FALLBACK_VOICES[0];
+  const activeIdx = stories.length > 0 ? idx % stories.length : 0;
+
+  useEffect(() => {
+    if (stories.length <= 1) return;
+    const timer = window.setTimeout(() => {
+      setIdx((prev) => (prev + 1) % stories.length);
+    }, 6200);
+    return () => window.clearTimeout(timer);
+  }, [stories.length, activeIdx]);
+
+  const current = stories[activeIdx] ?? FALLBACK_VOICES[0];
   if (!current) return null;
 
   return (
-    <section className="w-full bg-white py-12 sm:py-16">
+    <section className="w-full border-t border-[#EFE7DC] bg-[#FAF7F1] py-14 sm:py-20">
       <div className="mx-auto max-w-[1380px] px-4 sm:px-6">
-        <div className="text-center">
-          <h2 className="oh-editorial-heading text-3xl sm:text-4xl">
+        <div className="mx-auto max-w-2xl text-center">
+          <span className="oh-eyebrow">Household Stories</span>
+          <h2 className="oh-editorial-heading mt-2 text-3xl sm:text-4xl">
             The Voices of Organic HILLS™
           </h2>
-          <p className="mt-1.5 text-xs text-[#727373] sm:text-sm">
-            Stories from households who wake up to pure farm milk and honest organic food every day.
+          <p className="mt-1.5 text-xs text-[#6F6B66] sm:text-sm">
+            Real families who wake up to pure farm milk and honest organic food every morning.
           </p>
         </div>
 
-        <div className="mt-8 overflow-hidden rounded-3xl border border-[#A03315]/75 bg-[#FFF0E0] shadow-soft lg:grid lg:grid-cols-12">
-          <div className="lg:col-span-5">
+        <div className="mt-9 overflow-hidden rounded-3xl border border-[#EAE0D3] bg-white shadow-elevated lg:grid lg:grid-cols-12">
+          <div className="relative lg:col-span-5">
             <img
               src={current.photoUrl}
               alt={current.author}
-              className="h-full min-h-[260px] max-h-[380px] w-full object-cover"
+              className="h-full min-h-[260px] max-h-[400px] w-full object-cover transition-all duration-500"
             />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
+            <span className="absolute bottom-4 left-4 rounded-full bg-white/95 px-3.5 py-1 text-[11px] font-bold text-[#00422B] shadow-sm backdrop-blur-sm">
+              Verified Organic HILLS™ Household
+            </span>
           </div>
 
-          <div className="flex flex-col justify-between p-6 sm:p-10 lg:col-span-7">
-            <div className="space-y-4">
-              <div className="flex items-center gap-1 text-amber-500">
+          <div className="relative flex flex-col justify-between p-7 sm:p-10 lg:col-span-7 lg:p-12">
+            <Quote
+              className="pointer-events-none absolute right-8 top-8 h-14 w-14 text-[#F2E7DA]"
+              aria-hidden="true"
+            />
+
+            <div className="relative space-y-5">
+              <div className="flex items-center gap-1 text-[#D49A2A]">
                 {[1, 2, 3, 4, 5].map((star) => (
                   <Star
                     key={star}
@@ -1713,35 +1915,52 @@ export function VoicesCustomerStoryCarousel({ reviews }: { reviews: PublicReview
                   />
                 ))}
               </div>
-              <blockquote className="font-display text-xl font-medium italic leading-relaxed text-[#00422B] sm:text-2xl">
+              <blockquote className="font-display text-xl font-normal italic leading-relaxed text-[#00422B] sm:text-[26px]">
                 &ldquo;{current.quote}&rdquo;
               </blockquote>
             </div>
 
-            <div className="mt-7 flex items-center justify-between gap-4 border-t border-[#A03315]/20 pt-5">
+            <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#EFE7DC] pt-5">
               <div>
-                <p className="text-sm font-extrabold text-[#101010]">{current.author}</p>
-                <p className="text-xs font-medium text-[#727373]">{current.subtitle}</p>
+                <p className="text-sm font-bold text-[#161514]">{current.author}</p>
+                <p className="text-xs font-medium text-[#6F6B66]">{current.subtitle}</p>
               </div>
 
               {stories.length > 1 ? (
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setIdx((p) => (p - 1 + stories.length) % stories.length)}
-                    aria-label="Previous customer story"
-                    className="flex h-10 w-10 items-center justify-center rounded-full border border-[#A03315]/45 bg-white text-[#A03315] transition hover:bg-[#A03315] hover:text-white"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIdx((p) => (p + 1) % stories.length)}
-                    aria-label="Next customer story"
-                    className="flex h-10 w-10 items-center justify-center rounded-full border border-[#A03315]/45 bg-white text-[#A03315] transition hover:bg-[#A03315] hover:text-white"
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
+                <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-1.5">
+                    {stories.map((story, sIdx) => (
+                      <button
+                        key={story.id}
+                        type="button"
+                        onClick={() => setIdx(sIdx)}
+                        aria-label={`Read story by ${story.author}`}
+                        className={`h-1.5 rounded-full transition-all ${
+                          sIdx === activeIdx
+                            ? 'w-6 bg-[#056340]'
+                            : 'w-1.5 bg-[#D8C8B8] hover:bg-[#A03315]'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setIdx((p) => (p - 1 + stories.length) % stories.length)}
+                      aria-label="Previous customer story"
+                      className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E6DDD2] bg-white text-[#00422B] transition hover:border-[#A03315] hover:bg-[#A03315] hover:text-white"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIdx((p) => (p + 1) % stories.length)}
+                      aria-label="Next customer story"
+                      className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E6DDD2] bg-white text-[#00422B] transition hover:border-[#A03315] hover:bg-[#A03315] hover:text-white"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
               ) : null}
             </div>

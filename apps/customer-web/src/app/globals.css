@@ -9,8 +9,8 @@
   --bg-surface: #FFFFFF;
   --bg-subtle: #F6F3EC;
   --bg-cream: #F5EFE6;
-  --bg-ivory: #FFFFF0;
-  --bg-peach: #FFF0E0;
+  --bg-ivory: #FAF7F1;
+  --bg-peach: #F6EDE4;
   --bg-sky: #A2C4ED;
   --brand-forest: #00422B;
   --brand-primary: #056340;
@@ -21,9 +21,10 @@
   --brand-brown: #4A3525;
   --brand-brown-soft: #F4ECE6;
   --brand-accent: #C88A2B;
-  --text-primary: #101010;
+  --brand-gold: #E8C478;
+  --text-primary: #161514;
   --text-secondary: #52463D;
-  --text-muted: #727373;
+  --text-muted: #6F6B66;
   --border-subtle: #E6DDD2;
 }
 
@@ -108,5 +109,16 @@ body {
   font-style: italic;
   font-weight: 500;
   color: #056340;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
+}
+
+.oh-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #a03315;
 }

@@ -110,7 +110,7 @@ export function HowDailyMilkWorksSection({ cutoffLabel }: { cutoffLabel: string 
           return (
             <div
               key={step.num}
-              className="group relative rounded-2xl border border-[#E8D9C6] bg-[#FFFFF0] p-5 transition duration-300 hover:-translate-y-0.5 hover:border-[#A03315]/50 hover:bg-white hover:shadow-soft"
+              className="group relative rounded-2xl border border-[#EAE0D3] bg-[#FAF7F1] p-5 transition duration-300 hover:-translate-y-0.5 hover:border-[#A03315]/50 hover:bg-white hover:shadow-soft"
             >
               <div className="flex items-center justify-between">
                 <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#FDF2EE] text-[#A03315] transition group-hover:bg-[#A03315] group-hover:text-white">
@@ -157,7 +157,7 @@ export function FarmPurityPromiseSection() {
   ];
 
   return (
-    <section className="overflow-hidden rounded-3xl border border-[#A03315]/45 bg-[#FFF0E0]/60 shadow-soft">
+    <section className="overflow-hidden rounded-3xl border border-[#EAE0D3] bg-[#F6EDE4]/70 shadow-soft">
       <div className="grid grid-cols-1 items-center lg:grid-cols-12">
         <div className="relative h-72 sm:h-96 lg:col-span-5 lg:h-full">
           <img
@@ -167,7 +167,7 @@ export function FarmPurityPromiseSection() {
           />
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#00422B]/80 via-transparent to-transparent" />
           <div className="absolute bottom-4 left-4 right-4 rounded-2xl border border-white/25 bg-[#00422B]/90 p-3.5 text-white backdrop-blur-md">
-            <div className="flex items-center gap-2 text-xs font-bold text-[#FFF0E0]">
+            <div className="flex items-center gap-2 text-xs font-bold text-[#E8C478]">
               <ShieldCheck className="h-4 w-4 shrink-0" />
               <span>|| सर्वे संतु निरामया ||</span>
             </div>
@@ -219,84 +219,99 @@ export function HomeFaqAccordion({ faqs }: { faqs: FaqItemPublic[] }) {
   const [openId, setOpenId] = useState<string | null>(items[0]?.id ?? null);
 
   return (
-    <section id="faqs" className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-12">
-      {/* Left 4-Column Editorial Title + Terracotta Contact CTA */}
-      <div className="space-y-4 lg:sticky lg:top-24 lg:col-span-4">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FDF2EE] px-3.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#A03315]">
-          <HelpCircle className="h-3.5 w-3.5" />
-          Common Questions
-        </span>
-        <h2 className="oh-editorial-heading text-3xl leading-tight sm:text-[40px]">
-          Frequently Asked Questions
-        </h2>
-        <p className="text-sm leading-relaxed text-[#727373]">
-          Have a question about morning delivery timings, pausing your milk calendar, or A2 bilona
-          ghee batches? Our farm support desk is one tap away.
-        </p>
-        <div className="flex flex-wrap items-center gap-3 pt-1">
-          <Link
-            href="/support"
-            className="btn-terra inline-flex items-center gap-2 rounded-full px-6 py-3 text-xs font-bold shadow-soft sm:text-sm"
-          >
-            Contact Us
-            <ArrowRight className="h-4 w-4" />
-          </Link>
-          <Link
-            href="/delivery-areas"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#056340] underline underline-offset-4 hover:text-[#A03315]"
-          >
-            Check Delivery Areas
-          </Link>
+    <section id="faqs" className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12">
+      {/* Left 4-Column Sticky Editorial Title + Concierge Card */}
+      <div className="space-y-5 lg:sticky lg:top-24 lg:col-span-4">
+        <div className="space-y-2.5">
+          <span className="oh-eyebrow">
+            <HelpCircle className="h-3.5 w-3.5" />
+            Common Questions
+          </span>
+          <h2 className="oh-editorial-heading text-3xl leading-[1.15] sm:text-[40px]">
+            Frequently Asked Questions
+          </h2>
+          <p className="text-xs leading-relaxed text-[#6F6B66] sm:text-sm">
+            Everything you need to know about sunrise milk deliveries, pausing your calendar, A2
+            bilona ghee batches, and monthly billing.
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-[#EAE0D3] bg-[#FAF7F1] p-5 shadow-soft">
+          <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#00422B]">
+            Farm Support Concierge
+          </p>
+          <p className="mt-1.5 text-xs leading-relaxed text-[#52463D]">
+            Need help setting up your daily delivery calendar or checking pincode availability? Our
+            team responds promptly every day.
+          </p>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <Link
+              href="/support"
+              className="btn-terra inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-xs font-bold shadow-sm"
+            >
+              Contact Help Desk
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+            <Link
+              href="/delivery-areas"
+              className="inline-flex items-center gap-1 text-xs font-bold text-[#056340] underline decoration-[#056340]/40 underline-offset-4 transition hover:text-[#A03315]"
+            >
+              Check Areas
+            </Link>
+          </div>
         </div>
       </div>
 
-      {/* Right 8-Column Clean Rounded Accordion Cards */}
-      <div className="space-y-3 lg:col-span-8">
-        {items.slice(0, 8).map((faq) => {
-          const isOpen = openId === faq.id;
-          return (
-            <div
-              key={faq.id}
-              className={`rounded-2xl border bg-white transition ${
-                isOpen
-                  ? 'border-[#00422B] shadow-soft'
-                  : 'border-[#E8D9C6] hover:border-[#056340]/50'
-              }`}
-            >
-              <button
-                type="button"
-                aria-expanded={isOpen}
-                onClick={() => setOpenId(isOpen ? null : faq.id)}
-                className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left sm:px-6"
+      {/* Right 8-Column Architectural Hairline Accordion */}
+      <div className="overflow-hidden rounded-3xl border border-[#EAE0D3] bg-white shadow-soft lg:col-span-8">
+        <div className="divide-y divide-[#EFE7DC]">
+          {items.slice(0, 8).map((faq, idx) => {
+            const isOpen = openId === faq.id;
+            return (
+              <div
+                key={faq.id}
+                className={`transition-colors ${isOpen ? 'bg-[#FAF7F1]/80' : 'bg-white hover:bg-[#FAF7F1]/40'}`}
               >
-                <div>
-                  {faq.category ? (
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#A03315]">
-                      {faq.category}
-                    </span>
-                  ) : null}
-                  <p className="mt-0.5 font-display text-base font-medium text-[#101010] sm:text-lg">
-                    {faq.question}
-                  </p>
-                </div>
-                <span
-                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition ${
-                    isOpen
-                      ? 'bg-[#056340] text-white'
-                      : 'border border-[#056340]/30 bg-[#FFFFF0] text-[#056340]'
-                  }`}
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpenId(isOpen ? null : faq.id)}
+                  className="flex w-full items-start justify-between gap-4 px-5 py-5 text-left sm:px-7"
                 >
-                  {isOpen ? <Minus className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-                </span>
-              </button>
-              {isOpen ? (
-                <div className="border-t border-[#E8D9C6]/80 px-5 pb-5 pt-3.5 text-xs leading-relaxed text-[#4E4C4A] sm:px-6 sm:text-sm">
-                  {faq.answer}
-                </div>
-              ) : null}
-            </div>
-          );
-        })}
+                  <div className="flex items-start gap-3.5">
+                    <span className="mt-0.5 hidden font-display text-sm font-medium italic text-[#BFA992] sm:inline">
+                      0{idx + 1}
+                    </span>
+                    <div>
+                      {faq.category ? (
+                        <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#A03315]">
+                          {faq.category}
+                        </span>
+                      ) : null}
+                      <p className="mt-0.5 font-display text-base font-medium leading-snug text-[#00422B] sm:text-lg">
+                        {faq.question}
+                      </p>
+                    </div>
+                  </div>
+                  <span
+                    className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition ${
+                      isOpen
+                        ? 'bg-[#00422B] text-white'
+                        : 'border border-[#E6DDD2] bg-[#FAF7F1] text-[#00422B]'
+                    }`}
+                  >
+                    {isOpen ? <Minus className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+                  </span>
+                </button>
+                {isOpen ? (
+                  <div className="px-5 pb-5 pt-0 text-xs leading-relaxed text-[#52463D] sm:pl-[62px] sm:pr-7 sm:text-sm">
+                    {faq.answer}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
       </div>
     </section>
   );

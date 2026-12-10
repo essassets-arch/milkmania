@@ -788,33 +788,33 @@ export function CustomerReviewsSection({
 
   return (
     <section id="customer-reviews" className="space-y-6">
-      {/* GauNeeti-Style Clean White Summary Banner */}
-      <div className="flex flex-col justify-between gap-4 rounded-3xl border border-[#E8D9C6] bg-white p-5 shadow-soft sm:flex-row sm:items-center sm:p-6">
-        <div className="flex flex-wrap items-center gap-4">
+      {/* Refined Editorial Summary Banner */}
+      <div className="flex flex-col justify-between gap-5 rounded-3xl border border-[#EAE0D3] bg-white p-6 shadow-soft sm:flex-row sm:items-center sm:p-7">
+        <div className="flex flex-wrap items-center gap-5">
           {avgRating ? (
-            <div className="flex items-center gap-3 rounded-2xl border border-[#E8D9C6] bg-[#FFFFF0] px-4 py-2.5">
-              <span className="font-display text-3xl font-bold tabular-nums text-[#056340]">
+            <div className="flex items-center gap-3.5 rounded-2xl border border-[#EAE0D3] bg-[#FAF7F1] px-4 py-3">
+              <span className="font-display text-3xl font-semibold tabular-nums text-[#00422B]">
                 {avgRating}
               </span>
               <div>
                 <div className="flex items-center gap-0.5">
                   {[1, 2, 3, 4, 5].map((s) => (
-                    <Star key={s} className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                    <Star key={s} className="h-3.5 w-3.5 fill-[#D49A2A] text-[#D49A2A]" />
                   ))}
                 </div>
-                <p className="text-[11px] font-semibold text-[#727373]">
+                <p className="mt-0.5 text-[11px] font-semibold text-[#6F6B66]">
                   {totalVerifiedCount} verified {totalVerifiedCount === 1 ? 'review' : 'reviews'}
                 </p>
               </div>
             </div>
           ) : null}
           <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#A03315]">
-              Loved Across Neighbourhoods
-            </span>
-            <h2 className="oh-editorial-heading text-2xl sm:text-3xl">Customer Reviews</h2>
-            <p className="text-xs text-[#727373] sm:text-sm">
-              Honest feedback, fresh malai photos, and official farm team replies.
+            <span className="oh-eyebrow">Loved Across Neighbourhoods</span>
+            <h2 className="oh-editorial-heading mt-1 text-2xl sm:text-3xl">
+              Verified Customer Reviews
+            </h2>
+            <p className="mt-0.5 text-xs text-[#6F6B66] sm:text-sm">
+              Honest household feedback, fresh malai photos, and official farm team replies.
             </p>
           </div>
         </div>
@@ -822,7 +822,7 @@ export function CustomerReviewsSection({
         <div className="flex flex-wrap items-center gap-2.5">
           <Link
             href="/reviews"
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-[#E8D9C6] bg-white px-4 py-2.5 text-xs font-bold text-[#101010] transition hover:border-[#056340] hover:text-[#056340] sm:text-sm"
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-[#E6DDD2] bg-white px-5 py-2.5 text-xs font-bold text-[#00422B] transition hover:border-[#056340] hover:bg-[#FAF7F1] sm:text-sm"
           >
             View All Reviews
             <ArrowRight className="h-3.5 w-3.5" />
@@ -830,7 +830,7 @@ export function CustomerReviewsSection({
           <button
             type="button"
             onClick={handleOpenComposer}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#101010] px-5 py-2.5 text-xs font-bold text-white shadow-soft transition hover:bg-[#056340] sm:text-sm"
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#00422B] px-5 py-2.5 text-xs font-bold text-white shadow-soft transition hover:bg-[#056340] sm:text-sm"
           >
             <MessageSquarePlus className="h-4 w-4" />
             {composerOpen ? 'Close Form' : 'Write a Review'}
@@ -980,16 +980,16 @@ export function CustomerReviewsSection({
             return (
               <div
                 key={rev.id}
-                className="flex flex-col justify-between space-y-3 rounded-2xl border border-[#A03315]/35 bg-white p-5 shadow-soft transition hover:-translate-y-0.5 hover:shadow-elevated"
+                className="flex flex-col justify-between space-y-3 rounded-2xl border border-[#EAE0D3] bg-white p-5 shadow-[0_2px_14px_rgba(35,26,19,0.04)] transition duration-300 hover:-translate-y-0.5 hover:border-[#C9B39B] hover:shadow-elevated"
               >
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FFF0E0] font-display text-sm font-bold text-[#A03315]">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F6EDE4] font-display text-sm font-bold text-[#A03315]">
                         {initial}
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-[#101010]">
+                        <p className="truncate text-sm font-bold text-[#161514]">
                           {rev.customerName}
                         </p>
                         <p className="text-[10px] font-semibold text-[#056340]">
@@ -1002,7 +1002,7 @@ export function CustomerReviewsSection({
                         <Star
                           key={idx}
                           className={`h-3.5 w-3.5 ${
-                            idx < rev.rating ? 'fill-amber-400 text-amber-400' : 'text-stone-300'
+                            idx < rev.rating ? 'fill-[#D49A2A] text-[#D49A2A]' : 'text-stone-300'
                           }`}
                         />
                       ))}
