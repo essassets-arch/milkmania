@@ -987,78 +987,141 @@ export function WhyChoosePillarsSection() {
   const pillars = [
     {
       num: '01',
-      tag: 'Lab Verified',
+      proof: 'Every morning batch purity-checked',
       icon: ShieldCheck,
       title: 'Zero Hormones & Adulterants',
-      body: 'Every morning batch is checked for natural purity — strictly zero synthetic boosters, preservatives, or milk powder.',
+      body: 'Strictly single-origin raw purity with zero synthetic boosters, preservatives, water dilution, or milk powder.',
     },
     {
       num: '02',
-      tag: 'Single-Origin Herd',
+      proof: '100% open-pasture Gir herd',
       icon: Sprout,
       title: 'Ethically Raised Gir Farm',
-      body: 'Free-grazing indigenous Gir cows nourished on mineral-rich green fodder, clean water, and open-pasture care.',
+      body: 'Free-grazing indigenous Gir cows nourished on mineral-rich green fodder, fresh water, and compassionate daily care.',
     },
     {
       num: '03',
-      tag: '4°C Cold Chain',
+      proof: 'Rapid-chilled to 4°C within 2 hrs',
       icon: ThermometerSnowflake,
       title: 'Unprocessed & Rapid-Chilled',
-      body: 'Cooled to 4°C within two hours of dawn milking to protect natural enzymes, aroma, and rich thick malai.',
+      body: 'Cooled directly at the farm right after dawn milking to lock in natural enzymes, aroma, and rich thick malai.',
     },
     {
       num: '04',
-      tag: 'Zero Hidden Fees',
+      proof: 'Live calendar & monthly PDF bill',
       icon: Receipt,
       title: 'Transparent Monthly Billing',
-      body: 'Track every doorstep delivery on your live milk calendar and settle one itemized monthly statement effortlessly.',
+      body: 'Review every morning delivery on your synced calendar and settle one clear, itemized monthly statement.',
     },
   ];
 
   return (
-    <section className="w-full border-y border-[#EFE7DC] bg-[#FAF7F1] py-14 sm:py-20">
-      <div className="mx-auto max-w-[1380px] px-4 sm:px-6">
-        <div className="flex flex-col items-start justify-between gap-4 md:flex-row md:items-end">
-          <div className="max-w-xl space-y-2">
-            <span className="oh-eyebrow">The Organic HILLS™ Standard</span>
-            <h2 className="oh-editorial-heading text-3xl sm:text-4xl">
-              Why Families Trust Our Farm Every Morning
-            </h2>
-          </div>
-          <p className="max-w-md text-xs leading-relaxed text-[#3F3A35] sm:text-sm">
-            Honest Indian dairy farming rooted in Vedic care, single-origin traceability, and
-            complete household transparency.
-          </p>
-        </div>
+    <section className="relative w-full overflow-hidden bg-gradient-to-br from-[#003321] via-[#02442D] to-[#00291B] py-16 text-white sm:py-24">
+      {/* Subtle warm ambient depth glow */}
+      <div
+        className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-[#E8C478]/[0.07] blur-3xl"
+        aria-hidden="true"
+      />
+      <div
+        className="pointer-events-none absolute -bottom-24 -left-24 h-80 w-80 rounded-full bg-[#A03315]/[0.09] blur-3xl"
+        aria-hidden="true"
+      />
 
-        {/* Architectural Hairline-Divided 4-Pillar Editorial Strip */}
-        <div className="mt-9 overflow-hidden rounded-3xl border border-[#EAE0D3] bg-white shadow-[0_6px_28px_-10px_rgba(35,26,19,0.08)]">
-          <div className="grid grid-cols-1 divide-y divide-[#EFE7DC] sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
-            {pillars.map((pillar, idx) => {
+      <div className="relative mx-auto max-w-[1380px] px-4 sm:px-6">
+        <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
+          {/* Left 5 Columns: Editorial Manifesto + Framed Farm Photography */}
+          <div className="space-y-6 lg:col-span-5">
+            <div className="space-y-3">
+              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#E8C478]">
+                The Organic HILLS™ Standard
+              </p>
+              <h2 className="font-display text-3xl font-medium italic leading-[1.12] tracking-tight text-white sm:text-4xl lg:text-[42px]">
+                Why Families Trust Our Farm Every Morning
+              </h2>
+              <p className="text-sm leading-relaxed text-emerald-50/90">
+                Honest Indian dairy farming rooted in Vedic care, single-origin traceability, and
+                complete doorstep accountability — without middlemen or shortcuts.
+              </p>
+            </div>
+
+            <div className="overflow-hidden rounded-2xl border border-white/15 bg-[#002618] shadow-2xl">
+              <div className="relative aspect-[16/10] w-full overflow-hidden">
+                <img
+                  src={resolvePublicAsset('/images/farm-purity-story.jpg')}
+                  alt="Organic HILLS pure Gir cow A2 milk, golden bilona ghee, and fresh organic harvest"
+                  className="h-full w-full object-cover"
+                />
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#002618]/90 to-transparent" />
+              </div>
+              <div className="grid grid-cols-3 divide-x divide-white/10 border-t border-white/10 px-2 py-3 text-center">
+                <div className="px-2">
+                  <p className="font-display text-base font-semibold text-[#E8C478] sm:text-lg">
+                    100% A2
+                  </p>
+                  <p className="text-[10px] font-medium text-emerald-100/85">Pure Gir Herd</p>
+                </div>
+                <div className="px-2">
+                  <p className="font-display text-base font-semibold text-[#E8C478] sm:text-lg">
+                    4°C
+                  </p>
+                  <p className="text-[10px] font-medium text-emerald-100/85">Farm Cold Chain</p>
+                </div>
+                <div className="px-2">
+                  <p className="font-display text-base font-semibold text-[#E8C478] sm:text-lg">
+                    Zero
+                  </p>
+                  <p className="text-[10px] font-medium text-emerald-100/85">Additives</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <Link
+                href="/about"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#E8C478] px-6 py-2.5 text-xs font-bold text-[#003321] shadow-md transition hover:bg-white sm:text-sm"
+              >
+                Explore Our Farm Story
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link
+                href="/milk-plan"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-white/25 bg-white/[0.06] px-5 py-2.5 text-xs font-bold text-white backdrop-blur-sm transition hover:border-white/60 hover:bg-white/15 sm:text-sm"
+              >
+                Start Daily Milk Plan
+              </Link>
+            </div>
+          </div>
+
+          {/* Right 7 Columns: 2×2 High-Craft Deep-Glass Trust Pillars */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:col-span-7">
+            {pillars.map((pillar) => {
               const Icon = pillar.icon;
               return (
                 <div
                   key={pillar.title}
-                  className={`group relative flex flex-col justify-between p-6 transition duration-300 hover:bg-[#FAF7F1]/70 sm:p-7 ${
-                    idx >= 2 ? 'sm:border-t sm:border-[#EFE7DC] lg:border-t-0' : ''
-                  } ${idx % 2 === 1 ? 'sm:border-l sm:border-[#EFE7DC] lg:border-l-0' : ''}`}
+                  className="group flex flex-col justify-between rounded-2xl border border-white/12 bg-white/[0.06] p-6 backdrop-blur-sm transition duration-300 hover:-translate-y-1 hover:border-[#E8C478]/50 hover:bg-white/[0.1] hover:shadow-[0_18px_40px_-14px_rgba(0,0,0,0.4)] sm:p-7"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-3">
-                      <span className="font-display text-3xl font-light italic text-[#D9C7B4] transition group-hover:text-[#A03315]">
+                      <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-[#E8C478]/35 bg-[#E8C478]/12 text-[#E8C478] transition duration-300 group-hover:bg-[#E8C478] group-hover:text-[#003321]">
+                        <Icon className="h-5 w-5 stroke-[1.8]" />
+                      </div>
+                      <span className="font-display text-2xl font-normal italic text-[#E8C478]/80">
                         {pillar.num}
                       </span>
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#EAE0D3] bg-[#FAF7F1] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#00422B]">
-                        <Icon className="h-3 w-3 text-[#A03315]" />
-                        {pillar.tag}
-                      </span>
                     </div>
-                    <h3 className="mt-5 font-display text-lg font-medium leading-snug text-[#00422B]">
+                    <h3 className="mt-5 font-display text-xl font-medium leading-snug text-white">
                       {pillar.title}
                     </h3>
-                    <p className="mt-2 text-xs leading-relaxed text-[#3F3A35]">{pillar.body}</p>
+                    <p className="mt-2 text-[13px] leading-relaxed text-emerald-50/90">
+                      {pillar.body}
+                    </p>
                   </div>
-                  <div className="mt-6 h-[2px] w-8 rounded-full bg-[#E6DDD2] transition-all duration-300 group-hover:w-14 group-hover:bg-[#A03315]" />
+
+                  <div className="mt-5 flex items-center gap-2 border-t border-white/10 pt-3.5 text-xs font-semibold text-[#E8C478]">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                    <span>{pillar.proof}</span>
+                  </div>
                 </div>
               );
             })}
