@@ -110,75 +110,110 @@ export function HeroBannerCarousel({
   }, [banners, cutoffLabel]);
 
   const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const active = slides[index % slides.length] ?? slides[0];
+  const touchStartXRef = useRef<number | null>(null);
+  const activeIndex = slides.length > 0 ? index % slides.length : 0;
 
   useEffect(() => {
-    if (slides.length <= 1 || paused) return;
-    const timer = window.setInterval(() => {
+    if (slides.length <= 1) return;
+    const timer = window.setTimeout(() => {
       setIndex((prev) => (prev + 1) % slides.length);
-    }, 5800);
-    return () => window.clearInterval(timer);
-  }, [slides.length, paused]);
+    }, 3800);
+    return () => window.clearTimeout(timer);
+  }, [slides.length, activeIndex]);
 
   const goPrev = () => setIndex((prev) => (prev - 1 + slides.length) % slides.length);
   const goNext = () => setIndex((prev) => (prev + 1) % slides.length);
 
-  if (!active) return null;
+  const handleTouchStart = (e: React.TouchEvent) => {
+    touchStartXRef.current = e.touches[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    const startX = touchStartXRef.current;
+    touchStartXRef.current = null;
+    if (startX === null || slides.length <= 1) return;
+    const endX = e.changedTouches[0]?.clientX;
+    if (endX === undefined) return;
+    const delta = endX - startX;
+    if (Math.abs(delta) < 40) return;
+    if (delta < 0) goNext();
+    else goPrev();
+  };
+
+  if (slides.length === 0) return null;
 
   return (
     <section
       className="relative w-full overflow-hidden bg-[#E7DFD5]"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
       aria-label="Featured Organic HILLS highlights"
+      aria-roledescription="carousel"
     >
-      {/* Desktop: Pure Full-Bleed Edge-to-Edge GauNeeti-Style Banner */}
+      {/* Desktop: Pure Full-Bleed Edge-to-Edge Smooth Auto-Sliding Banner */}
       <div className="relative hidden md:block">
-        <div className="relative h-[470px] w-full lg:h-[540px] xl:h-[590px]">
-          <img
-            src={active.imageUrl}
-            alt={`${active.titleLine1} ${active.titleLine2 ?? ''}`.trim()}
-            className="h-full w-full object-cover object-left transition-all duration-700"
-          />
-
-          {/* Subtle right-edge readability polish only (keeps left product photography 100% untouched) */}
+        <div className="relative h-[470px] w-full overflow-hidden lg:h-[540px] xl:h-[590px]">
           <div
-            className="pointer-events-none absolute inset-y-0 right-0 w-[56%] bg-gradient-to-l from-[#E8DFD5]/45 via-[#E8DFD5]/15 to-transparent"
-            aria-hidden="true"
-          />
+            className="flex h-full w-full transition-transform duration-700 ease-in-out will-change-transform"
+            style={{ transform: `translate3d(-${activeIndex * 100}%, 0, 0)` }}
+          >
+            {slides.map((slide, idx) => {
+              const isActive = idx === activeIndex;
+              const HeadingTag = idx === 0 ? 'h1' : 'h2';
+              return (
+                <div
+                  key={slide.id}
+                  aria-hidden={!isActive}
+                  className="relative h-full w-full shrink-0"
+                >
+                  <img
+                    src={slide.imageUrl}
+                    alt={`${slide.titleLine1} ${slide.titleLine2 ?? ''}`.trim()}
+                    loading="eager"
+                    className="h-full w-full object-cover object-left"
+                  />
 
-          {/* Right-Aligned Editorial Headline + Subtitle + Single Bold Terracotta CTA */}
-          <div className="absolute inset-0 mx-auto flex max-w-[1380px] items-center justify-end px-14 lg:px-20">
-            <div className="flex max-w-[650px] flex-col items-end text-right">
-              <h1 className="font-display text-4xl font-semibold leading-[1.12] tracking-tight text-[#056340] lg:text-[50px] xl:text-[56px]">
-                <span className="block">{active.titleLine1}</span>
-                {active.titleLine2 ? <span className="block">{active.titleLine2}</span> : null}
-              </h1>
+                  {/* Subtle right-edge readability polish only (keeps left product photography 100% untouched) */}
+                  <div
+                    className="pointer-events-none absolute inset-y-0 right-0 w-[56%] bg-gradient-to-l from-[#E8DFD5]/45 via-[#E8DFD5]/15 to-transparent"
+                    aria-hidden="true"
+                  />
 
-              <p className="mt-3 text-base font-medium tracking-wide text-[#181818] lg:text-[21px]">
-                {active.subtitle}
-              </p>
+                  {/* Right-Aligned Editorial Headline + Subtitle + Single Bold Terracotta CTA */}
+                  <div className="absolute inset-0 mx-auto flex max-w-[1380px] items-center justify-end px-14 lg:px-20">
+                    <div className="flex max-w-[650px] flex-col items-end text-right">
+                      <HeadingTag className="font-display text-4xl font-semibold leading-[1.12] tracking-tight text-[#056340] lg:text-[50px] xl:text-[56px]">
+                        <span className="block">{slide.titleLine1}</span>
+                        {slide.titleLine2 ? <span className="block">{slide.titleLine2}</span> : null}
+                      </HeadingTag>
 
-              <div className="mt-8">
-                {active.targetProductId && onSelectTargetProduct ? (
-                  <button
-                    type="button"
-                    onClick={() => onSelectTargetProduct(active.targetProductId!)}
-                    className="btn-terra inline-flex min-h-[50px] items-center justify-center rounded-lg px-9 py-3.5 text-xs font-bold uppercase tracking-[0.1em] shadow-[0_10px_24px_rgba(160,51,21,0.28)] lg:text-sm"
-                  >
-                    {active.ctaLabel}
-                  </button>
-                ) : (
-                  <Link
-                    href={active.ctaHref}
-                    className="btn-terra inline-flex min-h-[50px] items-center justify-center rounded-lg px-9 py-3.5 text-xs font-bold uppercase tracking-[0.1em] shadow-[0_10px_24px_rgba(160,51,21,0.28)] lg:text-sm"
-                  >
-                    {active.ctaLabel}
-                  </Link>
-                )}
-              </div>
-            </div>
+                      <p className="mt-3 text-base font-medium tracking-wide text-[#181818] lg:text-[21px]">
+                        {slide.subtitle}
+                      </p>
+
+                      <div className="mt-8">
+                        {slide.targetProductId && onSelectTargetProduct ? (
+                          <button
+                            type="button"
+                            tabIndex={isActive ? 0 : -1}
+                            onClick={() => onSelectTargetProduct(slide.targetProductId!)}
+                            className="btn-terra inline-flex min-h-[50px] items-center justify-center rounded-lg px-9 py-3.5 text-xs font-bold uppercase tracking-[0.1em] shadow-[0_10px_24px_rgba(160,51,21,0.28)] lg:text-sm"
+                          >
+                            {slide.ctaLabel}
+                          </button>
+                        ) : (
+                          <Link
+                            href={slide.ctaHref}
+                            tabIndex={isActive ? 0 : -1}
+                            className="btn-terra inline-flex min-h-[50px] items-center justify-center rounded-lg px-9 py-3.5 text-xs font-bold uppercase tracking-[0.1em] shadow-[0_10px_24px_rgba(160,51,21,0.28)] lg:text-sm"
+                          >
+                            {slide.ctaLabel}
+                          </Link>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
 
           {/* Minimal Translucent Edge Arrows */}
@@ -188,7 +223,7 @@ export function HeroBannerCarousel({
                 type="button"
                 onClick={goPrev}
                 aria-label="Previous hero slide"
-                className="absolute left-4 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/60 bg-white/30 text-white backdrop-blur-sm transition hover:bg-white/85 hover:text-[#056340] lg:left-6 lg:h-11 lg:w-11"
+                className="absolute left-4 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/60 bg-white/30 text-white backdrop-blur-sm transition hover:bg-white/85 hover:text-[#056340] lg:left-6 lg:h-11 lg:w-11"
               >
                 <ChevronLeft className="h-5 w-5" />
               </button>
@@ -196,7 +231,7 @@ export function HeroBannerCarousel({
                 type="button"
                 onClick={goNext}
                 aria-label="Next hero slide"
-                className="absolute right-4 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/60 bg-white/30 text-white backdrop-blur-sm transition hover:bg-white/85 hover:text-[#056340] lg:right-6 lg:h-11 lg:w-11"
+                className="absolute right-4 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/60 bg-white/30 text-white backdrop-blur-sm transition hover:bg-white/85 hover:text-[#056340] lg:right-6 lg:h-11 lg:w-11"
               >
                 <ChevronRight className="h-5 w-5" />
               </button>
@@ -205,7 +240,7 @@ export function HeroBannerCarousel({
 
           {/* Centered Minimal White Pill Pagination Dots */}
           {slides.length > 1 ? (
-            <div className="absolute bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-2">
+            <div className="absolute bottom-5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2">
               {slides.map((slide, idx) => (
                 <button
                   key={slide.id}
@@ -213,7 +248,7 @@ export function HeroBannerCarousel({
                   onClick={() => setIndex(idx)}
                   aria-label={`Show slide ${idx + 1}: ${slide.titleLine1}`}
                   className={`h-2 rounded-full transition-all shadow-sm ${
-                    idx === index % slides.length
+                    idx === activeIndex
                       ? 'w-8 bg-white'
                       : 'w-2 bg-white/55 hover:bg-white/90'
                   }`}
@@ -224,61 +259,81 @@ export function HeroBannerCarousel({
         </div>
       </div>
 
-      {/* Mobile: Clean Product Focal Crop on Top + Matching Warm Stone Typography Below */}
-      <div className="md:hidden">
-        <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#E7DFD5]">
-          <img
-            src={active.imageUrl}
-            alt={`${active.titleLine1} ${active.titleLine2 ?? ''}`.trim()}
-            className="h-full w-full object-cover object-left"
-          />
-          {slides.length > 1 ? (
-            <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5">
-              {slides.map((slide, idx) => (
-                <button
-                  key={slide.id}
-                  type="button"
-                  onClick={() => setIndex(idx)}
-                  aria-label={`Show slide ${idx + 1}`}
-                  className={`h-1.5 rounded-full transition-all ${
-                    idx === index % slides.length ? 'w-6 bg-white' : 'w-1.5 bg-white/60'
-                  }`}
-                />
-              ))}
-            </div>
-          ) : null}
+      {/* Mobile: Smooth Auto-Sliding & Swipeable Product Card */}
+      <div
+        className="relative overflow-hidden bg-[#EAE2D8] md:hidden"
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+      >
+        <div
+          className="flex w-full transition-transform duration-700 ease-in-out will-change-transform"
+          style={{ transform: `translate3d(-${activeIndex * 100}%, 0, 0)` }}
+        >
+          {slides.map((slide, idx) => {
+            const isActive = idx === activeIndex;
+            return (
+              <div key={slide.id} aria-hidden={!isActive} className="w-full shrink-0">
+                <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#E7DFD5]">
+                  <img
+                    src={slide.imageUrl}
+                    alt={`${slide.titleLine1} ${slide.titleLine2 ?? ''}`.trim()}
+                    loading="eager"
+                    className="h-full w-full object-cover object-left"
+                  />
+                </div>
+
+                <div className="flex flex-col items-center bg-[#EAE2D8] px-5 pt-6 pb-4 text-center">
+                  <h2 className="font-display text-[30px] font-semibold leading-[1.14] text-[#056340]">
+                    {slide.titleLine1}
+                    {slide.titleLine2 ? (
+                      <>
+                        <br />
+                        {slide.titleLine2}
+                      </>
+                    ) : null}
+                  </h2>
+                  <p className="mt-2 text-sm font-medium text-[#1F1F1F]">{slide.subtitle}</p>
+                  <div className="mt-5 w-full max-w-xs">
+                    {slide.targetProductId && onSelectTargetProduct ? (
+                      <button
+                        type="button"
+                        tabIndex={isActive ? 0 : -1}
+                        onClick={() => onSelectTargetProduct(slide.targetProductId!)}
+                        className="btn-terra inline-flex min-h-[46px] w-full items-center justify-center rounded-lg px-6 py-3 text-xs font-bold uppercase tracking-[0.1em]"
+                      >
+                        {slide.ctaLabel}
+                      </button>
+                    ) : (
+                      <Link
+                        href={slide.ctaHref}
+                        tabIndex={isActive ? 0 : -1}
+                        className="btn-terra inline-flex min-h-[46px] w-full items-center justify-center rounded-lg px-6 py-3 text-xs font-bold uppercase tracking-[0.1em]"
+                      >
+                        {slide.ctaLabel}
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
 
-        <div className="flex flex-col items-center bg-[#EAE2D8] px-5 py-7 text-center">
-          <h1 className="font-display text-[30px] font-semibold leading-[1.14] text-[#056340]">
-            {active.titleLine1}
-            {active.titleLine2 ? (
-              <>
-                <br />
-                {active.titleLine2}
-              </>
-            ) : null}
-          </h1>
-          <p className="mt-2 text-sm font-medium text-[#1F1F1F]">{active.subtitle}</p>
-          <div className="mt-5 w-full max-w-xs">
-            {active.targetProductId && onSelectTargetProduct ? (
+        {slides.length > 1 ? (
+          <div className="flex items-center justify-center gap-1.5 bg-[#EAE2D8] pb-5 pt-1">
+            {slides.map((slide, idx) => (
               <button
+                key={slide.id}
                 type="button"
-                onClick={() => onSelectTargetProduct(active.targetProductId!)}
-                className="btn-terra inline-flex min-h-[46px] w-full items-center justify-center rounded-lg px-6 py-3 text-xs font-bold uppercase tracking-[0.1em]"
-              >
-                {active.ctaLabel}
-              </button>
-            ) : (
-              <Link
-                href={active.ctaHref}
-                className="btn-terra inline-flex min-h-[46px] w-full items-center justify-center rounded-lg px-6 py-3 text-xs font-bold uppercase tracking-[0.1em]"
-              >
-                {active.ctaLabel}
-              </Link>
-            )}
+                onClick={() => setIndex(idx)}
+                aria-label={`Show slide ${idx + 1}: ${slide.titleLine1}`}
+                className={`h-1.5 rounded-full transition-all ${
+                  idx === activeIndex ? 'w-6 bg-[#056340]' : 'w-1.5 bg-[#056340]/30'
+                }`}
+              />
+            ))}
           </div>
-        </div>
+        ) : null}
       </div>
     </section>
   );
