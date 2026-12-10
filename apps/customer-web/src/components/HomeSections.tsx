@@ -528,13 +528,7 @@ export function EssentialsCarouselSection({
                         alt={pouch.name}
                         className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.06]"
                       />
-                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#00422B]/35 via-transparent to-transparent" />
-                      <span className="absolute left-3 top-3 rounded-full bg-[#00422B]/95 px-2.5 py-1 text-[10px] font-bold tracking-wider text-white shadow-sm backdrop-blur-sm">
-                        DAILY PLAN
-                      </span>
-                      <span className="absolute bottom-3 right-3 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-bold tabular-nums text-[#00422B] shadow-sm">
-                        {formatInrFromMinor(perLitreMinor)} / L
-                      </span>
+                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#00422B]/25 via-transparent to-transparent" />
                     </Link>
 
                     <div className="space-y-2 px-4 pb-3 pt-4">
@@ -563,7 +557,9 @@ export function EssentialsCarouselSection({
                           <span className="text-lg font-extrabold tabular-nums text-[#161514]">
                             {pouch.priceFormatted}
                           </span>
-                          <span className="text-[11px] font-medium text-[#8A847D]">/ pouch</span>
+                          <span className="text-[11px] font-medium text-[#8A847D]">
+                            ({formatInrFromMinor(perLitreMinor)}/L)
+                          </span>
                         </div>
                         <span className="rounded-md bg-[#E7F4EE] px-2 py-0.5 text-[10px] font-bold text-[#056340]">
                           {litres.toFixed(1).replace(/\.0$/, '')} L · Free Drop
@@ -613,7 +609,6 @@ export function WayOfLifeCategoryGrid({
         : 'Dawn-chilled single-origin Gir herd milk delivered before 7:30 AM.',
       href: '/milk-plan',
       image: resolvePublicAsset('/images/milk-doorstep-delivery.jpg'),
-      badge: 'Daily Morning Drop',
       cta: 'Configure Milk Plan',
     },
     {
@@ -621,7 +616,6 @@ export function WayOfLifeCategoryGrid({
       caption: 'Whole A2 curd hand-churned with wooden bilona in small batches for pure aroma.',
       href: '/shop?category=DAIRY',
       image: resolvePublicAsset('/images/hero-ghee-banner.jpg'),
-      badge: 'Vedic Bilona Craft',
       cta: 'Shop A2 Dairy',
     },
   ];
@@ -632,28 +626,24 @@ export function WayOfLifeCategoryGrid({
       caption: 'Chemical-free morning field harvest',
       href: '/shop?category=VEGETABLES',
       image: resolvePublicAsset('/images/cat-vegetables.jpg'),
-      badge: 'Farm Picked',
     },
     {
       title: 'Seasonal Fruits',
       caption: 'Naturally ripened orchard produce',
       href: '/shop?category=FRUITS',
       image: resolvePublicAsset('/images/cat-fruits.jpg'),
-      badge: 'Orchard Fresh',
     },
     {
       title: 'Prepaid Saver Packs',
       caption: 'Lock in extra monthly milk savings',
       href: '/#prepaid-packs',
       image: resolvePublicAsset('/images/hero-milk-banner.jpg'),
-      badge: 'Family Value',
     },
     {
       title: 'Full Farm Harvest',
       caption: 'Browse all farm-direct essentials',
       href: '/shop',
       image: resolvePublicAsset('/images/hero-farm-morning.jpg'),
-      badge: 'Complete Catalog',
     },
   ];
 
@@ -686,9 +676,6 @@ export function WayOfLifeCategoryGrid({
                   className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.05]"
                 />
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#101A15]/85 via-[#101A15]/25 to-transparent" />
-                <span className="absolute left-5 top-5 rounded-full border border-white/25 bg-black/30 px-3.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-white backdrop-blur-md">
-                  {tile.badge}
-                </span>
                 <div className="absolute inset-x-0 bottom-0 p-6 text-white sm:p-8">
                   <h3 className="font-display text-2xl font-medium italic leading-tight sm:text-3xl">
                     {tile.title}
@@ -718,9 +705,6 @@ export function WayOfLifeCategoryGrid({
                   className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.06]"
                 />
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#101A15]/82 via-[#101A15]/20 to-transparent" />
-                <span className="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-0.5 text-[10px] font-bold text-[#00422B] shadow-sm backdrop-blur-sm">
-                  {tile.badge}
-                </span>
                 <div className="absolute inset-x-0 bottom-0 p-4 text-white sm:p-5">
                   <h3 className="font-display text-base font-medium italic leading-tight sm:text-xl">
                     {tile.title}
@@ -1507,9 +1491,6 @@ export function DualPromoSpotlightCards() {
               className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.05]"
             />
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1A130D]/90 via-[#1A130D]/30 to-transparent" />
-            <span className="absolute left-6 top-6 rounded-full border border-white/25 bg-black/30 px-3.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#E8C478] backdrop-blur-md">
-              Small-Batch Artisanal
-            </span>
             <div className="absolute inset-x-0 bottom-0 p-6 text-white sm:p-8">
               <h3 className="font-display text-2xl font-medium italic leading-tight sm:text-3xl">
                 Pure A2 Gir Cow Bilona Ghee
@@ -1538,9 +1519,6 @@ export function DualPromoSpotlightCards() {
               className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.05]"
             />
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#002819]/92 via-[#002819]/35 to-transparent" />
-            <span className="absolute left-6 top-6 rounded-full border border-white/25 bg-black/30 px-3.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#E8C478] backdrop-blur-md">
-              Household Value
-            </span>
             <div className="absolute inset-x-0 bottom-0 p-6 text-white sm:p-8">
               <h3 className="font-display text-2xl font-medium italic leading-tight sm:text-3xl">
                 Prepaid Milk Saver Packs
@@ -1894,10 +1872,6 @@ export function VoicesCustomerStoryCarousel({ reviews }: { reviews: PublicReview
               alt={current.author}
               className="h-full min-h-[260px] max-h-[400px] w-full object-cover transition-all duration-500"
             />
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
-            <span className="absolute bottom-4 left-4 rounded-full bg-white/95 px-3.5 py-1 text-[11px] font-bold text-[#00422B] shadow-sm backdrop-blur-sm">
-              Verified Organic HILLS™ Household
-            </span>
           </div>
 
           <div className="relative flex flex-col justify-between p-7 sm:p-10 lg:col-span-7 lg:p-12">
