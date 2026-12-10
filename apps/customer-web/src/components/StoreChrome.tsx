@@ -699,40 +699,40 @@ export function StoreFooter() {
   };
 
   return (
-    <footer className="mt-12 bg-[#A2C4ED] text-[#00422B]">
-      {/* Top Bento Content Container */}
-      <div className="mx-auto max-w-[1380px] px-4 pt-12 sm:px-6 sm:pt-14">
-        {/* Top Row: Logo + Newsletter Bar */}
-        <div className="flex flex-col items-start justify-between gap-6 pb-8 lg:flex-row lg:items-center">
-          <Link href="/" className="flex items-center gap-3">
+    <footer className="bg-[#A2C4ED] text-[#00422B]">
+      {/* Compact Bento Content Container */}
+      <div className="mx-auto max-w-[1380px] px-4 pt-6 sm:px-6 sm:pt-7">
+        {/* Top Row: Logo + Compact Newsletter Bar */}
+        <div className="flex flex-col items-start justify-between gap-3 pb-4 lg:flex-row lg:items-center">
+          <Link href="/" className="flex items-center gap-2.5">
             <img
               src={resolvePublicAsset('/brand/organic-hills-emblem-square-512.png')}
               alt="Organic HILLS"
-              className="h-14 w-14 rounded-2xl border border-white/60 bg-white object-contain p-1 shadow-soft"
+              className="h-10 w-10 rounded-xl border border-white/60 bg-white object-contain p-0.5 shadow-soft"
             />
-            <div>
-              <p className="font-display text-2xl font-bold text-[#00422B]">
+            <div className="leading-tight">
+              <p className="font-display text-xl font-bold text-[#00422B]">
                 {profile?.businessName ?? 'Organic HILLS™'}
               </p>
-              <p className="text-xs font-bold tracking-wide text-[#056340]">
+              <p className="text-[11px] font-bold tracking-wide text-[#056340]">
                 || सर्वे संतु निरामया || · BACK TO PURE LIVING
               </p>
             </div>
           </Link>
 
-          <div className="w-full max-w-lg space-y-2 lg:text-right">
-            <p className="text-sm font-semibold text-white drop-shadow-[0_1px_1px_rgba(0,66,43,0.2)]">
+          <div className="w-full max-w-md space-y-1.5 lg:max-w-lg lg:text-right">
+            <p className="text-xs font-semibold text-[#00422B]/90">
               Join our farm family for fresh harvest alerts &amp; seasonal offers.
             </p>
             {subscribed ? (
-              <div className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#056340] shadow-soft">
-                <CheckCircle2 className="h-4 w-4 text-[#056340]" />
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-[#056340] shadow-soft">
+                <CheckCircle2 className="h-3.5 w-3.5 text-[#056340]" />
                 Thank you! You&apos;re subscribed to Organic HILLS™ farm updates.
               </div>
             ) : (
               <form
                 onSubmit={handleSubscribe}
-                className="flex flex-col gap-2 sm:flex-row sm:justify-end"
+                className="flex items-center gap-2 lg:justify-end"
               >
                 <input
                   type="email"
@@ -741,11 +741,11 @@ export function StoreFooter() {
                   onChange={(e) => setSubEmail(e.target.value)}
                   placeholder="Enter your email address *"
                   aria-label="Email for newsletter"
-                  className="min-h-[44px] flex-1 rounded-full border border-[#00422B] bg-white px-4 py-2 text-sm text-[#101010] placeholder:text-hills-muted focus:outline-none focus:ring-2 focus:ring-[#056340]/30"
+                  className="h-9 min-w-0 flex-1 rounded-full border border-[#00422B]/70 bg-white px-3.5 text-xs text-[#101010] placeholder:text-hills-muted focus:outline-none focus:ring-2 focus:ring-[#056340]/30 sm:text-sm"
                 />
                 <button
                   type="submit"
-                  className="btn-terra min-h-[44px] shrink-0 rounded-full px-6 py-2 text-sm font-bold shadow-soft"
+                  className="btn-terra h-9 shrink-0 rounded-full px-5 text-xs font-bold shadow-soft sm:text-sm"
                 >
                   Subscribe
                 </button>
@@ -755,12 +755,12 @@ export function StoreFooter() {
         </div>
 
         {/* Main 3-Block Bento Row */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
           {/* Block 1: Dark Forest Green 3-Column Links Card */}
-          <div className="grid grid-cols-1 gap-8 rounded-3xl bg-[#056340] p-7 text-white shadow-elevated sm:grid-cols-3 lg:col-span-7 lg:p-9">
-            <div className="space-y-3">
-              <p className="font-display text-lg font-medium italic text-white">Categories</p>
-              <ul className="space-y-2.5 text-sm text-emerald-50/90">
+          <div className="grid grid-cols-2 gap-x-5 gap-y-4 rounded-2xl bg-[#056340] px-5 py-4 text-white shadow-elevated sm:grid-cols-3 lg:col-span-7 lg:px-6 lg:py-5">
+            <div className="space-y-2">
+              <p className="font-display text-base font-medium italic text-white">Categories</p>
+              <ul className="space-y-1.5 text-[13px] leading-snug text-emerald-50/90">
                 <li>
                   <Link href="/milk-plan" className="hover:text-amber-200 hover:underline">
                     Fresh A2 Cow Milk
@@ -792,9 +792,9 @@ export function StoreFooter() {
               </ul>
             </div>
 
-            <div className="space-y-3">
-              <p className="font-display text-lg font-medium italic text-white">Quick Links</p>
-              <ul className="space-y-2.5 text-sm text-emerald-50/90">
+            <div className="space-y-2">
+              <p className="font-display text-base font-medium italic text-white">Quick Links</p>
+              <ul className="space-y-1.5 text-[13px] leading-snug text-emerald-50/90">
                 <li>
                   <Link href="/" className="hover:text-amber-200 hover:underline">
                     Home
@@ -828,11 +828,11 @@ export function StoreFooter() {
               </ul>
             </div>
 
-            <div className="space-y-3">
-              <p className="font-display text-lg font-medium italic text-white">
+            <div className="col-span-2 space-y-2 border-t border-white/10 pt-3 sm:col-span-1 sm:border-t-0 sm:pt-0">
+              <p className="font-display text-base font-medium italic text-white">
                 Support &amp; Policies
               </p>
-              <ul className="space-y-2.5 text-sm text-emerald-50/90">
+              <ul className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[13px] leading-snug text-emerald-50/90 sm:block sm:space-y-1.5">
                 <li>
                   <Link href="/support" className="hover:text-amber-200 hover:underline">
                     Help Desk &amp; FAQs
@@ -858,48 +858,48 @@ export function StoreFooter() {
           </div>
 
           {/* Block 2: White Terracotta-Bordered Farm Contact & FSSAI Card */}
-          <div className="flex flex-col justify-between space-y-5 rounded-3xl border border-[#A03315] bg-white p-7 text-[#056340] shadow-soft lg:col-span-4">
-            <div className="space-y-3.5 text-sm">
+          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#A03315] bg-white px-5 py-4 text-[#056340] shadow-soft lg:col-span-4 lg:py-5">
+            <div className="space-y-2 text-[13px]">
               <div>
-                <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#A03315]">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#A03315]">
                   Our Farm Promise
                 </p>
-                <p className="mt-1 leading-relaxed text-[#00422B]">
+                <p className="mt-1 leading-snug text-[#00422B]">
                   Single-origin Gir farm milk, traditionally hand-churned A2 Bilona ghee, and clean
                   organic produce chilled within hours of harvest.
                 </p>
               </div>
-              <div className="space-y-1.5 text-xs font-semibold text-[#00422B]">
-                <p className="flex items-center gap-2">
-                  <MapPin className="h-4 w-4 shrink-0 text-[#A03315]" />
+              <div className="space-y-1 text-xs font-semibold text-[#00422B]">
+                <p className="flex items-center gap-1.5">
+                  <MapPin className="h-3.5 w-3.5 shrink-0 text-[#A03315]" />
                   <span>Direct Morning Delivery · Gujarat &amp; Partner Cities</span>
                 </p>
-                <p className="flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#056340]" />
+                <p className="flex items-center gap-1.5">
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#056340]" />
                   <span>Zero Hormones · Zero Adulterants · Zero Middlemen</span>
                 </p>
               </div>
             </div>
 
-            <div className="space-y-3 border-t border-hills-border pt-4">
+            <div className="space-y-2 border-t border-hills-border pt-2.5">
               <button
                 type="button"
                 onClick={openPincodeModal}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-[#056340] bg-[#FFFFF0] px-4 py-2 text-xs font-bold text-[#056340] transition hover:bg-[#056340] hover:text-white"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-[#056340] bg-[#FFFFF0] px-4 py-1.5 text-xs font-bold text-[#056340] transition hover:bg-[#056340] hover:text-white"
               >
                 <MapPin className="h-3.5 w-3.5" />
                 Check Your Delivery Pincode
               </button>
 
               {profile?.fssaiNumber || profile?.gstNumber ? (
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-1.5">
                   {profile.fssaiNumber ? (
-                    <span className="rounded-lg border border-[#056340]/25 bg-[#E7F4EE] px-2.5 py-1 text-[11px] font-bold text-[#00422B]">
+                    <span className="rounded-md border border-[#056340]/25 bg-[#E7F4EE] px-2 py-0.5 text-[10px] font-bold text-[#00422B]">
                       FSSAI: {profile.fssaiNumber}
                     </span>
                   ) : null}
                   {profile.gstNumber ? (
-                    <span className="rounded-lg border border-[#056340]/25 bg-[#E7F4EE] px-2.5 py-1 text-[11px] font-bold text-[#00422B]">
+                    <span className="rounded-md border border-[#056340]/25 bg-[#E7F4EE] px-2 py-0.5 text-[10px] font-bold text-[#00422B]">
                       GSTIN: {profile.gstNumber}
                     </span>
                   ) : null}
@@ -908,29 +908,32 @@ export function StoreFooter() {
             </div>
           </div>
 
-          {/* Block 3: Utility Action Stack (Quick Links + Scroll to Top) */}
-          <div className="flex flex-row items-center justify-between gap-3 lg:col-span-1 lg:flex-col">
-            <div className="flex flex-row items-center gap-2 rounded-full bg-[#056340] p-2.5 text-white shadow-soft lg:flex-col">
+          {/* Block 3: Compact Utility Action Stack (Quick Links + Scroll to Top) */}
+          <div className="flex flex-row items-center justify-between gap-2 lg:col-span-1 lg:flex-col lg:justify-between">
+            <div className="flex flex-row items-center gap-1.5 rounded-full bg-[#056340] p-1.5 text-white shadow-soft lg:flex-col">
               <Link
                 href="/reviews"
                 title="Customer Stories & Reviews"
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 transition hover:bg-white/25"
+                aria-label="Customer Stories and Reviews"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 transition hover:bg-white/25"
               >
-                <Leaf className="h-4 w-4" />
+                <Leaf className="h-3.5 w-3.5" />
               </Link>
               <Link
                 href="/support"
-                title="Customer Support & WhatsApp"
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 transition hover:bg-white/25"
+                title="Customer Support"
+                aria-label="Customer Support"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 transition hover:bg-white/25"
               >
-                <MessageCircle className="h-4 w-4" />
+                <MessageCircle className="h-3.5 w-3.5" />
               </Link>
               <Link
                 href="/milk-plan"
                 title="Daily Milk Calendar"
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 transition hover:bg-white/25"
+                aria-label="Daily Milk Calendar"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 transition hover:bg-white/25"
               >
-                <CalendarDays className="h-4 w-4" />
+                <CalendarDays className="h-3.5 w-3.5" />
               </Link>
             </div>
 
@@ -938,26 +941,26 @@ export function StoreFooter() {
               type="button"
               onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
               aria-label="Back to top"
-              className="flex h-12 w-12 items-center justify-center rounded-full border border-[#A03315]/40 bg-white text-[#A03315] shadow-soft transition hover:-translate-y-0.5 hover:bg-[#A03315] hover:text-white"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-[#A03315]/40 bg-white text-[#A03315] shadow-soft transition hover:-translate-y-0.5 hover:bg-[#A03315] hover:text-white"
             >
-              <ArrowUp className="h-5 w-5" />
+              <ArrowUp className="h-4 w-4" />
             </button>
           </div>
         </div>
       </div>
 
-      {/* Seamless Edge-to-Edge Illustrated Farm & Gir Cow Hills Panorama */}
-      <div className="relative mt-6 w-full overflow-hidden">
+      {/* Compact Edge-to-Edge Farm Horizon Strip + Copyright Bar */}
+      <div className="relative mt-3 w-full overflow-hidden">
         <div
-          className="pointer-events-none absolute inset-x-0 top-0 z-10 h-16 bg-gradient-to-b from-[#A2C4ED] to-transparent"
+          className="pointer-events-none absolute inset-x-0 top-0 z-10 h-6 bg-gradient-to-b from-[#A2C4ED] to-transparent"
           aria-hidden="true"
         />
         <img
           src={resolvePublicAsset('/images/footer-farm-panorama.jpg')}
           alt="Organic HILLS Gir cows grazing on sunlit green organic farm hills"
-          className="block max-h-[380px] w-full object-cover object-bottom"
+          className="block h-[96px] w-full object-cover object-bottom sm:h-[128px] lg:h-[155px] 2xl:h-[195px]"
         />
-        <div className="bg-[#00422B] px-4 py-3 text-center text-[11px] font-medium text-emerald-100/90">
+        <div className="bg-[#00422B] px-4 py-2.5 text-center text-[11px] font-medium text-emerald-100/90">
           <div className="mx-auto flex max-w-[1380px] flex-col items-center justify-between gap-1 sm:flex-row">
             <p>
               © {new Date().getFullYear()} {profile?.businessName ?? 'Organic HILLS™'}. All rights
@@ -968,21 +971,6 @@ export function StoreFooter() {
         </div>
       </div>
     </footer>
-  );
-}
-
-export function FloatingHelpWidget() {
-  const { totalCartCount } = useStore();
-  return (
-    <Link
-      href="/support"
-      aria-label="Need help? Open Organic HILLS support"
-      className={`fixed right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-[#25D366] text-white shadow-elevated transition hover:scale-105 active:scale-95 md:bottom-6 md:right-6 md:h-14 md:w-14 ${
-        totalCartCount > 0 ? 'bottom-[136px]' : 'bottom-[78px]'
-      }`}
-    >
-      <MessageCircle className="h-6 w-6 fill-current" />
-    </Link>
   );
 }
 
@@ -1107,7 +1095,6 @@ export function StoreShell({
       <StoreHeader />
       <main className={mainClassName}>{children}</main>
       <StoreFooter />
-      <FloatingHelpWidget />
       <StickyMobileCartBar />
       <MobileBottomNav />
       <AuthOtpModal />
