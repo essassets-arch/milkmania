@@ -1602,62 +1602,6 @@ export function ImpactProofNumbersStrip({
   );
 }
 
-export function DualPromoSpotlightCards() {
-  return (
-    <section className="w-full bg-white py-10 sm:py-16">
-      <div className="mx-auto grid max-w-[1380px] grid-cols-1 gap-5 px-4 sm:px-6 md:grid-cols-2">
-        {/* Card 1: Pure A2 Bilona Ghee */}
-        <div className="group relative overflow-hidden rounded-3xl bg-[#1A130D] shadow-[0_12px_32px_-12px_rgba(35,26,19,0.25)] ring-1 ring-inset ring-white/15">
-          <div className="relative aspect-[16/10] w-full overflow-hidden">
-            <img
-              src={resolvePublicAsset('/images/hero-ghee-banner.jpg')}
-              alt="Pure A2 Gir Cow Bilona Ghee in golden glass jar"
-              className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.05]"
-            />
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[80%] bg-gradient-to-t from-[#0D0A07]/95 via-[#0D0A07]/72 to-transparent" />
-            <div className="absolute inset-x-0 bottom-0 p-6 text-white sm:p-8">
-              <h3 className="font-display text-2xl font-semibold italic leading-tight drop-shadow-[0_2px_6px_rgba(0,0,0,0.5)] sm:text-3xl">
-                Pure A2 Gir Cow Bilona Ghee
-              </h3>
-              <Link
-                href="/shop?category=DAIRY"
-                className="btn-terra mt-5 inline-flex items-center gap-2 rounded-full px-6 py-2.5 text-xs font-bold shadow-md"
-              >
-                Explore A2 Ghee
-                <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
-              </Link>
-            </div>
-          </div>
-        </div>
-
-        {/* Card 2: Prepaid Milk Saver Packs */}
-        <div className="group relative overflow-hidden rounded-3xl bg-[#002819] shadow-[0_12px_32px_-12px_rgba(0,66,43,0.28)] ring-1 ring-inset ring-white/15">
-          <div className="relative aspect-[16/10] w-full overflow-hidden">
-            <img
-              src={resolvePublicAsset('/images/hero-farm-morning.jpg')}
-              alt="Organic HILLS sunrise farm pastures and fresh milk savings"
-              className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.05]"
-            />
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[80%] bg-gradient-to-t from-[#001F14]/95 via-[#001F14]/72 to-transparent" />
-            <div className="absolute inset-x-0 bottom-0 p-6 text-white sm:p-8">
-              <h3 className="font-display text-2xl font-semibold italic leading-tight drop-shadow-[0_2px_6px_rgba(0,0,0,0.5)] sm:text-3xl">
-                Prepaid Milk Saver Packs
-              </h3>
-              <a
-                href="#prepaid-packs"
-                className="mt-5 inline-flex items-center gap-2 rounded-full bg-white px-6 py-2.5 text-xs font-bold text-[#00422B] shadow-md transition hover:bg-[#F6EDE4]"
-              >
-                View Saver Packs
-                <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
-              </a>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
 export function InteractiveFarmBasketBuilder({
   products,
   onAddBundleToCart,

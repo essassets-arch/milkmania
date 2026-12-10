@@ -8,7 +8,6 @@ import { StoreShell } from '@/components/StoreChrome';
 import {
   A2GheeEditorialSplitSection,
   BrandPromiseMarqueeRibbon,
-  DualPromoSpotlightCards,
   EssentialsCarouselSection,
   HeroBannerCarousel,
   ImpactProofNumbersStrip,
@@ -20,7 +19,6 @@ import {
   WhyChoosePillarsSection,
 } from '@/components/HomeSections';
 import {
-  CustomerReviewsSection,
   PrepaidSaverPacksSection,
   ProductDetailModal,
 } from '@/components/StoreV3Widgets';
@@ -181,10 +179,7 @@ export default function CustomerStorefrontPage() {
         loading={catalogLoading}
       />
 
-      {/* 10. Dual Promotional Spotlight Cards */}
-      <DualPromoSpotlightCards />
-
-      {/* 10b. Live Prepaid Milk Saver Packs (when configured by Super Admin) */}
+      {/* 10. Live Prepaid Milk Saver Packs (when configured by Super Admin) */}
       {catalog?.prepaidPacks && catalog.prepaidPacks.length > 0 ? (
         <section className="w-full border-y border-[#EFE7DC] bg-[#FAF7F1] py-14 sm:py-20">
           <div className="mx-auto max-w-[1380px] px-4 sm:px-6">
@@ -221,23 +216,8 @@ export default function CustomerStorefrontPage() {
       {/* 12. The Voices of Organic HILLS™ Story Carousel */}
       <VoicesCustomerStoryCarousel reviews={publicReviews} />
 
-      {/* 13. Verified Customer Reviews Grid & Write Review */}
-      <section className="w-full bg-white py-14 sm:py-20">
-        <div className="mx-auto max-w-[1380px] px-4 sm:px-6">
-          <CustomerReviewsSection
-            user={user}
-            products={catalog?.products ?? []}
-            onSelectProduct={(productId) => {
-              const found = catalog?.products.find((p) => p.id === productId);
-              if (found) setDetailProduct(found);
-            }}
-            onRequireAuth={() => openAuthModal({ step: 'PHONE' })}
-          />
-        </div>
-      </section>
-
-      {/* 14. Asymmetric 2-Column Frequently Asked Questions */}
-      <section className="w-full border-t border-[#EFE7DC] bg-[#FAF7F1] py-14 sm:py-20">
+      {/* 13. Asymmetric 2-Column Frequently Asked Questions */}
+      <section className="w-full border-t border-[#EFE7DC] bg-white py-14 sm:py-20">
         <div className="mx-auto max-w-[1380px] px-4 sm:px-6">
           <HomeFaqAccordion faqs={catalog?.faqs ?? []} />
         </div>
