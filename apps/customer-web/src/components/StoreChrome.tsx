@@ -30,7 +30,7 @@ import {
 import { formatInrFromMinor, STORE_TRANSLATIONS } from '@milkmania/shared';
 import { resolvePublicAsset } from '@/lib/env';
 import type { PublicCatalogProduct } from '@/lib/store-api';
-import { resolveProductDisplayImage } from '@/lib/storefront-helpers';
+import { formatCutoffTime12h, resolveProductDisplayImage } from '@/lib/storefront-helpers';
 import { useStore } from '@/components/StoreContext';
 import { AuthOtpModal } from '@/components/AuthOtpModal';
 import { CartCheckoutDrawer } from '@/components/CartCheckoutDrawer';
@@ -38,7 +38,7 @@ import { PincodeModal } from '@/components/PincodeModal';
 
 export function FreshnessAnnouncementBar() {
   const { catalog, locale, setLocale, checkedPincode, openPincodeModal } = useStore();
-  const cutoff = catalog?.operationalRules.cutoffLabel ?? '7:00 PM IST';
+  const cutoff = formatCutoffTime12h(catalog?.operationalRules, true);
   const freeThreshold = catalog?.businessProfile?.freeDeliveryThresholdMinor ?? 50000;
 
   const items = [

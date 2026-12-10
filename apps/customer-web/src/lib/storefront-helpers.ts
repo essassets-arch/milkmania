@@ -170,3 +170,46 @@ export function computeFreeDeliveryProgress(
     percent: Math.min(99, Math.round((safeSubtotal / safeThreshold) * 100)),
   };
 }
+
+/**
+ * Formats operational cutoff hour/minute (or 24h strings like "19:00 IST")
+ * into crisp 12-hour customer-friendly time such as "7:00 PM" or "7:00 PM IST".
+ */
+export function formatCutoffTime12h(
+  input?: {
+    cutoffHourIst?: number;
+    cutoffMinuteIst?: number;
+    cutoffLabel?: string;
+  } | null,
+  includeIst = false,
+): string {
+  let hour: number | null =
+    typeof input?.cutoffHourIst === 'number' && Number.isFinite(input.cutoffHourIst)
+      ? input.cutoffHourIst
+      : null;
+  let minute: number =
+    typeof input?.cutoffMinuteIst === 'number' && Number.isFinite(input.cutoffMinuteIst)
+      ? input.cutoffMinuteIst
+      : 0;
+
+  if (hour === null && input?.cutoffLabel) {
+    const match24 = input.cutoffLabel.match(/^(\d{1,2}):(\d{2})/);
+    if (match24) {
+      hour = Number(match24[1]);
+      minute = Number(match24[2]);
+    } else {
+      const cleaned = input.cutoffLabel.trim();
+      return includeIst ? cleaned : cleaned.replace(/\s*IST$/i, '');
+    }
+  }
+
+  if (hour === null || hour < 0 || hour > 23) {
+    return includeIst ? '7:00 PM IST' : '7:00 PM';
+  }
+
+  const safeMinute = Math.min(59, Math.max(0, Math.floor(minute)));
+  const period = hour >= 12 ? 'PM' : 'AM';
+  const hour12 = hour % 12 === 0 ? 12 : hour % 12;
+  const formatted = `${hour12}:${String(safeMinute).padStart(2, '0')} ${period}`;
+  return includeIst ? `${formatted} IST` : formatted;
+}

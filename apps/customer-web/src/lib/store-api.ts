@@ -246,6 +246,19 @@ export interface PublicCatalogProduct {
   averageRating?: number;
 }
 
+export interface PublicStoreLiveStats {
+  activeHouseholds: number;
+  serviceableAreas: number;
+  serviceablePincodes: number;
+  activeProducts: number;
+  milkPouchCount: number;
+  addonProductCount: number;
+  completedDeliveries: number;
+  activeDeliveryPartners: number;
+  approvedReviewsCount: number;
+  averageRating: number;
+}
+
 export interface PublicCatalogResponse {
   operationalRules: {
     cutoffHourIst: number;
@@ -255,6 +268,7 @@ export interface PublicCatalogResponse {
     tomorrowDate: string;
     tomorrowLocked: boolean;
   };
+  liveStats?: PublicStoreLiveStats;
   businessProfile?: {
     businessName: string;
     gstNumber: string | null;

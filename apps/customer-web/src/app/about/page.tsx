@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { ArrowRight, Leaf, ShieldCheck, Sparkles } from 'lucide-react';
 import { resolvePublicAsset } from '@/lib/env';
+import { formatCutoffTime12h } from '@/lib/storefront-helpers';
 import { useStore } from '@/components/StoreContext';
 import { StoreShell } from '@/components/StoreChrome';
 import {
@@ -14,8 +15,8 @@ import {
 import { FarmPurityPromiseSection } from '@/components/StoreStorySections';
 
 export default function AboutUsPage() {
-  const { catalog } = useStore();
-  const cutoffLabel = catalog?.operationalRules.cutoffLabel ?? '7:00 PM IST';
+  const { catalog, catalogLoading } = useStore();
+  const cutoffLabel = formatCutoffTime12h(catalog?.operationalRules, true);
 
   return (
     <StoreShell mainClassName="w-full flex-1 bg-white">
@@ -123,8 +124,17 @@ export default function AboutUsPage() {
         <FarmPurityPromiseSection />
       </section>
 
-      {/* 6 Impact Numbers */}
-      <ImpactProofNumbersStrip cutoffLabel={cutoffLabel} />
+      {/* Live Platform Metrics Strip */}
+      <ImpactProofNumbersStrip
+        cutoffLabel={cutoffLabel}
+        cutoffHourIst={catalog?.operationalRules.cutoffHourIst}
+        cutoffMinuteIst={catalog?.operationalRules.cutoffMinuteIst}
+        liveStats={catalog?.liveStats}
+        fallbackProductCount={
+          (catalog?.products.length ?? 0) + (catalog?.milkPouches.length ?? 0)
+        }
+        loading={catalogLoading}
+      />
 
       {/* Final Invitation */}
       <section className="w-full border-t border-[#EFE7DC] bg-[#FAF7F1] py-14 sm:py-16">

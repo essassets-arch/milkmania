@@ -7,8 +7,10 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import {
+  AddonOrderStatus,
   CustomerApprovalStatus,
   CustomerSubmissionSource,
+  DeliveryStatus,
   PaymentMethod,
   UserRole,
 } from '@prisma/client';
@@ -58,7 +60,13 @@ export class PublicStoreService {
       faqs,
       operationalRules,
       ruleRow,
-      approvedProductReviews,
+      approvedReviews,
+      activeHouseholds,
+      serviceableAreas,
+      serviceablePincodes,
+      deliveredMilkDrops,
+      deliveredAddonOrders,
+      activeDeliveryPartners,
     ] = await Promise.all([
         this.prisma.milkPouch.findMany({
           where: { isActive: true, deletedAt: null },
@@ -105,20 +113,62 @@ export class PublicStoreService {
         this.prisma.operationalRule.findUnique({ where: { id: 'default' } }),
         typeof this.prisma.customerReview?.findMany === 'function'
           ? this.prisma.customerReview.findMany({
-              where: { isApproved: true, addonProductId: { not: null } },
+              where: { isApproved: true },
               select: { addonProductId: true, rating: true },
             })
           : Promise.resolve([]),
+        typeof this.prisma.customerProfile?.count === 'function'
+          ? this.prisma.customerProfile.count({
+              where: {
+                deletedAt: null,
+                user: { isActive: true, deletedAt: null },
+              },
+            })
+          : Promise.resolve(0),
+        typeof this.prisma.deliveryZone?.count === 'function'
+          ? this.prisma.deliveryZone.count({
+              where: { isActive: true, deletedAt: null },
+            })
+          : Promise.resolve(0),
+        typeof this.prisma.serviceablePincode?.count === 'function'
+          ? this.prisma.serviceablePincode.count({
+              where: { isActive: true },
+            })
+          : Promise.resolve(0),
+        typeof this.prisma.dailyDeliveryRecord?.count === 'function'
+          ? this.prisma.dailyDeliveryRecord.count({
+              where: { status: DeliveryStatus.DELIVERED },
+            })
+          : Promise.resolve(0),
+        typeof this.prisma.addonOrder?.count === 'function'
+          ? this.prisma.addonOrder.count({
+              where: { status: AddonOrderStatus.DELIVERED },
+            })
+          : Promise.resolve(0),
+        typeof this.prisma.deliveryBoyProfile?.count === 'function'
+          ? this.prisma.deliveryBoyProfile.count({
+              where: {
+                isActive: true,
+                deletedAt: null,
+                user: { isActive: true, deletedAt: null },
+              },
+            })
+          : Promise.resolve(0),
       ]);
 
     const reviewStatsByProduct = new Map<string, { count: number; sum: number }>();
-    for (const rev of approvedProductReviews) {
+    let approvedRatingSum = 0;
+    for (const rev of approvedReviews) {
+      approvedRatingSum += rev.rating;
       if (!rev.addonProductId) continue;
       const prev = reviewStatsByProduct.get(rev.addonProductId) ?? { count: 0, sum: 0 };
       prev.count += 1;
       prev.sum += rev.rating;
       reviewStatsByProduct.set(rev.addonProductId, prev);
     }
+    const approvedReviewsCount = approvedReviews.length;
+    const averageRating =
+      approvedReviewsCount > 0 ? Number((approvedRatingSum / approvedReviewsCount).toFixed(1)) : 0;
 
     // Auto-hide any banner linked to a product that Admin turned OFF or deleted
     const visibleBanners = banners.filter(
@@ -128,6 +178,18 @@ export class PublicStoreService {
     return {
       operationalRules,
       captcha: this.captchaService.getPublicConfig(),
+      liveStats: {
+        activeHouseholds,
+        serviceableAreas,
+        serviceablePincodes,
+        activeProducts: products.length + milkPouches.length,
+        milkPouchCount: milkPouches.length,
+        addonProductCount: products.length,
+        completedDeliveries: deliveredMilkDrops + deliveredAddonOrders,
+        activeDeliveryPartners,
+        approvedReviewsCount,
+        averageRating,
+      },
       businessProfile: {
         businessName: ruleRow?.businessName ?? 'Organic HILLS™',
         gstNumber: ruleRow?.gstNumber ?? null,

@@ -4,6 +4,7 @@ import {
   computeBundleSummary,
   computeFreeDeliveryProgress,
   filterAndSortProducts,
+  formatCutoffTime12h,
   pickCrossSellProducts,
   resolveProductDisplayImage,
 } from '../storefront-helpers';
@@ -164,5 +165,14 @@ describe('storefront-helpers', () => {
         imageUrl: 'https://cdn.example.com/custom.jpg',
       }),
     ).toBe('https://cdn.example.com/custom.jpg');
+  });
+
+  it('formats 24-hour operational cutoff times into 12-hour customer-friendly labels', () => {
+    expect(formatCutoffTime12h({ cutoffHourIst: 19, cutoffMinuteIst: 0 })).toBe('7:00 PM');
+    expect(formatCutoffTime12h({ cutoffHourIst: 19, cutoffMinuteIst: 0 }, true)).toBe('7:00 PM IST');
+    expect(formatCutoffTime12h({ cutoffHourIst: 18, cutoffMinuteIst: 30 })).toBe('6:30 PM');
+    expect(formatCutoffTime12h({ cutoffLabel: '19:00 IST' })).toBe('7:00 PM');
+    expect(formatCutoffTime12h({ cutoffHourIst: 0, cutoffMinuteIst: 0 })).toBe('12:00 AM');
+    expect(formatCutoffTime12h({ cutoffHourIst: 12, cutoffMinuteIst: 15 })).toBe('12:15 PM');
   });
 });

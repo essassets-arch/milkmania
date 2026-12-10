@@ -4,16 +4,17 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
-  Award,
   CalendarDays,
   Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
+  Compass,
   Droplets,
   Heart,
   Leaf,
+  MapPin,
   Plus,
   Quote,
   Receipt,
@@ -24,6 +25,8 @@ import {
   Star,
   Sunrise,
   ThermometerSnowflake,
+  Truck,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -36,10 +39,12 @@ import type {
   PublicCatalogProduct,
   PublicCatalogResponse,
   PublicReviewItem,
+  PublicStoreLiveStats,
 } from '@/lib/store-api';
 import {
   computeBundleSummary,
   filterAndSortProducts,
+  formatCutoffTime12h,
   resolveProductDisplayImage,
 } from '@/lib/storefront-helpers';
 import { SignatureProductCard } from './SignatureProductCard';
@@ -1477,15 +1482,91 @@ export function MilkSubscriptionSpotlightSection({
   );
 }
 
-export function ImpactProofNumbersStrip({ cutoffLabel }: { cutoffLabel: string }) {
-  const shortCutoff = cutoffLabel.replace(/\s*IST$/i, '');
+export function ImpactProofNumbersStrip({
+  cutoffLabel,
+  cutoffHourIst,
+  cutoffMinuteIst,
+  liveStats,
+  fallbackProductCount = 0,
+  loading = false,
+}: {
+  cutoffLabel: string;
+  cutoffHourIst?: number;
+  cutoffMinuteIst?: number;
+  liveStats?: PublicStoreLiveStats | null;
+  fallbackProductCount?: number;
+  loading?: boolean;
+}) {
+  const formattedCutoff = formatCutoffTime12h(
+    { cutoffHourIst, cutoffMinuteIst, cutoffLabel },
+    false,
+  );
+  const fmtInt = (val: number) => val.toLocaleString('en-IN');
+
+  const households = liveStats ? liveStats.activeHouseholds : null;
+  const deliveryZones = liveStats ? liveStats.serviceableAreas : null;
+  const pincodes = liveStats ? liveStats.serviceablePincodes : null;
+  const activeProducts = liveStats ? liveStats.activeProducts : fallbackProductCount;
+  const completedDeliveries = liveStats ? liveStats.completedDeliveries : null;
+  const partners = liveStats ? liveStats.activeDeliveryPartners : null;
+  const reviewsCount = liveStats ? liveStats.approvedReviewsCount : 0;
+  const avgRating = liveStats ? liveStats.averageRating : 0;
+
+  const fifthMetric =
+    completedDeliveries !== null && completedDeliveries > 0
+      ? {
+          icon: Truck,
+          value: fmtInt(completedDeliveries),
+          label: completedDeliveries === 1 ? 'Delivery Completed' : 'Deliveries Completed',
+        }
+      : reviewsCount > 0
+        ? {
+            icon: Star,
+            value: `${avgRating.toFixed(1)} ★`,
+            label: `${fmtInt(reviewsCount)} Verified ${reviewsCount === 1 ? 'Review' : 'Reviews'}`,
+          }
+        : {
+            icon: Truck,
+            value: partners !== null ? fmtInt(partners) : '—',
+            label: partners === 1 ? 'Delivery Partner' : 'Delivery Partners',
+          };
+
+  const thirdMetric =
+    pincodes !== null && pincodes > 0
+      ? {
+          icon: Compass,
+          value: fmtInt(pincodes),
+          label: pincodes === 1 ? 'Serviceable Pincode' : 'Serviceable Pincodes',
+        }
+      : {
+          icon: Truck,
+          value: partners !== null ? fmtInt(partners) : '—',
+          label: partners === 1 ? 'Delivery Partner' : 'Delivery Partners',
+        };
+
   const stats = [
-    { icon: Award, value: '100%', label: 'Indigenous A2 Gir Herd' },
-    { icon: Sunrise, value: '5:30 AM', label: 'Quiet Dawn Delivery' },
-    { icon: ShieldCheck, value: '0%', label: 'Hormones or Additives' },
-    { icon: Clock, value: shortCutoff, label: 'Flexible Edit Cutoff' },
-    { icon: ThermometerSnowflake, value: '< 2 Hrs', label: 'Farm-to-4°C Chilling' },
-    { icon: Leaf, value: 'Direct', label: 'Zero Middlemen Chain' },
+    {
+      icon: Users,
+      value: households !== null ? fmtInt(households) : '—',
+      label: households === 1 ? 'Active Household' : 'Active Households',
+    },
+    {
+      icon: MapPin,
+      value: deliveryZones !== null ? fmtInt(deliveryZones) : '—',
+      label: deliveryZones === 1 ? 'Delivery Area' : 'Delivery Areas',
+    },
+    thirdMetric,
+    {
+      icon: Leaf,
+      value: fmtInt(activeProducts),
+      label: activeProducts === 1 ? 'Fresh Farm Product' : 'Fresh Farm Products',
+    },
+    fifthMetric,
+    {
+      icon: Clock,
+      value: formattedCutoff,
+      label: 'Daily Edit Cutoff',
+    },
   ];
 
   return (
@@ -1501,10 +1582,14 @@ export function ImpactProofNumbersStrip({ cutoffLabel }: { cutoffLabel: string }
                   className="flex flex-col items-center justify-center px-4 py-6 text-center transition hover:bg-white/[0.04]"
                 >
                   <Icon className="h-4 w-4 text-[#E8C478]/90" />
-                  <p className="mt-2 font-display text-2xl font-medium tracking-tight text-white sm:text-[28px]">
-                    {stat.value}
-                  </p>
-                  <p className="mt-1 text-[11px] font-medium leading-snug text-emerald-100/80">
+                  {loading && !liveStats ? (
+                    <div className="mt-2.5 h-7 w-16 animate-pulse rounded-lg bg-white/15" />
+                  ) : (
+                    <p className="mt-2 font-display text-2xl font-medium tabular-nums tracking-tight text-white sm:text-[28px]">
+                      {stat.value}
+                    </p>
+                  )}
+                  <p className="mt-1 text-[11px] font-medium leading-snug text-emerald-100/85">
                     {stat.label}
                   </p>
                 </div>

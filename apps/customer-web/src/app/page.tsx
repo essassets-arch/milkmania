@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { storeApi, type PublicCatalogProduct, type PublicReviewItem } from '@/lib/store-api';
+import { formatCutoffTime12h } from '@/lib/storefront-helpers';
 import { useStore } from '@/components/StoreContext';
 import { StoreShell } from '@/components/StoreChrome';
 import {
@@ -47,7 +48,7 @@ export default function CustomerStorefrontPage() {
   const [packNotice, setPackNotice] = useState<string | null>(null);
   const [publicReviews, setPublicReviews] = useState<PublicReviewItem[]>([]);
 
-  const cutoffLabel = catalog?.operationalRules.cutoffLabel ?? '7:00 PM IST';
+  const cutoffLabel = formatCutoffTime12h(catalog?.operationalRules, true);
 
   useEffect(() => {
     let cancelled = false;
@@ -168,8 +169,17 @@ export default function CustomerStorefrontPage() {
         cutoffLabel={cutoffLabel}
       />
 
-      {/* 9. 6-Card Impact Proof Numbers Strip */}
-      <ImpactProofNumbersStrip cutoffLabel={cutoffLabel} />
+      {/* 9. Live Platform Metrics Strip */}
+      <ImpactProofNumbersStrip
+        cutoffLabel={cutoffLabel}
+        cutoffHourIst={catalog?.operationalRules.cutoffHourIst}
+        cutoffMinuteIst={catalog?.operationalRules.cutoffMinuteIst}
+        liveStats={catalog?.liveStats}
+        fallbackProductCount={
+          (catalog?.products.length ?? 0) + (catalog?.milkPouches.length ?? 0)
+        }
+        loading={catalogLoading}
+      />
 
       {/* 10. Dual Promotional Spotlight Cards */}
       <DualPromoSpotlightCards />
