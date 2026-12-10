@@ -802,7 +802,7 @@ export function CustomerReviewsSection({
                     <Star key={s} className="h-3.5 w-3.5 fill-[#D49A2A] text-[#D49A2A]" />
                   ))}
                 </div>
-                <p className="mt-0.5 text-[11px] font-semibold text-[#6F6B66]">
+                <p className="mt-0.5 text-[11px] font-semibold text-[#3F3A35]">
                   {totalVerifiedCount} verified {totalVerifiedCount === 1 ? 'review' : 'reviews'}
                 </p>
               </div>
@@ -813,7 +813,7 @@ export function CustomerReviewsSection({
             <h2 className="oh-editorial-heading mt-1 text-2xl sm:text-3xl">
               Verified Customer Reviews
             </h2>
-            <p className="mt-0.5 text-xs text-[#6F6B66] sm:text-sm">
+            <p className="mt-0.5 text-xs text-[#3F3A35] sm:text-sm">
               Honest household feedback, fresh malai photos, and official farm team replies.
             </p>
           </div>

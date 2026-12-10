@@ -413,7 +413,7 @@ export function EssentialsCarouselSection({
             <h2 className="oh-editorial-heading text-3xl sm:text-4xl">
               Our Farm&apos;s Finest Essentials
             </h2>
-            <p className="text-xs leading-relaxed text-[#6F6B66] sm:text-sm">
+            <p className="text-xs leading-relaxed text-[#3F3A35] sm:text-sm">
               Handpicked Gir cow A2 milk, Vedic bilona ghee, and pure morning harvest delivered
               direct from our pastures.
             </p>
@@ -460,7 +460,7 @@ export function EssentialsCarouselSection({
         ) : totalShowcaseCount === 0 ? (
           <div className="mt-8 rounded-3xl border border-[#EAE0D3] bg-[#FAF7F1] p-10 text-center">
             <p className="oh-editorial-heading text-2xl">Fresh Harvest Arriving Soon</p>
-            <p className="mt-1.5 text-xs text-[#6F6B66] sm:text-sm">
+            <p className="mt-1.5 text-xs text-[#3F3A35] sm:text-sm">
               Start your daily A2 cow milk subscription while our seasonal store restocks.
             </p>
             <Link
@@ -546,7 +546,7 @@ export function EssentialsCarouselSection({
                         <h3 className="font-display line-clamp-1 text-[18px] font-medium leading-snug text-[#00422B] transition group-hover:text-[#A03315]">
                           {pouch.name}
                         </h3>
-                        <p className="mt-1 line-clamp-2 min-h-[34px] text-xs leading-relaxed text-[#655E57]">
+                        <p className="mt-1 line-clamp-2 min-h-[34px] text-xs leading-relaxed text-[#3F3A35]">
                           {pouch.description ||
                             'Chilled Gir cow A2 milk delivered quietly to your doorstep every morning.'}
                         </p>
@@ -557,7 +557,7 @@ export function EssentialsCarouselSection({
                           <span className="text-lg font-extrabold tabular-nums text-[#161514]">
                             {pouch.priceFormatted}
                           </span>
-                          <span className="text-[11px] font-medium text-[#8A847D]">
+                          <span className="text-[11px] font-medium text-[#4A443E]">
                             ({formatInrFromMinor(perLitreMinor)}/L)
                           </span>
                         </div>
@@ -655,7 +655,7 @@ export function WayOfLifeCategoryGrid({
           <h2 className="oh-editorial-heading mt-2 text-3xl sm:text-4xl">
             Explore the Organic HILLS™ Way of Life
           </h2>
-          <p className="mt-2 text-xs leading-relaxed text-[#6F6B66] sm:text-sm">
+          <p className="mt-2 text-xs leading-relaxed text-[#3F3A35] sm:text-sm">
             Wholesome Indian kitchen staples nurtured on ethical farms and brought directly to your
             family table.
           </p>
@@ -675,15 +675,15 @@ export function WayOfLifeCategoryGrid({
                   alt={tile.title}
                   className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.05]"
                 />
-                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#101A15]/85 via-[#101A15]/25 to-transparent" />
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[78%] bg-gradient-to-t from-[#08100C]/95 via-[#08100C]/72 to-transparent" />
                 <div className="absolute inset-x-0 bottom-0 p-6 text-white sm:p-8">
-                  <h3 className="font-display text-2xl font-medium italic leading-tight sm:text-3xl">
+                  <h3 className="font-display text-2xl font-semibold italic leading-tight drop-shadow-[0_2px_6px_rgba(0,0,0,0.5)] sm:text-3xl">
                     {tile.title}
                   </h3>
-                  <p className="mt-1.5 max-w-md text-xs leading-relaxed text-white/85 sm:text-sm">
+                  <p className="mt-1.5 max-w-md text-xs font-medium leading-relaxed text-white/95 drop-shadow-[0_1px_3px_rgba(0,0,0,0.45)] sm:text-sm">
                     {tile.caption}
                   </p>
-                  <span className="mt-4 inline-flex items-center gap-2 rounded-full bg-white/95 px-4 py-2 text-xs font-bold text-[#00422B] shadow-sm transition group-hover:bg-[#A03315] group-hover:text-white">
+                  <span className="mt-4 inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#00422B] shadow-md transition group-hover:bg-[#A03315] group-hover:text-white">
                     {tile.cta}
                     <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
                   </span>
@@ -697,21 +697,26 @@ export function WayOfLifeCategoryGrid({
               <Link
                 key={tile.title}
                 href={tile.href}
-                className="group relative aspect-[4/3.2] overflow-hidden rounded-2xl bg-[#E8DFD3] shadow-soft ring-1 ring-inset ring-white/15 transition duration-500 hover:-translate-y-1 hover:shadow-elevated"
+                className="group flex flex-col overflow-hidden rounded-2xl border border-[#E5D9CA] bg-white shadow-soft transition duration-300 hover:-translate-y-1 hover:border-[#C2AB91] hover:shadow-elevated"
               >
-                <img
-                  src={tile.image}
-                  alt={tile.title}
-                  className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.06]"
-                />
-                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#101A15]/82 via-[#101A15]/20 to-transparent" />
-                <div className="absolute inset-x-0 bottom-0 p-4 text-white sm:p-5">
-                  <h3 className="font-display text-base font-medium italic leading-tight sm:text-xl">
-                    {tile.title}
-                  </h3>
-                  <p className="mt-0.5 hidden text-[11px] text-white/80 sm:block">{tile.caption}</p>
-                  <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-[#F6EDE4] transition group-hover:translate-x-1">
-                    Explore <ArrowRight className="h-3 w-3" />
+                <div className="aspect-[16/10] w-full overflow-hidden bg-[#EFE7DC]">
+                  <img
+                    src={tile.image}
+                    alt={tile.title}
+                    className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.06]"
+                  />
+                </div>
+                <div className="flex flex-1 flex-col justify-between p-4 sm:p-5">
+                  <div>
+                    <h3 className="font-display text-base font-semibold italic leading-tight text-[#00422B] transition group-hover:text-[#A03315] sm:text-xl">
+                      {tile.title}
+                    </h3>
+                    <p className="mt-1 hidden text-xs font-medium leading-snug text-[#3F3A35] sm:block">
+                      {tile.caption}
+                    </p>
+                  </div>
+                  <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-[#A03315] transition group-hover:translate-x-1">
+                    Explore <ArrowRight className="h-3.5 w-3.5" />
                   </span>
                 </div>
               </Link>
@@ -780,7 +785,7 @@ export function WherePurityMeetsCareSection({
           <h2 className="oh-editorial-heading mt-2 text-3xl sm:text-4xl">
             Where Purity Meets Daily Care
           </h2>
-          <p className="mt-1.5 text-xs text-[#6F6B66] sm:text-sm">
+          <p className="mt-1.5 text-xs text-[#3F3A35] sm:text-sm">
             Browse by harvest category — every item is freshly packed and synced live with your account.
           </p>
         </div>
@@ -856,7 +861,7 @@ export function WherePurityMeetsCareSection({
             <p className="oh-editorial-heading text-2xl">
               {activeTab === 'SAVED' ? 'No saved favorites yet' : 'Fresh Harvest Arriving Soon'}
             </p>
-            <p className="mt-1.5 text-xs text-[#6F6B66] sm:text-sm">
+            <p className="mt-1.5 text-xs text-[#3F3A35] sm:text-sm">
               {activeTab === 'SAVED'
                 ? 'Tap the heart on any farm product to keep your family essentials handy.'
                 : 'Explore All Harvest or start your daily A2 milk subscription.'}
@@ -1020,7 +1025,7 @@ export function WhyChoosePillarsSection() {
               Why Families Trust Our Farm Every Morning
             </h2>
           </div>
-          <p className="max-w-md text-xs leading-relaxed text-[#6F6B66] sm:text-sm">
+          <p className="max-w-md text-xs leading-relaxed text-[#3F3A35] sm:text-sm">
             Honest Indian dairy farming rooted in Vedic care, single-origin traceability, and
             complete household transparency.
           </p>
@@ -1051,7 +1056,7 @@ export function WhyChoosePillarsSection() {
                     <h3 className="mt-5 font-display text-lg font-medium leading-snug text-[#00422B]">
                       {pillar.title}
                     </h3>
-                    <p className="mt-2 text-xs leading-relaxed text-[#655E57]">{pillar.body}</p>
+                    <p className="mt-2 text-xs leading-relaxed text-[#3F3A35]">{pillar.body}</p>
                   </div>
                   <div className="mt-6 h-[2px] w-8 rounded-full bg-[#E6DDD2] transition-all duration-300 group-hover:w-14 group-hover:bg-[#A03315]" />
                 </div>
@@ -1124,7 +1129,7 @@ export function A2GheeEditorialSplitSection({
               <div key={s.step} className="space-y-0.5 border-r border-[#EAE0D3] pr-2 last:border-r-0 last:pr-0">
                 <span className="font-display text-xs font-bold italic text-[#A03315]">{s.step}</span>
                 <p className="text-xs font-bold text-[#00422B]">{s.label}</p>
-                <p className="text-[10px] leading-snug text-[#6F6B66]">{s.note}</p>
+                <p className="text-[10px] leading-snug text-[#3F3A35]">{s.note}</p>
               </div>
             ))}
           </div>
@@ -1163,7 +1168,7 @@ export function A2GheeEditorialSplitSection({
                         <span className="text-sm font-extrabold tabular-nums text-[#161514]">
                           {prod.priceFormatted}
                         </span>
-                        <span className="text-[10px] font-medium text-[#7A746E]">{prod.unitLabel}</span>
+                        <span className="text-[10px] font-medium text-[#4A443E]">{prod.unitLabel}</span>
                       </div>
                       <button
                         type="button"
@@ -1385,7 +1390,7 @@ export function MilkSubscriptionSpotlightSection({
                           <p className="text-xs font-bold text-[#00422B] group-hover:text-[#A03315]">
                             {pouch.name}
                           </p>
-                          <p className="mt-0.5 text-[11px] text-[#6F6B66]">
+                          <p className="mt-0.5 text-[11px] text-[#3F3A35]">
                             {litres.toFixed(1).replace(/\.0$/, '')} L ·{' '}
                             {formatInrFromMinor(perLitreMinor)}/L
                           </p>
@@ -1427,7 +1432,7 @@ export function MilkSubscriptionSpotlightSection({
                 </span>
                 <div className="leading-snug">
                   <p className="text-xs font-bold text-[#00422B]">{step.label}</p>
-                  <p className="text-[11px] text-[#6F6B66]">{step.detail}</p>
+                  <p className="text-[11px] text-[#3F3A35]">{step.detail}</p>
                 </div>
               </div>
             ))}
@@ -1490,12 +1495,12 @@ export function DualPromoSpotlightCards() {
               alt="Pure A2 Gir Cow Bilona Ghee in golden glass jar"
               className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.05]"
             />
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1A130D]/90 via-[#1A130D]/30 to-transparent" />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[80%] bg-gradient-to-t from-[#0D0A07]/95 via-[#0D0A07]/72 to-transparent" />
             <div className="absolute inset-x-0 bottom-0 p-6 text-white sm:p-8">
-              <h3 className="font-display text-2xl font-medium italic leading-tight sm:text-3xl">
+              <h3 className="font-display text-2xl font-semibold italic leading-tight drop-shadow-[0_2px_6px_rgba(0,0,0,0.5)] sm:text-3xl">
                 Pure A2 Gir Cow Bilona Ghee
               </h3>
-              <p className="mt-1.5 max-w-md text-xs leading-relaxed text-white/85 sm:text-sm">
+              <p className="mt-1.5 max-w-md text-xs font-medium leading-relaxed text-white/95 drop-shadow-[0_1px_3px_rgba(0,0,0,0.45)] sm:text-sm">
                 Cultured whole-milk curd churned at sunrise for rich aroma, golden grain, and
                 everyday vitality.
               </p>
@@ -1518,12 +1523,12 @@ export function DualPromoSpotlightCards() {
               alt="Organic HILLS sunrise farm pastures and fresh milk savings"
               className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.05]"
             />
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#002819]/92 via-[#002819]/35 to-transparent" />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[80%] bg-gradient-to-t from-[#001F14]/95 via-[#001F14]/72 to-transparent" />
             <div className="absolute inset-x-0 bottom-0 p-6 text-white sm:p-8">
-              <h3 className="font-display text-2xl font-medium italic leading-tight sm:text-3xl">
+              <h3 className="font-display text-2xl font-semibold italic leading-tight drop-shadow-[0_2px_6px_rgba(0,0,0,0.5)] sm:text-3xl">
                 Prepaid Milk Saver Packs
               </h3>
-              <p className="mt-1.5 max-w-md text-xs leading-relaxed text-white/85 sm:text-sm">
+              <p className="mt-1.5 max-w-md text-xs font-medium leading-relaxed text-white/95 drop-shadow-[0_1px_3px_rgba(0,0,0,0.45)] sm:text-sm">
                 Prepay your monthly milk litres to unlock instant wallet bonus credits and locked
                 farm rates.
               </p>
@@ -1597,7 +1602,7 @@ export function InteractiveFarmBasketBuilder({
               Build Your Custom Farm Basket
             </h2>
           </div>
-          <p className="max-w-md text-xs leading-relaxed text-[#6F6B66] sm:text-sm">
+          <p className="max-w-md text-xs leading-relaxed text-[#3F3A35] sm:text-sm">
             Select up to 3 fresh farm essentials on the left and drop your personalized harvest box
             straight into your cart in one click.
           </p>
@@ -1639,7 +1644,7 @@ export function InteractiveFarmBasketBuilder({
                       <span className="text-sm font-extrabold tabular-nums text-[#161514]">
                         {prod.priceFormatted}
                       </span>
-                      <span className="truncate text-[10px] font-medium text-[#7A746E]">
+                      <span className="truncate text-[10px] font-medium text-[#4A443E]">
                         {prod.unitLabel}
                       </span>
                     </div>
@@ -1677,7 +1682,7 @@ export function InteractiveFarmBasketBuilder({
               </span>
             </div>
 
-            <p className="mt-1.5 text-xs text-[#655E57]">
+            <p className="mt-1.5 text-xs text-[#3F3A35]">
               {summary.itemCount === 0
                 ? 'Select any fresh products on the left to build your 3-item farm box.'
                 : summary.isComplete
@@ -1705,7 +1710,7 @@ export function InteractiveFarmBasketBuilder({
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F6EDE4] font-display text-xs font-bold italic text-[#A03315]">
                         0{idx + 1}
                       </span>
-                      <p className="text-xs font-medium text-[#7A746E]">
+                      <p className="text-xs font-medium text-[#4A443E]">
                         Empty slot — pick a farm product
                       </p>
                     </div>
@@ -1722,7 +1727,7 @@ export function InteractiveFarmBasketBuilder({
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-bold text-[#161514]">{item.name}</p>
-                      <p className="text-[11px] text-[#6F6B66]">
+                      <p className="text-[11px] text-[#3F3A35]">
                         {item.unitLabel} ·{' '}
                         <strong className="tabular-nums text-[#056340]">
                           {item.priceFormatted}
@@ -1733,7 +1738,7 @@ export function InteractiveFarmBasketBuilder({
                       type="button"
                       onClick={() => handleRemoveSlot(idx)}
                       aria-label={`Remove ${item.name} from basket slot ${idx + 1}`}
-                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#FAF7F1] text-[#6F6B66] transition hover:bg-[#A03315] hover:text-white"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#FAF7F1] text-[#3F3A35] transition hover:bg-[#A03315] hover:text-white"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -1745,7 +1750,7 @@ export function InteractiveFarmBasketBuilder({
             {/* Summary Total & Full-Width CTA */}
             <div className="mt-5 space-y-3 border-t border-[#EAE0D3] pt-4">
               <div className="flex items-baseline justify-between gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-[#6F6B66]">
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#3F3A35]">
                   Basket Total
                 </span>
                 <div className="flex items-center gap-2">
@@ -1860,7 +1865,7 @@ export function VoicesCustomerStoryCarousel({ reviews }: { reviews: PublicReview
           <h2 className="oh-editorial-heading mt-2 text-3xl sm:text-4xl">
             The Voices of Organic HILLS™
           </h2>
-          <p className="mt-1.5 text-xs text-[#6F6B66] sm:text-sm">
+          <p className="mt-1.5 text-xs text-[#3F3A35] sm:text-sm">
             Real families who wake up to pure farm milk and honest organic food every morning.
           </p>
         </div>
@@ -1897,7 +1902,7 @@ export function VoicesCustomerStoryCarousel({ reviews }: { reviews: PublicReview
             <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#EFE7DC] pt-5">
               <div>
                 <p className="text-sm font-bold text-[#161514]">{current.author}</p>
-                <p className="text-xs font-medium text-[#6F6B66]">{current.subtitle}</p>
+                <p className="text-xs font-medium text-[#3F3A35]">{current.subtitle}</p>
               </div>
 
               {stories.length > 1 ? (

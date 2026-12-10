@@ -87,7 +87,7 @@ export function SignatureProductCard({
             className={`absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full shadow-sm backdrop-blur-sm transition ${
               isSaved
                 ? 'bg-white text-red-600 ring-1 ring-red-200'
-                : 'bg-white/90 text-[#6F6B66] hover:bg-white hover:text-[#A03315]'
+                : 'bg-white/90 text-[#4A443E] hover:bg-white hover:text-[#A03315]'
             }`}
           >
             <Heart className={`h-3.5 w-3.5 ${isSaved ? 'fill-current' : ''}`} />
@@ -108,7 +108,7 @@ export function SignatureProductCard({
               >
                 <Star className="h-3 w-3 fill-[#D49A2A] text-[#D49A2A]" />
                 <span className="tabular-nums">{(product.averageRating ?? 0).toFixed(1)}</span>
-                <span className="text-[#8A847D] tabular-nums">({product.reviewCount})</span>
+                <span className="text-[#4A443E] tabular-nums">({product.reviewCount})</span>
               </button>
             ) : (
               <span className="text-[10px] font-semibold text-[#056340]/85">{product.unitLabel}</span>
@@ -123,7 +123,7 @@ export function SignatureProductCard({
             <h3 className="font-display line-clamp-1 text-[18px] font-medium leading-snug text-[#00422B] transition group-hover:text-[#A03315]">
               {product.name}
             </h3>
-            <p className="mt-1 line-clamp-2 min-h-[34px] text-xs leading-relaxed text-[#655E57]">
+            <p className="mt-1 line-clamp-2 min-h-[34px] text-xs leading-relaxed text-[#3F3A35]">
               {product.description ||
                 `Pure farm-fresh ${product.categoryLabel.toLowerCase()} crafted directly at Organic HILLS™.`}
             </p>
@@ -136,7 +136,7 @@ export function SignatureProductCard({
                 {product.priceFormatted}
               </span>
               {product.mrpMinor && product.mrpMinor > product.priceMinor ? (
-                <span className="text-xs font-medium tabular-nums text-[#8A847D] line-through">
+                <span className="text-xs font-medium tabular-nums text-[#4A443E] line-through">
                   {product.mrpFormatted}
                 </span>
               ) : null}

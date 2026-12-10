@@ -230,7 +230,7 @@ export function HomeFaqAccordion({ faqs }: { faqs: FaqItemPublic[] }) {
           <h2 className="oh-editorial-heading text-3xl leading-[1.15] sm:text-[40px]">
             Frequently Asked Questions
           </h2>
-          <p className="text-xs leading-relaxed text-[#6F6B66] sm:text-sm">
+          <p className="text-xs leading-relaxed text-[#3F3A35] sm:text-sm">
             Everything you need to know about sunrise milk deliveries, pausing your calendar, A2
             bilona ghee batches, and monthly billing.
           </p>
@@ -240,7 +240,7 @@ export function HomeFaqAccordion({ faqs }: { faqs: FaqItemPublic[] }) {
           <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#00422B]">
             Farm Support Concierge
           </p>
-          <p className="mt-1.5 text-xs leading-relaxed text-[#52463D]">
+          <p className="mt-1.5 text-xs leading-relaxed text-[#3F3A35]">
             Need help setting up your daily delivery calendar or checking pincode availability? Our
             team responds promptly every day.
           </p>
@@ -304,7 +304,7 @@ export function HomeFaqAccordion({ faqs }: { faqs: FaqItemPublic[] }) {
                   </span>
                 </button>
                 {isOpen ? (
-                  <div className="px-5 pb-5 pt-0 text-xs leading-relaxed text-[#52463D] sm:pl-[62px] sm:pr-7 sm:text-sm">
+                  <div className="px-5 pb-5 pt-0 text-xs leading-relaxed text-[#3F3A35] sm:pl-[62px] sm:pr-7 sm:text-sm">
                     {faq.answer}
                   </div>
                 ) : null}
