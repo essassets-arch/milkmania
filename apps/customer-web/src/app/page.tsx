@@ -219,7 +219,7 @@ export default function CustomerStorefrontPage() {
       {/* 13. Asymmetric 2-Column Frequently Asked Questions */}
       <section className="w-full border-t border-[#EFE7DC] bg-white py-14 sm:py-20">
         <div className="mx-auto max-w-[1380px] px-4 sm:px-6">
-          <HomeFaqAccordion faqs={catalog?.faqs ?? []} />
+          <HomeFaqAccordion faqs={catalog?.faqs ?? []} cutoffLabel={cutoffLabel} />
         </div>
       </section>
 
