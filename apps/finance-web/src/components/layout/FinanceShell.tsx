@@ -112,6 +112,11 @@ export function FinanceShell({ children }: { children: React.ReactNode }) {
   const lastBadgeFetchRef = React.useRef<number>(0);
 
   useEffect(() => {
+    if (!canRead('finance_payments')) {
+      setPendingPayments(0);
+      return;
+    }
+
     const STORAGE_KEY = 'organic_hills_finance_badges_v1';
     const COOLDOWN_MS = 15000;
     const now = Date.now();
@@ -137,10 +142,6 @@ export function FinanceShell({ children }: { children: React.ReactNode }) {
     }
 
     if (now - lastTs < COOLDOWN_MS) {
-      return;
-    }
-    if (!canRead('finance_payments')) {
-      setPendingPayments(0);
       return;
     }
 

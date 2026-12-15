@@ -62,6 +62,7 @@ let inMemoryCsrfToken: string | null = null;
 let csrfInFlight: Promise<string> | null = null;
 let refreshInFlight: Promise<DeliveryAuthUser | null> | null = null;
 let unauthorizedHandler: (() => void) | null = null;
+let authorityDeniedHandler: (() => void) | null = null;
 let lastTokenIssuedAtMs = 0;
 
 export function markDeliveryTokenFresh(): void {
@@ -104,6 +105,10 @@ export function setCsrfToken(token: string | null): void {
 
 export function registerUnauthorizedHandler(handler: (() => void) | null): void {
   unauthorizedHandler = handler;
+}
+
+export function registerAuthorityDeniedHandler(handler: (() => void) | null): void {
+  authorityDeniedHandler = handler;
 }
 
 export function buildQueryString(
@@ -318,7 +323,11 @@ export async function apiRequest<T>(
   }
 
   if (!res.ok) {
-    throw await parseApiError(res);
+    const apiErr = await parseApiError(res);
+    if (apiErr.statusCode === 403 && apiErr.code.startsWith('AUTHORITY_')) {
+      authorityDeniedHandler?.();
+    }
+    throw apiErr;
   }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;

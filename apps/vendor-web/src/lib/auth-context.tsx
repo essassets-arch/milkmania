@@ -1,8 +1,17 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { UserRole } from '@milkmania/shared';
-import { ApiClientError, registerUnauthorizedHandler, setCsrfToken } from './api-client';
+import {
+  AUTHORITY_SYNC_CHANNEL,
+  AUTHORITY_SYNC_STORAGE_KEY,
+  UserRole,
+} from '@milkmania/shared';
+import {
+  ApiClientError,
+  registerAuthorityDeniedHandler,
+  registerUnauthorizedHandler,
+  setCsrfToken,
+} from './api-client';
 import { vendorAuthApi, type VendorAuthUser } from './vendor-api';
 
 type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'error';
@@ -74,25 +83,65 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refreshUser]);
 
-  // Keep live authority fresh when returning to the Vendor tab
+  // Keep live authority fresh instantly across tabs, focus, 403s, and cross-device edits
   useEffect(() => {
     if (status !== 'authenticated') return;
-    let lastCheck = Date.now();
-    const onFocusOrVisible = () => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    let lastCheck = 0;
+    let inFlight = false;
+
+    const syncNow = (force = false) => {
+      if (inFlight) return;
+      if (!force && typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
       const now = Date.now();
-      if (now - lastCheck < 10_000) return;
+      if (!force && now - lastCheck < 1_500) return;
       lastCheck = now;
+      inFlight = true;
       void vendorAuthApi
         .me()
         .then((res) => evaluateUser(res.user))
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .finally(() => {
+          inFlight = false;
+        });
     };
+
+    const onFocusOrVisible = () => syncNow(false);
+    const onStorage = (ev: StorageEvent) => {
+      if (ev.key === AUTHORITY_SYNC_STORAGE_KEY) {
+        syncNow(true);
+      }
+    };
+
+    registerAuthorityDeniedHandler(() => syncNow(true));
+
+    let channel: BroadcastChannel | null = null;
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        channel = new BroadcastChannel(AUTHORITY_SYNC_CHANNEL);
+        channel.onmessage = () => syncNow(true);
+      }
+    } catch {
+      channel = null;
+    }
+
+    const pollTimer = window.setInterval(() => syncNow(false), 15_000);
     window.addEventListener('focus', onFocusOrVisible);
     document.addEventListener('visibilitychange', onFocusOrVisible);
+    window.addEventListener('storage', onStorage);
+
     return () => {
+      registerAuthorityDeniedHandler(null);
+      window.clearInterval(pollTimer);
       window.removeEventListener('focus', onFocusOrVisible);
       document.removeEventListener('visibilitychange', onFocusOrVisible);
+      window.removeEventListener('storage', onStorage);
+      try {
+        channel?.close();
+      } catch {
+        // Ignore close errors
+      }
     };
   }, [status, evaluateUser]);
 

@@ -37,21 +37,24 @@ export default function WalletRefundsReportsPage() {
   const loadAll = useCallback(async () => {
     try {
       const [accRes, refRes, anaRes] = await Promise.all([
-        financeApi.getAccounts({ page: 1, limit: 100 }),
+        allowWriteRefunds
+          ? financeApi.getAccounts({ page: 1, limit: 100 }).catch(() => ({ items: [] as AccountRow[] }))
+          : Promise.resolve({ items: [] as AccountRow[] }),
         v3FinanceApi.listRefunds(),
         v3FinanceApi.getAnalytics(),
       ]);
       setAccounts(accRes.items);
-      if (!walCustomerId && accRes.items[0]) {
-        setWalCustomerId(accRes.items[0].customerId);
-        setRefCustomerId(accRes.items[0].customerId);
+      if (accRes.items[0]) {
+        setWalCustomerId((prev) => prev || accRes.items[0]!.customerId);
+        setRefCustomerId((prev) => prev || accRes.items[0]!.customerId);
       }
       setRefunds(refRes.items);
       setAnalytics(anaRes);
     } catch (err) {
+      syncIfAuthorityError(err);
       showToast(err instanceof Error ? err.message : 'Could not load finance data.', 'error');
     }
-  }, [showToast, walCustomerId]);
+  }, [allowWriteRefunds, showToast, syncIfAuthorityError]);
 
   useEffect(() => {
     void loadAll();
@@ -91,7 +94,7 @@ export default function WalletRefundsReportsPage() {
         destination: refDest,
         reason: refReason,
       });
-      showToast('Idempotent refund processed and recorded in ledger!', 'success');
+      showToast('Refund processed and recorded in customer ledger.', 'success');
       setRefAmountRs('');
       setRefReason('');
       await loadAll();
@@ -111,8 +114,8 @@ export default function WalletRefundsReportsPage() {
             Wallet Adjustments, Refunds &amp; Reports
           </h1>
           <p className="text-xs text-hills-secondary sm:text-sm">
-            Recharge or adjust customer wallets with mandatory audit reasons, process idempotent
-            refunds, and review payment &amp; prepaid pack reports
+            Recharge or adjust customer wallets with mandatory reasons, process refunds, and review
+            payment &amp; prepaid pack reports
           </p>
         </div>
         <button
@@ -244,7 +247,7 @@ export default function WalletRefundsReportsPage() {
         >
           <div className="flex items-center gap-2">
             <RotateCcw className="h-5 w-5 text-hills-brown" />
-            <h2 className="text-base font-bold text-hills-text">Process Idempotent Refund</h2>
+            <h2 className="text-base font-bold text-hills-text">Issue Customer Refund</h2>
           </div>
 
           <select

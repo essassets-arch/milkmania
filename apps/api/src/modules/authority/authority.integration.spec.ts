@@ -379,7 +379,7 @@ describe('Authority HTTP Pipeline Integration (Guards + Redis Cache + Controller
       .expect(201);
 
     // Super Admin turns OFF finance_cod_cash Write at Panel Default level
-    await request(app.getHttpServer())
+    const panelUpdateRes = await request(app.getHttpServer())
       .put('/authority/panels/FINANCE')
       .set('x-test-role', UserRole.SUPER_ADMIN)
       .set('x-test-userid', 'usr_super_admin_01')
@@ -387,6 +387,16 @@ describe('Authority HTTP Pipeline Integration (Guards + Redis Cache + Controller
         updates: [{ sectionKey: 'finance_cod_cash', read: true, write: false }],
       })
       .expect(200);
+    expect(Array.isArray(panelUpdateRes.body.sections)).toBe(true);
+    const updatedCodRow = panelUpdateRes.body.sections.find(
+      (s: { key: string }) => s.key === 'finance_cod_cash',
+    );
+    expect(updatedCodRow?.grant).toEqual({
+      read: true,
+      write: false,
+      edit: false,
+      delete: false,
+    });
 
     // Finance user is immediately blocked even though their prior grant was cached
     const blocked = await request(app.getHttpServer())

@@ -3,7 +3,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
+  AlertCircle,
   Check,
+  CheckCircle2,
   ClipboardCheck,
   ExternalLink,
   Eye,
@@ -12,6 +14,7 @@ import {
   IndianRupee,
   KeyRound,
   Layers,
+  Loader2,
   Lock,
   Pencil,
   PlusCircle,
@@ -25,13 +28,15 @@ import {
   UserCheck,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import {
   AUTHORITY_PANELS,
+  AUTHORITY_SYNC_CHANNEL,
+  AUTHORITY_SYNC_STORAGE_KEY,
   buildPresetGrant,
   getSectionAccessSummary,
   normalizeAuthorityGrant,
-  type AuthorityGrant,
   type AuthorityPanel,
 } from '@milkmania/shared';
 import { authorityApi } from '@/lib/admin-api';
@@ -51,6 +56,7 @@ import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates
 
 type ActionField = 'read' | 'write' | 'edit' | 'delete';
 type PeopleFilter = 'all' | 'custom' | 'default' | 'restricted';
+type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
 const PANEL_ICONS: Record<AuthorityPanel, React.ComponentType<{ className?: string }>> = {
   FINANCE: IndianRupee,
@@ -59,42 +65,103 @@ const PANEL_ICONS: Record<AuthorityPanel, React.ComponentType<{ className?: stri
   ADMIN_STAFF: Shield,
 };
 
+const PANEL_DEV_PORTS: Record<AuthorityPanel, number> = {
+  FINANCE: 3001,
+  VENDOR: 3002,
+  DELIVERY: 3004,
+  ADMIN_STAFF: 3000,
+};
+
+function resolveLivePortalHref(panel: AuthorityPanel, prodPath: string): string {
+  if (typeof window === 'undefined') return prodPath;
+  const { hostname, port, protocol } = window.location;
+  if ((hostname === 'localhost' || hostname === '127.0.0.1') && port === '3000') {
+    return `${protocol}//${hostname}:${PANEL_DEV_PORTS[panel]}`;
+  }
+  return prodPath;
+}
+
+function broadcastAuthoritySync(): void {
+  if (typeof window === 'undefined') return;
+  const stamp = String(Date.now());
+  try {
+    window.localStorage.setItem(AUTHORITY_SYNC_STORAGE_KEY, stamp);
+  } catch {
+    // Ignore storage errors
+  }
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      const ch = new BroadcastChannel(AUTHORITY_SYNC_CHANNEL);
+      ch.postMessage({ type: 'authority-updated', ts: stamp });
+      ch.close();
+    }
+  } catch {
+    // Ignore BroadcastChannel errors
+  }
+}
+
 const ACTION_CONFIG: ReadonlyArray<{
   field: ActionField;
   label: string;
-  shortLabel: string;
   icon: React.ComponentType<{ className?: string }>;
   activeClass: string;
 }> = [
   {
     field: 'read',
     label: 'Read',
-    shortLabel: 'Read',
     icon: Eye,
-    activeClass: 'border-hills-green bg-hills-green text-white shadow-xs',
+    activeClass:
+      'border-hills-green bg-hills-green text-white shadow-xs hover:bg-hills-green-hover',
   },
   {
     field: 'write',
     label: 'Write',
-    shortLabel: 'Write',
     icon: PlusCircle,
-    activeClass: 'border-emerald-700 bg-emerald-700 text-white shadow-xs',
+    activeClass:
+      'border-emerald-600 bg-emerald-600 text-white shadow-xs hover:bg-emerald-700',
   },
   {
     field: 'edit',
     label: 'Edit',
-    shortLabel: 'Edit',
     icon: Pencil,
-    activeClass: 'border-hills-brown bg-hills-brown text-white shadow-xs',
+    activeClass:
+      'border-teal-700 bg-teal-700 text-white shadow-xs hover:bg-teal-800',
   },
   {
     field: 'delete',
     label: 'Delete',
-    shortLabel: 'Delete',
     icon: Trash2,
-    activeClass: 'border-rose-700 bg-rose-700 text-white shadow-xs',
+    activeClass:
+      'border-rose-600 bg-rose-600 text-white shadow-xs hover:bg-rose-700',
   },
 ];
+
+function patchSectionRows(
+  rows: AuthoritySectionRowDto[],
+  updateByKey: Map<string, AuthorityUpdateItemInput>,
+  isPersonTarget: boolean,
+): AuthoritySectionRowDto[] {
+  return rows.map((row) => {
+    const req = updateByKey.get(row.key);
+    if (!req) return row;
+    const nextGrant = normalizeAuthorityGrant(
+      {
+        read: req.read,
+        write: req.write,
+        edit: req.edit,
+        delete: req.delete,
+      },
+      row.supported,
+      row.grant,
+    );
+    return {
+      ...row,
+      grant: nextGrant,
+      summary: getSectionAccessSummary(nextGrant, row.supported),
+      hasOverride: isPersonTarget ? true : row.hasOverride,
+    };
+  });
+}
 
 export default function AuthorityPage() {
   const { showToast } = useToast();
@@ -108,10 +175,13 @@ export default function AuthorityPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [peopleFilter, setPeopleFilter] = useState<PeopleFilter>('all');
+  const [sectionFilter, setSectionFilter] = useState('');
 
   const [loadingPanel, setLoadingPanel] = useState(true);
   const [loadingPerson, setLoadingPerson] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [mutationError, setMutationError] = useState<string | null>(null);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [savingKeys, setSavingKeys] = useState<Record<string, boolean>>({});
   const [applyingPreset, setApplyingPreset] = useState<string | null>(null);
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
@@ -128,6 +198,28 @@ export default function AuthorityPage() {
   const [showFPass, setShowFPass] = useState(false);
   const [savingFinanceUser, setSavingFinanceUser] = useState(false);
   const financeSubmitLockRef = useRef(false);
+
+  // Concurrency & race-free sequencing refs
+  const mutationSeqRef = useRef(0);
+  const inFlightMutationsRef = useRef(0);
+  const busyKeysRef = useRef<Set<string>>(new Set());
+  const sectionSeqRef = useRef<Map<string, number>>(new Map());
+  const panelRefreshAbortRef = useRef<AbortController | null>(null);
+  const saveResetTimerRef = useRef<number | null>(null);
+  const activePanelRef = useRef<AuthorityPanel>(activePanel);
+  const selectedUserIdRef = useRef<string | null>(selectedUserId);
+
+  activePanelRef.current = activePanel;
+  selectedUserIdRef.current = selectedUserId;
+
+  useEffect(() => {
+    return () => {
+      if (saveResetTimerRef.current !== null) {
+        window.clearTimeout(saveResetTimerRef.current);
+      }
+      panelRefreshAbortRef.current?.abort();
+    };
+  }, []);
 
   // Debounce people search
   useEffect(() => {
@@ -151,50 +243,78 @@ export default function AuthorityPage() {
       panel: AuthorityPanel,
       search: string,
       filter: PeopleFilter,
-      signal?: AbortSignal,
+      options: { signal?: AbortSignal; silent?: boolean; expectedSeq?: number } = {},
     ) => {
-      setLoadingPanel(true);
-      setErrorMsg(null);
+      const { signal, silent = false, expectedSeq } = options;
+      if (!silent) {
+        setLoadingPanel(true);
+        setErrorMsg(null);
+      }
       try {
         const res = await authorityApi.getPanel(
           panel,
           { search: search || undefined, filter, limit: 100 },
           signal,
         );
+        // Never overwrite fresher optimistic clicks or switched panels
+        if (activePanelRef.current !== panel) return;
+        if (
+          expectedSeq !== undefined &&
+          (mutationSeqRef.current !== expectedSeq || inFlightMutationsRef.current > 0)
+        ) {
+          // Still safe to refresh people directory counts without touching sections
+          setPanelData((prev) =>
+            prev && prev.panel.key === panel
+              ? { ...prev, people: res.people, peopleCounts: res.peopleCounts, meta: res.meta }
+              : res,
+          );
+          return;
+        }
         setPanelData(res);
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
-        setErrorMsg(
-          err instanceof ApiClientError
-            ? err.userMessage
-            : 'Could not load panel authority settings.',
-        );
+        if (!silent) {
+          setErrorMsg(
+            err instanceof ApiClientError
+              ? err.userMessage
+              : 'Could not load panel authority settings.',
+          );
+        }
       } finally {
-        setLoadingPanel(false);
+        if (!silent) {
+          setLoadingPanel(false);
+        }
       }
     },
     [],
   );
 
-  const loadPerson = useCallback(async (userId: string, signal?: AbortSignal) => {
-    setLoadingPerson(true);
-    try {
-      const res = await authorityApi.getPerson(userId, signal);
-      setPersonDetail(res);
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
-      showToast(
-        err instanceof ApiClientError
-          ? err.userMessage
-          : 'Could not load this person’s authority settings.',
-        'error',
-      );
-      setSelectedUserId(null);
-      setPersonDetail(null);
-    } finally {
-      setLoadingPerson(false);
-    }
-  }, [showToast]);
+  const loadPerson = useCallback(
+    async (userId: string, signal?: AbortSignal) => {
+      setLoadingPerson(true);
+      setMutationError(null);
+      try {
+        const res = await authorityApi.getPerson(userId, signal);
+        if (selectedUserIdRef.current !== userId) return;
+        setPersonDetail(res);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        showToast(
+          err instanceof ApiClientError
+            ? err.userMessage
+            : 'Could not load this person’s authority settings.',
+          'error',
+        );
+        setSelectedUserId(null);
+        setPersonDetail(null);
+      } finally {
+        if (selectedUserIdRef.current === userId) {
+          setLoadingPerson(false);
+        }
+      }
+    },
+    [showToast],
+  );
 
   useEffect(() => {
     const c = new AbortController();
@@ -204,13 +324,14 @@ export default function AuthorityPage() {
 
   useEffect(() => {
     const c = new AbortController();
-    void loadPanel(activePanel, debouncedSearch, peopleFilter, c.signal);
+    void loadPanel(activePanel, debouncedSearch, peopleFilter, { signal: c.signal });
     return () => c.abort();
   }, [activePanel, debouncedSearch, peopleFilter, loadPanel]);
 
   useEffect(() => {
     if (!selectedUserId) {
       setPersonDetail(null);
+      setLoadingPerson(false);
       return;
     }
     const c = new AbortController();
@@ -220,25 +341,58 @@ export default function AuthorityPage() {
 
   const switchPanel = (nextPanel: AuthorityPanel) => {
     if (nextPanel === activePanel) return;
+    panelRefreshAbortRef.current?.abort();
+    sectionSeqRef.current.clear();
     setActivePanel(nextPanel);
     setSelectedUserId(null);
     setPersonDetail(null);
     setSearchQuery('');
     setDebouncedSearch('');
     setPeopleFilter('all');
+    setSectionFilter('');
+    setMutationError(null);
+    setSaveStatus('idle');
+  };
+
+  const selectTargetUser = (userId: string | null) => {
+    if (userId === selectedUserId) return;
+    sectionSeqRef.current.clear();
+    setMutationError(null);
+    setSaveStatus('idle');
+    if (userId === null) {
+      setSelectedUserId(null);
+      setPersonDetail(null);
+    } else {
+      setPersonDetail(null);
+      setSelectedUserId(userId);
+    }
   };
 
   const activeSections: AuthoritySectionRowDto[] = useMemo(() => {
     if (selectedUserId && personDetail) {
       return personDetail.sections;
     }
-    return panelData?.sections ?? [];
+    if (!selectedUserId) {
+      return panelData?.sections ?? [];
+    }
+    return [];
   }, [selectedUserId, personDetail, panelData]);
+
+  const filteredSections = useMemo(() => {
+    const q = sectionFilter.trim().toLowerCase();
+    if (!q) return activeSections;
+    return activeSections.filter(
+      (sec) =>
+        sec.label.toLowerCase().includes(q) ||
+        sec.description.toLowerCase().includes(q) ||
+        sec.group.toLowerCase().includes(q),
+    );
+  }, [activeSections, sectionFilter]);
 
   const groupedSections = useMemo(() => {
     const groups: Array<{ group: string; items: AuthoritySectionRowDto[] }> = [];
     const map = new Map<string, AuthoritySectionRowDto[]>();
-    for (const sec of activeSections) {
+    for (const sec of filteredSections) {
       const list = map.get(sec.group);
       if (list) {
         list.push(sec);
@@ -249,7 +403,7 @@ export default function AuthorityPage() {
       }
     }
     return groups;
-  }, [activeSections]);
+  }, [filteredSections]);
 
   const impactStats = useMemo(() => {
     const total = activeSections.length;
@@ -272,95 +426,159 @@ export default function AuthorityPage() {
     return { total, visible, full, readOnly, hidden };
   }, [activeSections]);
 
+  const scheduleSilentDirectorySync = useCallback(
+    (panel: AuthorityPanel, seq: number) => {
+      panelRefreshAbortRef.current?.abort();
+      const ctrl = new AbortController();
+      panelRefreshAbortRef.current = ctrl;
+      void Promise.all([
+        loadOverview(ctrl.signal),
+        loadPanel(panel, debouncedSearch, peopleFilter, {
+          signal: ctrl.signal,
+          silent: true,
+          expectedSeq: seq,
+        }),
+      ]);
+    },
+    [debouncedSearch, loadOverview, loadPanel, peopleFilter],
+  );
+
   const applySectionUpdates = useCallback(
     async (
       updates: AuthorityUpdateItemInput[],
       cellKey: string,
       successMessage: string,
     ) => {
-      if (savingKeys[cellKey]) return;
+      if (busyKeysRef.current.has(cellKey)) return;
 
-      const prevPanel = panelData;
-      const prevPerson = personDetail;
-      const updateByKey = new Map(updates.map((u) => [u.sectionKey, u]));
+      const targetPanel = activePanelRef.current;
+      const targetUserId = selectedUserIdRef.current;
+      const seq = ++mutationSeqRef.current;
 
-      const patchRows = (rows: AuthoritySectionRowDto[]): AuthoritySectionRowDto[] =>
-        rows.map((row) => {
-          const req = updateByKey.get(row.key);
-          if (!req) return row;
-          const nextGrant = normalizeAuthorityGrant(
-            {
-              read: req.read,
-              write: req.write,
-              edit: req.edit,
-              delete: req.delete,
-            },
-            row.supported,
-            row.grant,
-          );
-          return {
-            ...row,
-            grant: nextGrant,
-            summary: getSectionAccessSummary(nextGrant, row.supported),
-            hasOverride: selectedUserId ? true : row.hasOverride,
-          };
-        });
-
-      // Optimistic update
-      if (selectedUserId && personDetail) {
-        setPersonDetail({
-          ...personDetail,
-          sections: patchRows(personDetail.sections),
-        });
-      } else if (panelData) {
-        setPanelData({
-          ...panelData,
-          sections: patchRows(panelData.sections),
-        });
+      busyKeysRef.current.add(cellKey);
+      inFlightMutationsRef.current += 1;
+      panelRefreshAbortRef.current?.abort();
+      if (saveResetTimerRef.current !== null) {
+        window.clearTimeout(saveResetTimerRef.current);
+        saveResetTimerRef.current = null;
       }
 
+      const updateByKey = new Map(updates.map((u) => [u.sectionKey, u]));
+      for (const u of updates) {
+        sectionSeqRef.current.set(u.sectionKey, seq);
+      }
+
+      setMutationError(null);
+      setSaveStatus('saving');
       setSavingKeys((prev) => ({ ...prev, [cellKey]: true }));
+
+      // Race-safe functional optimistic update
+      if (targetUserId) {
+        setPersonDetail((prev) =>
+          prev && prev.user.userId === targetUserId
+            ? { ...prev, sections: patchSectionRows(prev.sections, updateByKey, true) }
+            : prev,
+        );
+      } else {
+        setPanelData((prev) =>
+          prev && prev.panel.key === targetPanel
+            ? { ...prev, sections: patchSectionRows(prev.sections, updateByKey, false) }
+            : prev,
+        );
+      }
+
       try {
-        if (selectedUserId) {
-          const updatedPerson = await authorityApi.updatePerson(selectedUserId, updates);
-          setPersonDetail(updatedPerson);
+        if (targetUserId) {
+          const updatedPerson = await authorityApi.updatePerson(targetUserId, updates);
+          if (selectedUserIdRef.current === targetUserId) {
+            if (mutationSeqRef.current === seq) {
+              setPersonDetail(updatedPerson);
+            } else {
+              // Merge only sections whose latest mutation is this request
+              const serverByKey = new Map(updatedPerson.sections.map((s) => [s.key, s]));
+              setPersonDetail((prev) =>
+                prev && prev.user.userId === targetUserId
+                  ? {
+                      ...prev,
+                      user: updatedPerson.user,
+                      sections: prev.sections.map((row) =>
+                        sectionSeqRef.current.get(row.key) === seq
+                          ? (serverByKey.get(row.key) ?? row)
+                          : row,
+                      ),
+                    }
+                  : prev,
+              );
+            }
+          }
         } else {
-          await authorityApi.updatePanel(activePanel, updates);
+          const updatedPanel = await authorityApi.updatePanel(targetPanel, updates);
+          if (activePanelRef.current === targetPanel && updatedPanel.sections) {
+            if (mutationSeqRef.current === seq) {
+              setPanelData((prev) =>
+                prev && prev.panel.key === targetPanel
+                  ? { ...prev, sections: updatedPanel.sections! }
+                  : prev,
+              );
+            } else {
+              const serverByKey = new Map(updatedPanel.sections.map((s) => [s.key, s]));
+              setPanelData((prev) =>
+                prev && prev.panel.key === targetPanel
+                  ? {
+                      ...prev,
+                      sections: prev.sections.map((row) =>
+                        sectionSeqRef.current.get(row.key) === seq
+                          ? (serverByKey.get(row.key) ?? row)
+                          : row,
+                      ),
+                    }
+                  : prev,
+              );
+            }
+          }
         }
+
+        broadcastAuthoritySync();
         showToast(successMessage);
-        // Refresh sidebar directory badges & KPI summary silently
-        void Promise.all([
-          loadOverview(),
-          loadPanel(activePanel, debouncedSearch, peopleFilter),
-        ]);
+        if (mutationSeqRef.current === seq) {
+          setSaveStatus('saved');
+          saveResetTimerRef.current = window.setTimeout(() => {
+            setSaveStatus((cur) => (cur === 'saved' ? 'idle' : cur));
+          }, 3000);
+        }
       } catch (err) {
-        // Rollback optimistic state
-        setPanelData(prevPanel);
-        setPersonDetail(prevPerson);
-        showToast(
+        const msg =
           err instanceof ApiClientError
             ? err.userMessage
-            : 'Could not save authority update. Please try again.',
-          'error',
-        );
+            : 'Could not save authority update. Please try again.';
+        setMutationError(msg);
+        setSaveStatus('error');
+        showToast(msg, 'error');
+        // Re-fetch authoritative state from server instead of rolling back stale closures
+        if (targetUserId && selectedUserIdRef.current === targetUserId) {
+          void loadPerson(targetUserId);
+        } else if (activePanelRef.current === targetPanel) {
+          void loadPanel(targetPanel, debouncedSearch, peopleFilter, { silent: true });
+        }
       } finally {
+        busyKeysRef.current.delete(cellKey);
+        inFlightMutationsRef.current = Math.max(0, inFlightMutationsRef.current - 1);
         setSavingKeys((prev) => {
           const next = { ...prev };
           delete next[cellKey];
           return next;
         });
+        if (inFlightMutationsRef.current === 0) {
+          scheduleSilentDirectorySync(targetPanel, mutationSeqRef.current);
+        }
       }
     },
     [
-      activePanel,
       debouncedSearch,
-      loadOverview,
       loadPanel,
-      panelData,
+      loadPerson,
       peopleFilter,
-      personDetail,
-      savingKeys,
-      selectedUserId,
+      scheduleSilentDirectorySync,
       showToast,
     ],
   );
@@ -391,35 +609,6 @@ export default function AuthorityPage() {
       ],
       `${section.key}:${field}`,
       `${targetName} · ${section.label}: ${actionLabel} ${nextValue ? 'enabled' : 'turned off'}.`,
-    );
-  };
-
-  const handleRowPreset = (
-    section: AuthoritySectionRowDto,
-    preset: 'FULL' | 'READ_ONLY' | 'NONE',
-  ) => {
-    const nextGrant: AuthorityGrant = buildPresetGrant(preset, section.supported);
-    const labelMap = {
-      FULL: 'Full Access',
-      READ_ONLY: 'Read Only',
-      NONE: 'Hidden',
-    };
-    const targetName =
-      selectedUserId && personDetail
-        ? personDetail.user.fullName
-        : `${panelData?.panel.shortLabel ?? 'Panel'} Default`;
-    void applySectionUpdates(
-      [
-        {
-          sectionKey: section.key,
-          read: nextGrant.read,
-          write: nextGrant.write,
-          edit: nextGrant.edit,
-          delete: nextGrant.delete,
-        },
-      ],
-      `${section.key}:preset`,
-      `${targetName} · ${section.label} set to ${labelMap[preset]}.`,
     );
   };
 
@@ -460,24 +649,23 @@ export default function AuthorityPage() {
   const handleConfirmReset = async () => {
     if (!selectedUserId || resetting) return;
     setResetting(true);
+    setMutationError(null);
     try {
       const res = await authorityApi.resetPerson(selectedUserId);
       setPersonDetail(res);
       setResetDialogOpen(false);
+      broadcastAuthoritySync();
       showToast(
-        `${res.user.fullName} now inherits ${panelData?.panel.shortLabel ?? 'Panel'} default rules.`,
+        `${res.user.fullName} now follows ${panelData?.panel.shortLabel ?? 'Panel'} default rules.`,
       );
-      void Promise.all([
-        loadOverview(),
-        loadPanel(activePanel, debouncedSearch, peopleFilter),
-      ]);
+      scheduleSilentDirectorySync(activePanel, ++mutationSeqRef.current);
     } catch (err) {
-      showToast(
+      const msg =
         err instanceof ApiClientError
           ? err.userMessage
-          : 'Could not reset person authority.',
-        'error',
-      );
+          : 'Could not reset person authority.';
+      setMutationError(msg);
+      showToast(msg, 'error');
     } finally {
       setResetting(false);
     }
@@ -520,11 +708,12 @@ export default function AuthorityPage() {
           isActive: fActive,
           ...(fPassword.trim() ? { password: fPassword } : {}),
         });
+        broadcastAuthoritySync();
         showToast(`Updated Finance member "${fName.trim()}".`);
         setFinanceDrawerOpen(false);
         await Promise.all([
           loadOverview(),
-          loadPanel('FINANCE', debouncedSearch, peopleFilter),
+          loadPanel('FINANCE', debouncedSearch, peopleFilter, { silent: true }),
           loadPerson(editingFinanceUserId),
         ]);
       } else {
@@ -534,15 +723,16 @@ export default function AuthorityPage() {
           email: fEmail.trim() || undefined,
           password: fPassword,
         });
+        broadcastAuthoritySync();
         showToast(
-          `Added Finance member "${created.fullName}". You can now customize their section buttons.`,
+          `Added Finance member "${created.fullName}". You can now set their section access.`,
         );
         setFinanceDrawerOpen(false);
         await Promise.all([
           loadOverview(),
-          loadPanel('FINANCE', debouncedSearch, peopleFilter),
+          loadPanel('FINANCE', debouncedSearch, peopleFilter, { silent: true }),
         ]);
-        setSelectedUserId(created.id);
+        selectTargetUser(created.id);
       }
     } catch (err) {
       showToast(
@@ -562,127 +752,157 @@ export default function AuthorityPage() {
       ? personDetail.user.fullName
       : `${panelData?.panel.label ?? 'Panel'} — Default Rules`;
 
+  const portalHref = panelData
+    ? resolveLivePortalHref(activePanel, panelData.panel.portalPath)
+    : null;
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Page Header */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-hills-green-soft text-hills-green">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-hills-green-soft text-hills-green">
               <KeyRound className="h-4 w-4" />
             </span>
-            <h1 className="text-2xl font-bold tracking-tight text-hills-text">
-              Authority
-            </h1>
+            <div>
+              <h1 className="text-xl font-bold tracking-tight text-hills-text sm:text-2xl">
+                Authority Control
+              </h1>
+              <p className="text-xs text-hills-secondary sm:text-sm">
+                Toggle Read, Write, Edit, or Delete for any portal or team member — changes take effect live.
+              </p>
+            </div>
           </div>
-          <p className="mt-1 text-sm text-hills-secondary">
-            Click Read, Write, Edit, or Delete buttons to control every panel and every person immediately.
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {portalHref && activePanel !== 'ADMIN_STAFF' ? (
+            <a
+              href={portalHref}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-hills-green/30 bg-hills-green-soft/60 px-3.5 py-2 text-xs font-semibold text-hills-green transition hover:bg-hills-green hover:text-white"
+            >
+              <span>Open {panelData?.panel.shortLabel} Portal</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          ) : null}
           <Link
             href="/activity"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-white px-3.5 py-2 text-sm font-semibold text-hills-text transition hover:bg-hills-subtle"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-white px-3.5 py-2 text-xs font-semibold text-hills-text transition hover:bg-hills-subtle"
           >
-            <History className="h-4 w-4 text-hills-muted" />
+            <History className="h-3.5 w-3.5 text-hills-muted" />
             Change History
           </Link>
         </div>
       </div>
 
-      {/* 4 Actionable KPI Cards */}
+      {/* 4 Compact Clickable KPI Cards */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-2xl border border-hills-border bg-white p-4 shadow-xs">
+        <div className="rounded-2xl border border-hills-border bg-white px-4 py-3.5 shadow-xs">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold uppercase tracking-wide text-hills-muted">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-hills-muted">
               Managed Panels
             </p>
             <Layers className="h-4 w-4 text-hills-green" />
           </div>
-          <p className="mt-2 text-2xl font-bold tabular-nums text-hills-text">
-            {overview?.summary.panelsCount ?? 4}
-          </p>
-          <p className="mt-0.5 text-xs text-hills-secondary">
-            Finance, Vendor, Delivery &amp; Staff
-          </p>
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <p className="text-2xl font-bold tabular-nums text-hills-text">
+              {overview?.summary.panelsCount ?? 4}
+            </p>
+            <span className="truncate text-[11px] text-hills-secondary">
+              All operational portals
+            </span>
+          </div>
         </div>
 
         <button
           type="button"
           onClick={() => setPeopleFilter('all')}
-          className="rounded-2xl border border-hills-border bg-white p-4 text-left shadow-xs transition hover:border-hills-green/50 hover:bg-hills-canvas/40"
+          className={`rounded-2xl border px-4 py-3.5 text-left shadow-xs transition ${
+            peopleFilter === 'all'
+              ? 'border-hills-green/60 bg-white ring-1 ring-hills-green/20'
+              : 'border-hills-border bg-white hover:border-hills-green/40'
+          }`}
         >
           <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold uppercase tracking-wide text-hills-muted">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-hills-muted">
               Active People
             </p>
             <Users className="h-4 w-4 text-hills-green" />
           </div>
-          <p className="mt-2 text-2xl font-bold tabular-nums text-hills-text">
-            {overview?.summary.activePeopleCount ?? 0}
-          </p>
-          <p className="mt-0.5 text-xs text-hills-secondary">
-            Across all 4 panels
-          </p>
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <p className="text-2xl font-bold tabular-nums text-hills-text">
+              {overview?.summary.activePeopleCount ?? 0}
+            </p>
+            <span className="truncate text-[11px] text-hills-secondary">
+              Across 4 panels
+            </span>
+          </div>
         </button>
 
         <button
           type="button"
           onClick={() => setPeopleFilter('custom')}
-          className={`rounded-2xl border p-4 text-left shadow-xs transition ${
+          className={`rounded-2xl border px-4 py-3.5 text-left shadow-xs transition ${
             peopleFilter === 'custom'
               ? 'border-hills-green bg-hills-green-soft/40'
-              : 'border-hills-border bg-white hover:border-hills-green/50'
+              : 'border-hills-border bg-white hover:border-hills-green/40'
           }`}
         >
           <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold uppercase tracking-wide text-hills-muted">
-              Custom Person Rules
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-hills-muted">
+              Custom Rules
             </p>
-            <UserCheck className="h-4 w-4 text-hills-brown" />
+            <UserCheck className="h-4 w-4 text-teal-700" />
           </div>
-          <p className="mt-2 text-2xl font-bold tabular-nums text-hills-text">
-            {overview?.summary.customOverrideUsersCount ?? 0}
-          </p>
-          <p className="mt-0.5 text-xs text-hills-secondary">
-            Click to filter custom accounts
-          </p>
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <p className="text-2xl font-bold tabular-nums text-hills-text">
+              {overview?.summary.customOverrideUsersCount ?? 0}
+            </p>
+            <span className="truncate text-[11px] text-hills-secondary">
+              Filter custom people
+            </span>
+          </div>
         </button>
 
         <button
           type="button"
           onClick={() => setPeopleFilter('restricted')}
-          className={`rounded-2xl border p-4 text-left shadow-xs transition ${
+          className={`rounded-2xl border px-4 py-3.5 text-left shadow-xs transition ${
             peopleFilter === 'restricted'
               ? 'border-amber-500 bg-amber-50/70'
               : 'border-hills-border bg-white hover:border-amber-400'
           }`}
         >
           <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold uppercase tracking-wide text-hills-muted">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-hills-muted">
               Restricted Sections
             </p>
             <Lock className="h-4 w-4 text-amber-700" />
           </div>
-          <p className="mt-2 text-2xl font-bold tabular-nums text-hills-text">
-            {overview?.summary.restrictedSectionsCount ?? 0}
-          </p>
-          <p className="mt-0.5 text-xs text-hills-secondary">
-            Click to filter restricted accounts
-          </p>
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <p className="text-2xl font-bold tabular-nums text-hills-text">
+              {overview?.summary.restrictedSectionsCount ?? 0}
+            </p>
+            <span className="truncate text-[11px] text-hills-secondary">
+              Filter limited people
+            </span>
+          </div>
         </button>
       </div>
 
-      {/* Panel Switcher Tabs */}
+      {/* 4-Panel Segmented Tab Switcher */}
       <div
         role="tablist"
         aria-label="Select panel to manage authority"
-        className="grid grid-cols-2 gap-2 rounded-2xl border border-hills-border bg-white p-1.5 shadow-xs lg:grid-cols-4"
+        className="grid grid-cols-2 gap-1.5 rounded-2xl border border-hills-border bg-white p-1.5 shadow-xs lg:grid-cols-4"
       >
         {AUTHORITY_PANELS.map((panelKey) => {
           const Icon = PANEL_ICONS[panelKey];
           const meta = overview?.panels.find((p) => p.panel === panelKey);
           const active = activePanel === panelKey;
+          const hasRestricted = (meta?.restrictedDefaultCount ?? 0) > 0;
           return (
             <button
               key={panelKey}
@@ -696,11 +916,19 @@ export default function AuthorityPage() {
                   : 'text-hills-secondary hover:bg-hills-subtle hover:text-hills-text'
               }`}
             >
-              <span className="flex min-w-0 items-center gap-2.5">
+              <span className="flex min-w-0 items-center gap-2">
                 <Icon className="h-4 w-4 shrink-0" />
                 <span className="truncate text-sm font-semibold">
                   {meta?.shortLabel ?? panelKey}
                 </span>
+                {hasRestricted ? (
+                  <span
+                    title={`${meta?.restrictedDefaultCount} restricted default section(s)`}
+                    className={`h-2 w-2 shrink-0 rounded-full ${
+                      active ? 'bg-amber-300' : 'bg-amber-500'
+                    }`}
+                  />
+                ) : null}
               </span>
               <span
                 className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
@@ -725,19 +953,19 @@ export default function AuthorityPage() {
         />
       ) : null}
 
-      {/* Main 2-Column Interactive Workspace */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[320px_1fr]">
-        {/* LEFT COLUMN: Panel Default + People Directory */}
-        <aside className="flex flex-col gap-3 rounded-2xl border border-hills-border bg-white p-4 shadow-xs">
+      {/* Main Master-Detail Workspace (Stacks cleanly < 1280px so matrix NEVER cramps; pinned compact left rail >= 1280px with zero tall void) */}
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[268px_minmax(0,1fr)] xl:items-start">
+        {/* TARGET / PEOPLE DIRECTORY */}
+        <aside className="flex flex-col gap-3 rounded-2xl border border-hills-border bg-white p-4 shadow-xs xl:sticky xl:top-20">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-hills-text">
-              {panelData?.panel.shortLabel ?? 'Panel'} People
+              {panelData?.panel.shortLabel ?? 'Panel'} Scope
             </h2>
             {activePanel === 'FINANCE' ? (
               <button
                 type="button"
                 onClick={openAddFinanceMember}
-                className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover"
+                className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-hills-green-hover"
               >
                 <UserPlus className="h-3.5 w-3.5" />
                 Add Member
@@ -756,84 +984,85 @@ export default function AuthorityPage() {
           {/* Pinned Panel Default Selector */}
           <button
             type="button"
-            onClick={() => setSelectedUserId(null)}
+            onClick={() => selectTargetUser(null)}
             className={`flex w-full items-start justify-between gap-2 rounded-xl border p-3 text-left transition ${
               selectedUserId === null
-                ? 'border-hills-green bg-hills-green-soft/60 shadow-xs'
-                : 'border-hills-border bg-hills-canvas/60 hover:border-hills-green/50'
+                ? 'border-hills-green bg-hills-green-soft/65 ring-1 ring-hills-green/20'
+                : 'border-hills-border bg-hills-canvas/50 hover:border-hills-green/40 hover:bg-hills-canvas'
             }`}
           >
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <ShieldCheck className="h-4 w-4 shrink-0 text-hills-green" />
-                <span className="truncate text-sm font-bold text-hills-text">
+                <span className="truncate text-xs font-bold text-hills-text">
                   Panel Default Rules
                 </span>
               </div>
-              <p className="mt-0.5 text-xs text-hills-secondary">
-                Applies to all {panelData?.peopleCounts.default ?? 0} people using default rules
+              <p className="mt-0.5 text-[11px] leading-snug text-hills-secondary">
+                Applies to all {panelData?.peopleCounts.default ?? 0} people using defaults
               </p>
             </div>
             {selectedUserId === null ? (
               <span className="shrink-0 rounded-full bg-hills-green px-2 py-0.5 text-[10px] font-bold text-white">
-                Editing
+                Active
               </span>
             ) : null}
           </button>
 
-          {/* Search Input */}
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-hills-muted" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search person by name or phone..."
-              className="w-full rounded-xl border border-hills-border bg-hills-canvas/40 py-2 pl-9 pr-3 text-xs text-hills-text placeholder:text-hills-muted focus:border-hills-green focus:bg-white focus:outline-none"
-            />
+          {/* Search & Filter */}
+          <div className="space-y-2 border-t border-hills-border/80 pt-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-hills-muted" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search person by name or phone..."
+                className="w-full rounded-xl border border-hills-border bg-hills-canvas/40 py-1.5 pl-8 pr-3 text-xs text-hills-text placeholder:text-hills-muted focus:border-hills-green focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-1">
+              {(
+                [
+                  { key: 'all', label: `All (${panelData?.peopleCounts.all ?? 0})` },
+                  { key: 'custom', label: `Custom (${panelData?.peopleCounts.custom ?? 0})` },
+                  { key: 'default', label: `Default (${panelData?.peopleCounts.default ?? 0})` },
+                  {
+                    key: 'restricted',
+                    label: `Limited (${panelData?.peopleCounts.restricted ?? 0})`,
+                  },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  onClick={() => setPeopleFilter(f.key)}
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                    peopleFilter === f.key
+                      ? 'bg-hills-text text-white'
+                      : 'bg-hills-canvas text-hills-secondary hover:bg-hills-subtle'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
           </div>
 
-          {/* Filter Pills */}
-          <div className="flex flex-wrap gap-1.5">
-            {(
-              [
-                { key: 'all', label: `All (${panelData?.peopleCounts.all ?? 0})` },
-                { key: 'custom', label: `Custom (${panelData?.peopleCounts.custom ?? 0})` },
-                { key: 'default', label: `Default (${panelData?.peopleCounts.default ?? 0})` },
-                {
-                  key: 'restricted',
-                  label: `Restricted (${panelData?.peopleCounts.restricted ?? 0})`,
-                },
-              ] as const
-            ).map((f) => (
-              <button
-                key={f.key}
-                type="button"
-                onClick={() => setPeopleFilter(f.key)}
-                className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
-                  peopleFilter === f.key
-                    ? 'bg-hills-text text-white'
-                    : 'bg-hills-canvas text-hills-secondary hover:bg-hills-subtle'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-
-          {/* People List */}
-          <div className="no-scrollbar max-h-[540px] space-y-1.5 overflow-y-auto pr-0.5">
+          {/* Compact People List */}
+          <div className="no-scrollbar max-h-[340px] grid grid-cols-1 gap-1.5 overflow-y-auto pr-0.5 sm:grid-cols-2 xl:grid-cols-1">
             {loadingPanel && !panelData ? (
-              <TableSkeleton rows={4} cols={1} />
+              <TableSkeleton rows={3} cols={1} />
             ) : (panelData?.people.length ?? 0) === 0 ? (
-              <div className="rounded-xl border border-dashed border-hills-border p-4 text-center">
+              <div className="rounded-xl border border-dashed border-hills-border p-3.5 text-center">
                 <p className="text-xs font-semibold text-hills-text">
                   No people match this filter
                 </p>
-                <p className="mt-1 text-[11px] text-hills-muted">
+                <p className="mt-0.5 text-[11px] text-hills-muted">
                   {activePanel === 'FINANCE'
-                    ? 'Add a Finance team member or clear your search filter.'
-                    : 'Try clearing your search or switch the filter to All.'}
+                    ? 'Add a Finance team member or clear your filter.'
+                    : 'Clear search or switch filter to All.'}
                 </p>
               </div>
             ) : (
@@ -843,11 +1072,11 @@ export default function AuthorityPage() {
                   <button
                     key={person.userId}
                     type="button"
-                    onClick={() => setSelectedUserId(person.userId)}
-                    className={`flex w-full items-start justify-between gap-2 rounded-xl border p-2.5 text-left transition ${
+                    onClick={() => selectTargetUser(person.userId)}
+                    className={`flex w-full items-center justify-between gap-2 rounded-xl border p-2.5 text-left transition ${
                       isSelected
-                        ? 'border-hills-green bg-hills-green-soft/50 shadow-xs'
-                        : 'border-hills-border bg-white hover:border-hills-green/40 hover:bg-hills-canvas/40'
+                        ? 'border-hills-green bg-hills-green-soft/60 ring-1 ring-hills-green/20'
+                        : 'border-hills-border bg-white hover:border-hills-green/40 hover:bg-hills-canvas/50'
                     }`}
                   >
                     <div className="min-w-0 flex-1">
@@ -866,7 +1095,7 @@ export default function AuthorityPage() {
                         {person.subtitle}
                       </p>
                     </div>
-                    <div className="flex shrink-0 flex-col items-end gap-1">
+                    <div className="flex shrink-0 flex-col items-end gap-0.5">
                       {person.hasCustomOverrides ? (
                         <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
                           Custom
@@ -877,7 +1106,7 @@ export default function AuthorityPage() {
                         </span>
                       )}
                       {person.restrictedCount > 0 ? (
-                        <span className="text-[10px] font-semibold text-hills-brown">
+                        <span className="text-[10px] font-semibold text-amber-800">
                           {person.restrictedCount} limited
                         </span>
                       ) : null}
@@ -889,11 +1118,11 @@ export default function AuthorityPage() {
           </div>
         </aside>
 
-        {/* RIGHT COLUMN: Live Read / Write / Edit / Delete Matrix */}
+        {/* RIGHT COLUMN: Spacious 5-Column Read / Write / Edit / Delete Matrix */}
         <section className="flex min-w-0 flex-col gap-4 rounded-2xl border border-hills-border bg-white p-4 shadow-xs sm:p-5">
-          {/* Active Target Header */}
+          {/* Active Target Header + Live Save Status */}
           <div className="flex flex-col justify-between gap-3 border-b border-hills-border pb-4 sm:flex-row sm:items-start">
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="truncate text-lg font-bold text-hills-text">
                   {activeTargetLabel}
@@ -902,14 +1131,31 @@ export default function AuthorityPage() {
                   <StatusBadge
                     label={
                       personDetail.user.hasCustomOverrides
-                        ? 'Custom Authority Active'
-                        : 'Using Panel Default'
+                        ? 'Custom Overrides'
+                        : 'Following Panel Default'
                     }
                     tone={personDetail.user.hasCustomOverrides ? 'amber' : 'green'}
                   />
                 ) : (
                   <StatusBadge label="Panel Baseline" tone="green" />
                 )}
+
+                {saveStatus === 'saving' ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-hills-canvas px-2.5 py-0.5 text-[11px] font-semibold text-hills-secondary">
+                    <Loader2 className="h-3 w-3 animate-spin text-hills-green" />
+                    Saving...
+                  </span>
+                ) : saveStatus === 'saved' ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-hills-green">
+                    <CheckCircle2 className="h-3 w-3" />
+                    Saved &amp; live
+                  </span>
+                ) : saveStatus === 'error' ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700">
+                    <AlertCircle className="h-3 w-3" />
+                    Save failed
+                  </span>
+                ) : null}
               </div>
               <p className="mt-1 text-xs text-hills-secondary">
                 {selectedUserId && personDetail
@@ -925,7 +1171,7 @@ export default function AuthorityPage() {
                       .filter(Boolean)
                       .join(' · ')
                   : panelData?.panel.description ??
-                    'Configure default section permissions for everyone in this panel.'}
+                    'Configure default Read, Write, Edit, and Delete permissions for this portal.'}
               </p>
             </div>
 
@@ -956,28 +1202,46 @@ export default function AuthorityPage() {
             </div>
           </div>
 
-          {/* Quick Global Preset Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hills-border bg-hills-canvas/60 px-3.5 py-2.5">
-            <div className="flex items-center gap-2 text-xs text-hills-secondary">
-              <SlidersHorizontal className="h-3.5 w-3.5 text-hills-green" />
-              <span className="font-semibold text-hills-text">Quick Presets:</span>
-              <span className="hidden sm:inline">
-                Apply to all {activeSections.length} sections at once
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
+          {/* Inline Mutation Error Alert (Zero Silent Failures) */}
+          {mutationError ? (
+            <div
+              role="alert"
+              className="flex items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-900"
+            >
+              <div className="flex items-start gap-2">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <p className="font-medium leading-snug">{mutationError}</p>
+              </div>
               <button
                 type="button"
-                disabled={Boolean(applyingPreset) || loadingPanel || loadingPerson}
+                onClick={() => setMutationError(null)}
+                aria-label="Dismiss error"
+                className="rounded p-0.5 text-rose-600 hover:bg-rose-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ) : null}
+
+          {/* Quick Global Preset + Section Filter Bar */}
+          <div className="flex flex-col justify-between gap-2.5 rounded-xl border border-hills-border bg-hills-canvas/60 px-3.5 py-2.5 sm:flex-row sm:items-center">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 inline-flex items-center gap-1.5 text-xs font-semibold text-hills-text">
+                <SlidersHorizontal className="h-3.5 w-3.5 text-hills-green" />
+                Presets:
+              </span>
+              <button
+                type="button"
+                disabled={Boolean(applyingPreset) || loadingPerson || activeSections.length === 0}
                 onClick={() => void handleGlobalPreset('FULL')}
-                className="inline-flex items-center gap-1 rounded-lg border border-hills-green/30 bg-white px-2.5 py-1.5 text-xs font-semibold text-hills-green transition hover:bg-hills-green hover:text-white disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-lg border border-hills-green/35 bg-white px-2.5 py-1.5 text-xs font-semibold text-hills-green transition hover:bg-hills-green hover:text-white disabled:opacity-50"
               >
                 <Check className="h-3.5 w-3.5" />
                 {applyingPreset === 'FULL' ? 'Applying...' : 'Full Access'}
               </button>
               <button
                 type="button"
-                disabled={Boolean(applyingPreset) || loadingPanel || loadingPerson}
+                disabled={Boolean(applyingPreset) || loadingPerson || activeSections.length === 0}
                 onClick={() => void handleGlobalPreset('READ_ONLY')}
                 className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-amber-900 transition hover:bg-amber-50 disabled:opacity-50"
               >
@@ -986,7 +1250,7 @@ export default function AuthorityPage() {
               </button>
               <button
                 type="button"
-                disabled={Boolean(applyingPreset) || loadingPanel || loadingPerson}
+                disabled={Boolean(applyingPreset) || loadingPerson || activeSections.length === 0}
                 onClick={() => void handleGlobalPreset('NONE')}
                 className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 disabled:opacity-50"
               >
@@ -994,9 +1258,32 @@ export default function AuthorityPage() {
                 {applyingPreset === 'NONE' ? 'Locking...' : 'Lock All'}
               </button>
             </div>
+
+            {activeSections.length > 5 ? (
+              <div className="relative w-full sm:w-52">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-hills-muted" />
+                <input
+                  type="text"
+                  value={sectionFilter}
+                  onChange={(e) => setSectionFilter(e.target.value)}
+                  placeholder="Filter sections..."
+                  className="w-full rounded-lg border border-hills-border bg-white py-1.5 pl-8 pr-7 text-xs text-hills-text placeholder:text-hills-muted focus:border-hills-green focus:outline-none"
+                />
+                {sectionFilter ? (
+                  <button
+                    type="button"
+                    onClick={() => setSectionFilter('')}
+                    aria-label="Clear section filter"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-hills-muted hover:text-hills-text"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
           </div>
 
-          {/* Section-by-Section Interactive Button Matrix */}
+          {/* Spacious 5-Column Section-by-Section Permission Matrix */}
           {(loadingPanel && !panelData) || loadingPerson ? (
             <TableSkeleton rows={6} cols={5} />
           ) : activeSections.length === 0 ? (
@@ -1004,69 +1291,91 @@ export default function AuthorityPage() {
               title="No sections found"
               description="Select a panel tab above to configure Read, Write, Edit, and Delete access."
             />
+          ) : groupedSections.length === 0 ? (
+            <EmptyState
+              title="No matching sections"
+              description={`No sections match "${sectionFilter}". Clear the search box to see all sections.`}
+            />
           ) : (
             <div className="space-y-5">
               {groupedSections.map(({ group, items }) => (
                 <div key={group} className="space-y-2">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-hills-muted">
-                    {group}
-                  </p>
+                  <div className="flex items-center justify-between px-0.5">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-hills-muted">
+                      {group}
+                    </p>
+                    <span className="text-[11px] text-hills-muted">
+                      {items.length} {items.length === 1 ? 'section' : 'sections'}
+                    </span>
+                  </div>
 
-                  {/* Desktop & Tablet Table View */}
-                  <div className="hidden overflow-x-auto rounded-xl border border-hills-border md:block">
-                    <table className="w-full border-collapse text-left text-sm">
+                  {/* Desktop & Tablet Clean 5-Column Table */}
+                  <div className="hidden overflow-hidden rounded-xl border border-hills-border md:block">
+                    <table className="w-full table-fixed border-collapse text-left text-sm">
+                      <colgroup>
+                        <col />
+                        <col className="w-[90px]" />
+                        <col className="w-[90px]" />
+                        <col className="w-[90px]" />
+                        <col className="w-[90px]" />
+                      </colgroup>
                       <thead>
-                        <tr className="border-b border-hills-border bg-hills-canvas/70 text-[11px] font-bold uppercase tracking-wider text-hills-muted">
-                          <th className="px-4 py-2.5">Section</th>
-                          <th className="px-3 py-2.5">Status</th>
-                          <th className="px-2 py-2.5 text-center">Read</th>
-                          <th className="px-2 py-2.5 text-center">Write</th>
-                          <th className="px-2 py-2.5 text-center">Edit</th>
-                          <th className="px-2 py-2.5 text-center">Delete</th>
-                          <th className="px-3 py-2.5 text-right">Row</th>
+                        <tr className="border-b border-hills-border bg-hills-canvas/75 text-[11px] font-bold uppercase tracking-wider text-hills-muted">
+                          <th className="px-4 py-2.5">Section &amp; Access</th>
+                          <th className="px-1.5 py-2.5 text-center">Read</th>
+                          <th className="px-1.5 py-2.5 text-center">Write</th>
+                          <th className="px-1.5 py-2.5 text-center">Edit</th>
+                          <th className="px-1.5 py-2.5 text-center">Delete</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-hills-border">
+                      <tbody className="divide-y divide-hills-border/80">
                         {items.map((sec) => (
                           <tr
                             key={sec.key}
-                            className="transition hover:bg-hills-canvas/35"
+                            className={`transition ${
+                              !sec.grant.read
+                                ? 'bg-hills-canvas/45 hover:bg-hills-canvas/70'
+                                : 'bg-white hover:bg-hills-canvas/30'
+                            }`}
                           >
-                            <td className="px-4 py-3">
-                              <div className="flex items-center gap-1.5">
-                                <p className="font-semibold text-hills-text">
+                            <td className="px-4 py-3.5 align-middle">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span
+                                  className={`text-sm font-semibold ${
+                                    sec.grant.read
+                                      ? 'text-hills-text'
+                                      : 'text-hills-muted line-through decoration-hills-muted/50'
+                                  }`}
+                                >
                                   {sec.label}
-                                </p>
+                                </span>
+                                <StatusBadge
+                                  label={sec.summary.label}
+                                  tone={sec.summary.tone}
+                                />
                                 {sec.hasOverride ? (
-                                  <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
                                     Custom
                                   </span>
                                 ) : null}
                               </div>
-                              <p className="mt-0.5 text-xs text-hills-secondary">
+                              <p className="mt-1 text-xs leading-relaxed text-hills-secondary">
                                 {sec.description}
                               </p>
                             </td>
-                            <td className="whitespace-nowrap px-3 py-3">
-                              <StatusBadge
-                                label={sec.summary.label}
-                                tone={sec.summary.tone}
-                              />
-                            </td>
+
                             {ACTION_CONFIG.map((act) => {
                               const Icon = act.icon;
                               const supported = sec.supported[act.field];
                               const active = sec.grant[act.field];
                               const cellKey = `${sec.key}:${act.field}`;
-                              const busy = Boolean(
-                                savingKeys[cellKey] || savingKeys[`${sec.key}:preset`],
-                              );
+                              const busy = Boolean(savingKeys[cellKey]);
                               const hint = sec.actionHints?.[act.field];
 
                               return (
                                 <td
                                   key={act.field}
-                                  className="whitespace-nowrap px-2 py-3 text-center"
+                                  className="px-1.5 py-3.5 text-center align-middle"
                                 >
                                   {supported ? (
                                     <button
@@ -1074,22 +1383,32 @@ export default function AuthorityPage() {
                                       role="switch"
                                       aria-checked={active}
                                       aria-label={`${sec.label} ${act.label}`}
-                                      title={hint ?? `${act.label} in ${sec.label}`}
+                                      title={
+                                        hint
+                                          ? `${hint} (${active ? 'Click to turn off' : 'Click to enable'})`
+                                          : `${act.label} in ${sec.label}`
+                                      }
                                       disabled={busy}
                                       onClick={() => handleToggleButton(sec, act.field)}
-                                      className={`inline-flex min-w-[78px] items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition active:scale-95 disabled:opacity-60 ${
+                                      className={`inline-flex h-9 w-[80px] items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition active:scale-[0.97] disabled:cursor-wait disabled:opacity-70 ${
                                         active
                                           ? act.activeClass
-                                          : 'border-hills-border bg-white text-hills-muted hover:border-hills-green/60 hover:text-hills-text'
+                                          : 'border-hills-border bg-hills-canvas/60 text-hills-muted hover:border-hills-green/50 hover:bg-white hover:text-hills-text'
                                       }`}
                                     >
-                                      <Icon className="h-3.5 w-3.5 shrink-0" />
-                                      <span>{act.shortLabel}</span>
+                                      {busy ? (
+                                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                                      ) : active ? (
+                                        <Check className="h-3.5 w-3.5 shrink-0 stroke-[2.5]" />
+                                      ) : (
+                                        <Icon className="h-3.5 w-3.5 shrink-0 opacity-65" />
+                                      )}
+                                      <span>{act.label}</span>
                                     </button>
                                   ) : (
                                     <span
-                                      className="inline-block text-xs text-hills-muted/60"
-                                      title="Not applicable for this section"
+                                      className="inline-flex h-9 w-[80px] items-center justify-center rounded-xl text-[11px] font-medium text-hills-muted/45 select-none"
+                                      title={`No ${act.label.toLowerCase()} action in this section`}
                                     >
                                       —
                                     </span>
@@ -1097,34 +1416,6 @@ export default function AuthorityPage() {
                                 </td>
                               );
                             })}
-                            <td className="whitespace-nowrap px-3 py-3 text-right">
-                              <div className="inline-flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => handleRowPreset(sec, 'FULL')}
-                                  className="rounded-md border border-hills-border bg-white px-2 py-1 text-[11px] font-semibold text-hills-green hover:bg-hills-green-soft"
-                                  title="Enable all available actions for this section"
-                                >
-                                  All
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleRowPreset(sec, 'READ_ONLY')}
-                                  className="rounded-md border border-hills-border bg-white px-2 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-50"
-                                  title="Allow Read Only for this section"
-                                >
-                                  View
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleRowPreset(sec, 'NONE')}
-                                  className="rounded-md border border-hills-border bg-white px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50"
-                                  title="Hide this section completely"
-                                >
-                                  Off
-                                </button>
-                              </div>
-                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -1136,13 +1427,20 @@ export default function AuthorityPage() {
                     {items.map((sec) => (
                       <div
                         key={sec.key}
-                        className="rounded-xl border border-hills-border bg-hills-canvas/30 p-3.5"
+                        className="rounded-xl border border-hills-border bg-white p-3.5 shadow-2xs"
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <p className="text-sm font-bold text-hills-text">
-                              {sec.label}
-                            </p>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="text-sm font-bold text-hills-text">
+                                {sec.label}
+                              </p>
+                              {sec.hasOverride ? (
+                                <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                                  Custom
+                                </span>
+                              ) : null}
+                            </div>
                             <p className="mt-0.5 text-xs text-hills-secondary">
                               {sec.description}
                             </p>
@@ -1157,6 +1455,8 @@ export default function AuthorityPage() {
                             const Icon = act.icon;
                             const supported = sec.supported[act.field];
                             const active = sec.grant[act.field];
+                            const cellKey = `${sec.key}:${act.field}`;
+                            const busy = Boolean(savingKeys[cellKey]);
                             if (!supported) return null;
                             return (
                               <button
@@ -1164,14 +1464,22 @@ export default function AuthorityPage() {
                                 type="button"
                                 role="switch"
                                 aria-checked={active}
+                                aria-label={`${sec.label} ${act.label}`}
+                                disabled={busy}
                                 onClick={() => handleToggleButton(sec, act.field)}
-                                className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                                className={`flex h-9 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition active:scale-95 disabled:opacity-70 ${
                                   active
                                     ? act.activeClass
-                                    : 'border-hills-border bg-white text-hills-muted'
+                                    : 'border-hills-border bg-hills-canvas/60 text-hills-muted'
                                 }`}
                               >
-                                <Icon className="h-3.5 w-3.5" />
+                                {busy ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : active ? (
+                                  <Check className="h-3.5 w-3.5 stroke-[2.5]" />
+                                ) : (
+                                  <Icon className="h-3.5 w-3.5 opacity-65" />
+                                )}
                                 <span>{act.label}</span>
                               </button>
                             );
@@ -1187,15 +1495,16 @@ export default function AuthorityPage() {
 
           {/* Live Impact Footer Bar */}
           {activeSections.length > 0 ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hills-border bg-hills-canvas/70 px-4 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hills-border bg-hills-canvas/65 px-4 py-2.5 text-xs">
               <p className="text-hills-secondary">
-                <strong className="text-hills-text">Live Effect:</strong>{' '}
+                <strong className="text-hills-text">Live Summary:</strong>{' '}
                 {impactStats.visible} of {impactStats.total} sections visible ·{' '}
                 {impactStats.full} full access · {impactStats.readOnly} read-only ·{' '}
                 {impactStats.hidden} hidden
               </p>
-              <span className="text-[11px] font-medium text-hills-green">
-                Changes apply immediately — no sign-out required
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-hills-green">
+                <span className="h-2 w-2 rounded-full bg-hills-green" />
+                Live sync active — open portals update automatically
               </span>
             </div>
           ) : null}

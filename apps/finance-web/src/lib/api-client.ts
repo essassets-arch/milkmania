@@ -65,6 +65,7 @@ let inMemoryCsrfToken: string | null = null;
 let csrfInFlight: Promise<string> | null = null;
 let refreshInFlight: Promise<AuthUser | null> | null = null;
 let unauthorizedHandler: (() => void) | null = null;
+let authorityDeniedHandler: (() => void) | null = null;
 
 export function setCsrfToken(token: string | null): void {
   inMemoryCsrfToken = token;
@@ -72,6 +73,10 @@ export function setCsrfToken(token: string | null): void {
 
 export function registerUnauthorizedHandler(handler: (() => void) | null): void {
   unauthorizedHandler = handler;
+}
+
+export function registerAuthorityDeniedHandler(handler: (() => void) | null): void {
+  authorityDeniedHandler = handler;
 }
 
 export function generateIdempotencyKey(prefix = 'fin'): string {
@@ -352,7 +357,11 @@ export async function apiRequest<T>(
   }
 
   if (!res.ok) {
-    throw await parseApiError(res);
+    const apiErr = await parseApiError(res);
+    if (apiErr.statusCode === 403 && apiErr.code.startsWith('AUTHORITY_')) {
+      authorityDeniedHandler?.();
+    }
+    throw apiErr;
   }
 
   if (res.status === 204) {
@@ -410,7 +419,11 @@ export async function apiFetchBlob(
   }
 
   if (!res.ok) {
-    throw await parseApiError(res);
+    const apiErr = await parseApiError(res);
+    if (apiErr.statusCode === 403 && apiErr.code.startsWith('AUTHORITY_')) {
+      authorityDeniedHandler?.();
+    }
+    throw apiErr;
   }
 
   return res.blob();

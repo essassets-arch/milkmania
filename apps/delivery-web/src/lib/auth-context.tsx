@@ -1,11 +1,16 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { UserRole } from '@milkmania/shared';
+import {
+  AUTHORITY_SYNC_CHANNEL,
+  AUTHORITY_SYNC_STORAGE_KEY,
+  UserRole,
+} from '@milkmania/shared';
 import {
   ApiClientError,
   markDeliveryTokenFresh,
   proactiveDeliveryRefresh,
+  registerAuthorityDeniedHandler,
   registerUnauthorizedHandler,
   setCsrfToken,
 } from './api-client';
@@ -81,28 +86,76 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refreshUser]);
 
-  // Keep the 15-minute access cookie fresh in the background so idle tabs don't hit 401
+  // Keep the 15-minute access cookie and live authority fresh across tabs, focus, 403s, and cross-device edits
   useEffect(() => {
     if (status !== 'authenticated') return;
-    const interval = window.setInterval(() => {
-      void proactiveDeliveryRefresh();
-    }, 11 * 60 * 1000);
-    const onFocusOrVisible = () => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      void proactiveDeliveryRefresh();
+    let lastCheck = 0;
+    let inFlight = false;
+
+    const syncNow = (force = false) => {
+      if (inFlight) return;
+      if (!force && typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
+      const now = Date.now();
+      if (!force && now - lastCheck < 1_500) return;
+      lastCheck = now;
+      inFlight = true;
       void deliveryAuthApi
         .me()
         .then((res) => evaluateUser(res.user))
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .finally(() => {
+          inFlight = false;
+        });
     };
+
+    const refreshInterval = window.setInterval(() => {
+      void proactiveDeliveryRefresh();
+    }, 11 * 60 * 1000);
+
+    const pollTimer = window.setInterval(() => syncNow(false), 15_000);
+
+    const onFocusOrVisible = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void proactiveDeliveryRefresh();
+      syncNow(false);
+    };
+    const onStorage = (ev: StorageEvent) => {
+      if (ev.key === AUTHORITY_SYNC_STORAGE_KEY) {
+        syncNow(true);
+      }
+    };
+
+    registerAuthorityDeniedHandler(() => syncNow(true));
+
+    let channel: BroadcastChannel | null = null;
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        channel = new BroadcastChannel(AUTHORITY_SYNC_CHANNEL);
+        channel.onmessage = () => syncNow(true);
+      }
+    } catch {
+      channel = null;
+    }
+
     window.addEventListener('focus', onFocusOrVisible);
     document.addEventListener('visibilitychange', onFocusOrVisible);
+    window.addEventListener('storage', onStorage);
     return () => {
-      window.clearInterval(interval);
+      registerAuthorityDeniedHandler(null);
+      window.clearInterval(refreshInterval);
+      window.clearInterval(pollTimer);
       window.removeEventListener('focus', onFocusOrVisible);
       document.removeEventListener('visibilitychange', onFocusOrVisible);
+      window.removeEventListener('storage', onStorage);
+      try {
+        channel?.close();
+      } catch {
+        // Ignore close errors
+      }
     };
-  }, [status]);
+  }, [status, evaluateUser]);
 
   const login = useCallback(async (identifier: string, password: string) => {
     const res = await deliveryAuthApi.login(identifier, password);

@@ -7,13 +7,18 @@ import React, {
   useEffect,
   useState,
 } from 'react';
-import { UserRole } from '@milkmania/shared';
+import {
+  AUTHORITY_SYNC_CHANNEL,
+  AUTHORITY_SYNC_STORAGE_KEY,
+  UserRole,
+} from '@milkmania/shared';
 import { authApi } from './admin-api';
 import {
   ApiClientError,
   isUnauthenticatedError,
   markSessionFresh,
   proactiveRefreshSession,
+  registerAuthorityDeniedHandler,
   registerUnauthorizedHandler,
   setCsrfToken,
 } from './api-client';
@@ -208,7 +213,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (status !== 'authenticated') return;
 
     const PROACTIVE_REFRESH_AGE_MS = 11 * 60 * 1000;
-    let lastFocusCheck = Date.now();
+    let lastFocusCheck = 0;
 
     const maybeProactiveRefresh = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
@@ -219,9 +224,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const interval = window.setInterval(maybeProactiveRefresh, 60_000);
 
-    const onFocus = () => {
+    const onFocus = (force = false) => {
       const now = Date.now();
-      if (now - lastFocusCheck < 5_000) return;
+      if (!force && now - lastFocusCheck < 1_500) return;
       lastFocusCheck = now;
       void proactiveRefreshSession(PROACTIVE_REFRESH_AGE_MS).then((refreshed) => {
         if (refreshed) {
@@ -234,18 +239,57 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
-        onFocus();
+        onFocus(false);
       }
     };
 
-    window.addEventListener('focus', onFocus);
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      window.clearInterval(interval);
-      window.removeEventListener('focus', onFocus);
-      document.removeEventListener('visibilitychange', onVisibility);
+    const onStorage = (ev: StorageEvent) => {
+      if (ev.key === AUTHORITY_SYNC_STORAGE_KEY) {
+        onFocus(true);
+      }
     };
-  }, [status, refreshUser, evaluateUser]);
+
+    registerAuthorityDeniedHandler(() => onFocus(true));
+
+    let channel: BroadcastChannel | null = null;
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        channel = new BroadcastChannel(AUTHORITY_SYNC_CHANNEL);
+        channel.onmessage = () => onFocus(true);
+      }
+    } catch {
+      channel = null;
+    }
+
+    // Also poll live authority every 15s for Operations Staff accounts (cross-device sync)
+    const staffPoll =
+      user?.role === UserRole.STAFF
+        ? window.setInterval(() => {
+            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+              return;
+            }
+            void refreshUser(true);
+          }, 15_000)
+        : null;
+
+    const handleWindowFocus = () => onFocus(false);
+    window.addEventListener('focus', handleWindowFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      registerAuthorityDeniedHandler(null);
+      window.clearInterval(interval);
+      if (staffPoll !== null) window.clearInterval(staffPoll);
+      window.removeEventListener('focus', handleWindowFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('storage', onStorage);
+      try {
+        channel?.close();
+      } catch {
+        // Ignore close errors
+      }
+    };
+  }, [status, user?.role, refreshUser, evaluateUser]);
 
   return (
     <AuthContext.Provider

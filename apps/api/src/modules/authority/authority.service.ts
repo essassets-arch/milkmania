@@ -712,6 +712,23 @@ export class AuthorityService {
 
     await this.invalidatePanelCache(panel);
 
+    const freshDefaults = await this.getPanelDefaultMap(panel);
+    const freshSections = getSectionsForPanel(panel).map((sec) => {
+      const grant = freshDefaults[sec.key] ?? sec.defaultGrant;
+      return {
+        key: sec.key,
+        label: sec.label,
+        description: sec.description,
+        group: sec.group,
+        routes: sec.routes,
+        supported: sec.supported,
+        actionHints: sec.actionHints ?? {},
+        grant,
+        isRestricted: isSectionRestricted(grant, sec.supported),
+        summary: getSectionAccessSummary(grant, sec.supported),
+      };
+    });
+
     return {
       panel,
       updated: validatedUpdates.map((u) => ({
@@ -719,6 +736,7 @@ export class AuthorityService {
         grant: u.after,
         summary: getSectionAccessSummary(u.after, u.def.supported),
       })),
+      sections: freshSections,
     };
   }
 

@@ -23,6 +23,7 @@ import type {
   AuthorityOverviewDto,
   AuthorityPanelMatrixDto,
   AuthorityPersonDetailDto,
+  AuthoritySectionRowDto,
   AuthorityUpdateItemInput,
   AuthUser,
   CodCashBalancesResponseDto,
@@ -1598,10 +1599,11 @@ export const authorityApi = {
     );
   },
   updatePanel(panel: AuthorityPanel, updates: AuthorityUpdateItemInput[]) {
-    return apiRequest<{ panel: AuthorityPanel; updated: unknown[] }>(
-      `/authority/panels/${panel}`,
-      { method: 'PUT', body: { updates } },
-    );
+    return apiRequest<{
+      panel: AuthorityPanel;
+      updated: unknown[];
+      sections?: AuthoritySectionRowDto[];
+    }>(`/authority/panels/${panel}`, { method: 'PUT', body: { updates } });
   },
   getPerson(userId: string, signal?: AbortSignal) {
     return apiRequest<AuthorityPersonDetailDto>(`/authority/users/${userId}`, {

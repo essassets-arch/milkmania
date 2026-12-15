@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import type { StaffPermission, UserRole } from './enums';
 
+export const AUTHORITY_SYNC_CHANNEL = 'oh-authority-sync-v1' as const;
+export const AUTHORITY_SYNC_STORAGE_KEY = 'oh_authority_sync_v1' as const;
+
 export const AUTHORITY_PANELS = [
   'FINANCE',
   'VENDOR',
