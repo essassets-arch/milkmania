@@ -7,6 +7,7 @@ import {
   type AuthenticatedUser,
 } from '../../common/decorators/current-user.decorator';
 import { IsIstDateString } from '../../common/decorators/is-ist-date.decorator';
+import { RequireAuthority } from '../../common/decorators/authority.decorator';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
@@ -72,18 +73,33 @@ export class CodCashController {
   @Get('balances')
   @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
   @RequirePermissions('MANAGE_COD_CASH')
+  @RequireAuthority({
+    FINANCE: { section: 'finance_cod_cash', action: 'READ' },
+    ADMIN_STAFF: { section: 'admin_cod_cash', action: 'READ' },
+  })
   getBalances() {
     return this.codCashService.getBalances();
   }
 
   @Get('my')
   @Roles(UserRole.DELIVERY_BOY)
+  @RequireAuthority({
+    DELIVERY: {
+      anyOf: [
+        { section: 'delivery_account', action: 'READ' },
+        { section: 'delivery_route', action: 'READ' },
+      ],
+    },
+  })
   getMyCash(@CurrentUser() user: AuthenticatedUser) {
     return this.codCashService.getMyCash(user);
   }
 
   @Post('collect')
   @Roles(UserRole.DELIVERY_BOY)
+  @RequireAuthority({
+    DELIVERY: { section: 'delivery_route', action: 'WRITE' },
+  })
   recordCollection(
     @Body() dto: RecordCodCollectionDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -95,6 +111,10 @@ export class CodCashController {
   @Post('handovers')
   @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
   @RequirePermissions('MANAGE_COD_CASH')
+  @RequireAuthority({
+    FINANCE: { section: 'finance_cod_cash', action: 'WRITE' },
+    ADMIN_STAFF: { section: 'admin_cod_cash', action: 'WRITE' },
+  })
   confirmHandover(
     @Body() dto: ConfirmHandoverDto,
     @CurrentUser() user: AuthenticatedUser,

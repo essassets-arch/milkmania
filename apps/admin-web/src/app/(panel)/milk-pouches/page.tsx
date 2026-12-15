@@ -18,6 +18,7 @@ import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
+import { useAuthority } from '@/lib/use-authority';
 
 const ALLOWED_POUCH_IMG_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_POUCH_IMG_BYTES = 5 * 1024 * 1024;
@@ -37,6 +38,10 @@ function resolvePouchImageSrc(raw: string | null | undefined): string {
 
 export default function MilkPouchesPage() {
   const { showToast } = useToast();
+  const { canWrite, canEdit, canDelete } = useAuthority();
+  const canCreateCatalog = canWrite('admin_catalog');
+  const canEditCatalog = canEdit('admin_catalog');
+  const canDeleteCatalog = canDelete('admin_catalog');
 
   const [rows, setRows] = useState<MilkPouchDto[]>([]);
   const [meta, setMeta] = useState({ page: 1, limit: 25, total: 0, totalPages: 0 });
@@ -367,49 +372,55 @@ export default function MilkPouchesPage() {
       align: 'right',
       render: (row) => (
         <div className="inline-flex items-center justify-end gap-1.5">
-          <button
-            type="button"
-            disabled={togglingId === row.id}
-            onClick={(e) => {
-              e.stopPropagation();
-              void handleToggleActive(row);
-            }}
-            className={
-              row.isActive
-                ? 'inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50'
-                : 'inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-hills-green hover:bg-emerald-100 disabled:opacity-50'
-            }
-          >
-            <Power className="h-3.5 w-3.5" />
-            {togglingId === row.id
-              ? 'Updating...'
-              : row.isActive
-                ? 'Disable'
-                : 'Enable'}
-          </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              openEdit(row);
-            }}
-            className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-            Edit
-          </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setDeleteTarget(row);
-            }}
-            aria-label={`Delete ${row.name}`}
-            className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-hills-danger hover:bg-red-100"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            Delete
-          </button>
+          {canEditCatalog ? (
+            <button
+              type="button"
+              disabled={togglingId === row.id}
+              onClick={(e) => {
+                e.stopPropagation();
+                void handleToggleActive(row);
+              }}
+              className={
+                row.isActive
+                  ? 'inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50'
+                  : 'inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-hills-green hover:bg-emerald-100 disabled:opacity-50'
+              }
+            >
+              <Power className="h-3.5 w-3.5" />
+              {togglingId === row.id
+                ? 'Updating...'
+                : row.isActive
+                  ? 'Disable'
+                  : 'Enable'}
+            </button>
+          ) : null}
+          {canEditCatalog ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                openEdit(row);
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              Edit
+            </button>
+          ) : null}
+          {canDeleteCatalog ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setDeleteTarget(row);
+              }}
+              aria-label={`Delete ${row.name}`}
+              className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-hills-danger hover:bg-red-100"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete
+            </button>
+          ) : null}
         </div>
       ),
     },
@@ -426,14 +437,16 @@ export default function MilkPouchesPage() {
             Manage available milk pouch sizes and prices — active items appear dynamically in the Consumer and Delivery apps
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-hills-green-hover"
-        >
-          <Plus className="h-4 w-4" />
-          Add Milk Size
-        </button>
+        {canCreateCatalog ? (
+          <button
+            type="button"
+            onClick={openCreate}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-hills-green-hover"
+          >
+            <Plus className="h-4 w-4" />
+            Add Milk Size
+          </button>
+        ) : null}
       </div>
 
       <SearchFilterBar
@@ -473,15 +486,15 @@ export default function MilkPouchesPage() {
         <EmptyState
           title="No milk pouch sizes yet"
           description="Create milk sizes like 1 L, 2 L, or 5 L so customers can select them."
-          actionLabel="Add Milk Size"
-          onAction={openCreate}
+          actionLabel={canCreateCatalog ? 'Add Milk Size' : undefined}
+          onAction={canCreateCatalog ? openCreate : undefined}
         />
       ) : (
         <DataTable
           columns={columns}
           rows={rows}
           rowKey={(r) => r.id}
-          onRowClick={openEdit}
+          onRowClick={canEditCatalog ? openEdit : undefined}
           sortBy={sortBy}
           sortOrder={sortOrder}
           onSort={(key) => {
@@ -502,14 +515,18 @@ export default function MilkPouchesPage() {
         footer={
           editing ? (
             <div className="flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(editing)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-hills-danger hover:bg-red-100"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Remove Size
-              </button>
+              {canDeleteCatalog ? (
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(editing)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-hills-danger hover:bg-red-100"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Remove Size
+                </button>
+              ) : (
+                <span />
+              )}
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}

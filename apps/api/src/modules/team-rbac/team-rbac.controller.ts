@@ -22,6 +22,7 @@ import {
   CurrentUser,
   type AuthenticatedUser,
 } from '../../common/decorators/current-user.decorator';
+import { RequireAuthority } from '../../common/decorators/authority.decorator';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
@@ -129,11 +130,17 @@ export class TeamRbacController {
   constructor(private readonly teamService: TeamRbacService) {}
 
   @Get('roles')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_team', action: 'READ' },
+  })
   listRoles() {
     return this.teamService.listRoles();
   }
 
   @Post('roles')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_team', action: 'WRITE' },
+  })
   createRole(
     @Body() dto: CreateRoleDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -143,6 +150,9 @@ export class TeamRbacController {
   }
 
   @Patch('roles/:id')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_team', action: 'EDIT' },
+  })
   updateRole(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: UpdateRoleDto,
@@ -153,6 +163,9 @@ export class TeamRbacController {
   }
 
   @Delete('roles/:id')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_team', action: 'DELETE' },
+  })
   deleteRole(
     @Param('id', ParseEntityIdPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
@@ -162,11 +175,17 @@ export class TeamRbacController {
   }
 
   @Get('staff')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_team', action: 'READ' },
+  })
   listStaff() {
     return this.teamService.listStaffUsers();
   }
 
   @Post('staff')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_team', action: 'WRITE' },
+  })
   createStaff(
     @Body() dto: CreateStaffDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -176,6 +195,9 @@ export class TeamRbacController {
   }
 
   @Patch('staff/:id')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_team', action: 'EDIT' },
+  })
   updateStaff(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: UpdateStaffDto,
@@ -186,6 +208,9 @@ export class TeamRbacController {
   }
 
   @Delete('staff/:id')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_team', action: 'DELETE' },
+  })
   deleteStaff(
     @Param('id', ParseEntityIdPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,

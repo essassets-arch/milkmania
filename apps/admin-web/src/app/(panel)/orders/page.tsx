@@ -31,6 +31,7 @@ import { SearchFilterBar, type ActiveFilterChip } from '@/components/ui/SearchFi
 import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge, orderTone } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
+import { useAuthority } from '@/lib/use-authority';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
 
 const ORDER_TABS: Array<{ id: '' | AddonOrderStatus; label: string }> = [
@@ -76,6 +77,9 @@ function OrdersInner() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { showToast } = useToast();
+  const { canWrite, canEdit } = useAuthority();
+  const canCreateOrder = canWrite('admin_orders');
+  const canEditOrder = canEdit('admin_orders');
 
   const statusFilter = (searchParams.get('status') ?? '') as '' | AddonOrderStatus;
   const productFilter = searchParams.get('productId') ?? '';
@@ -472,14 +476,16 @@ function OrdersInner() {
             <RefreshCw className="h-4 w-4" />
             Refresh
           </button>
-          <button
-            type="button"
-            onClick={() => void openCreateOrderDrawer()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-sm font-semibold text-white hover:bg-hills-green-hover"
-          >
-            <Plus className="h-4 w-4" />
-            Create Phone/WhatsApp Order
-          </button>
+          {canCreateOrder ? (
+            <button
+              type="button"
+              onClick={() => void openCreateOrderDrawer()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-sm font-semibold text-white hover:bg-hills-green-hover"
+            >
+              <Plus className="h-4 w-4" />
+              Create Phone/WhatsApp Order
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -895,7 +901,7 @@ function OrdersInner() {
               ) : null}
             </div>
 
-            {selected.status !== 'DELIVERED' && selected.status !== 'CANCELLED' ? (
+            {canEditOrder && selected.status !== 'DELIVERED' && selected.status !== 'CANCELLED' ? (
               <div className="rounded-2xl border border-hills-border bg-hills-canvas/70 p-4 space-y-3">
                 <p className="text-sm font-semibold text-hills-text">
                   Update Order Status

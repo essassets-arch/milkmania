@@ -15,6 +15,7 @@ import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
+import { useAuthority } from '@/lib/use-authority';
 
 function formatSourceLabel(sourceType: 'MILK_BILL' | 'PRODUCT_ORDER'): string {
   return sourceType === 'PRODUCT_ORDER' ? 'Product Order' : 'Milk Bill';
@@ -22,6 +23,8 @@ function formatSourceLabel(sourceType: 'MILK_BILL' | 'PRODUCT_ORDER'): string {
 
 export default function CodCashPage() {
   const { showToast } = useToast();
+  const { canWrite } = useAuthority();
+  const canConfirmCash = canWrite('admin_cod_cash');
   const [data, setData] = useState<CodCashBalancesResponseDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -289,22 +292,26 @@ export default function CodCashPage() {
                 align: 'right',
                 render: (b) =>
                   b.cashInHandMinor > 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const initRs = (b.cashInHandMinor / 100)
-                          .toFixed(2)
-                          .replace(/\.00$/, '');
-                        setSelectedBoy(b);
-                        setDeclaredRs(initRs);
-                        setVerifiedRs(initRs);
-                        setNotes('');
-                      }}
-                      className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-3 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Receive Cash
-                    </button>
+                    canConfirmCash ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const initRs = (b.cashInHandMinor / 100)
+                            .toFixed(2)
+                            .replace(/\.00$/, '');
+                          setSelectedBoy(b);
+                          setDeclaredRs(initRs);
+                          setVerifiedRs(initRs);
+                          setNotes('');
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-3 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Receive Cash
+                      </button>
+                    ) : (
+                      <span className="text-xs text-hills-muted">View only</span>
+                    )
                   ) : (
                     <StatusBadge label="Settled" tone="green" />
                   ),

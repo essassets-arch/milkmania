@@ -44,10 +44,15 @@ import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
+import { useAuthority } from '@/lib/use-authority';
 
 export default function SalariesPage() {
   const { showToast } = useToast();
   const { user } = useAuth();
+  const { canWrite, canEdit, canDelete } = useAuthority();
+  const canCreateSalary = canWrite('admin_salaries');
+  const canEditSalary = canEdit('admin_salaries');
+  const canDeleteSalary = canDelete('admin_salaries');
   const isSuperAdmin = user?.role === 'SUPER_ADMIN';
   const [month, setMonth] = useState(() => getTodayIst().slice(0, 7));
   const [activeTab, setActiveTab] = useState<'PAYROLL' | 'CASH' | 'LEAVE'>('PAYROLL');
@@ -731,7 +736,7 @@ export default function SalariesPage() {
                     : 'Showing live estimates for unlocked partners. Lock month statements when ready to adjust attendance, bonuses, or mark paid.'}
               </p>
             </div>
-            {!allLocked && !allPaid && totalPartners > 0 ? (
+            {canCreateSalary && !allLocked && !allPaid && totalPartners > 0 ? (
               <button
                 type="button"
                 disabled={busyAction}
@@ -946,16 +951,18 @@ export default function SalariesPage() {
                   align: 'right',
                   render: (row) => (
                     <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
-                      <button
-                        type="button"
-                        disabled={busyAction}
-                        onClick={() => openCashDrawer(row.deliveryBoyId, 'ADVANCE')}
-                        className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-semibold text-hills-brown transition hover:bg-hills-subtle disabled:opacity-50"
-                      >
-                        <Banknote className="h-3.5 w-3.5" />
-                        Give Cash
-                      </button>
-                      {row.statementStatus !== 'PAID' && row.statementId ? (
+                      {canCreateSalary ? (
+                        <button
+                          type="button"
+                          disabled={busyAction}
+                          onClick={() => openCashDrawer(row.deliveryBoyId, 'ADVANCE')}
+                          className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-semibold text-hills-brown transition hover:bg-hills-subtle disabled:opacity-50"
+                        >
+                          <Banknote className="h-3.5 w-3.5" />
+                          Give Cash
+                        </button>
+                      ) : null}
+                      {canEditSalary && row.statementStatus !== 'PAID' && row.statementId ? (
                         <>
                           <button
                             type="button"
@@ -1015,21 +1022,25 @@ export default function SalariesPage() {
               <Download className="h-3.5 w-3.5" />
               Export Cash Notes
             </button>
-            <button
-              type="button"
-              onClick={() => openCashDrawer(cashPartnerFilter || undefined, 'REPAYMENT')}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
-            >
-              Record Repayment
-            </button>
-            <button
-              type="button"
-              onClick={() => openCashDrawer(cashPartnerFilter || undefined, 'ADVANCE')}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-3.5 py-2 text-xs font-semibold text-white hover:bg-hills-green-hover"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Give Cash / Add Note
-            </button>
+            {canCreateSalary ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => openCashDrawer(cashPartnerFilter || undefined, 'REPAYMENT')}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+                >
+                  Record Repayment
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openCashDrawer(cashPartnerFilter || undefined, 'ADVANCE')}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-3.5 py-2 text-xs font-semibold text-white hover:bg-hills-green-hover"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Give Cash / Add Note
+                </button>
+              </>
+            ) : null}
           </div>
         </div>
 
@@ -1234,8 +1245,8 @@ export default function SalariesPage() {
           <EmptyState
             title="No partner cash notes recorded for this period"
             description="Click 'Give Cash / Add Note' whenever you hand cash, an advance, or fuel allowance to a delivery partner."
-            actionLabel="Give Cash / Add Note"
-            onAction={() => openCashDrawer(undefined, 'ADVANCE')}
+            actionLabel={canCreateSalary ? 'Give Cash / Add Note' : undefined}
+            onAction={canCreateSalary ? () => openCashDrawer(undefined, 'ADVANCE') : undefined}
           />
         ) : (
           <DataTable<PartnerCashEntryDto>
@@ -1362,15 +1373,17 @@ export default function SalariesPage() {
                 render: (item) =>
                   !item.isVoided ? (
                     <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => openEditNote(item)}
-                        aria-label={`Edit note for ${item.deliveryBoyName}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2 py-1 text-[11px] font-semibold text-hills-text hover:bg-hills-subtle"
-                      >
-                        <Pencil className="h-3 w-3" />
-                        Edit Note
-                      </button>
+                      {canEditSalary ? (
+                        <button
+                          type="button"
+                          onClick={() => openEditNote(item)}
+                          aria-label={`Edit note for ${item.deliveryBoyName}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2 py-1 text-[11px] font-semibold text-hills-text hover:bg-hills-subtle"
+                        >
+                          <Pencil className="h-3 w-3" />
+                          Edit Note
+                        </button>
+                      ) : null}
                       {isSuperAdmin && item.entryType !== 'SALARY_DEDUCTION' ? (
                         <button
                           type="button"
@@ -1496,14 +1509,20 @@ export default function SalariesPage() {
               className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-sm"
             />
           </div>
-          <button
-            type="submit"
-            disabled={busyAction}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
-          >
-            <Plus className="h-4 w-4" />
-            Assign Route Cover
-          </button>
+          {canCreateSalary ? (
+            <button
+              type="submit"
+              disabled={busyAction}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
+            >
+              <Plus className="h-4 w-4" />
+              Assign Route Cover
+            </button>
+          ) : (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
+              Assigning new leave route covers is turned off for your account.
+            </p>
+          )}
         </form>
 
         <div className="rounded-2xl border border-hills-border bg-hills-surface p-5 space-y-4">
@@ -1585,7 +1604,7 @@ export default function SalariesPage() {
                   header: 'Actions',
                   align: 'right',
                   render: (s) =>
-                    s.endDate >= todayIst ? (
+                    canDeleteSalary && s.endDate >= todayIst ? (
                       <button
                         type="button"
                         disabled={busyAction}

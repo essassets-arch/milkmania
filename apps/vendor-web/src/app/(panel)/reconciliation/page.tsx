@@ -16,11 +16,14 @@ import { DateRangeControl } from '@/components/ui/DateRangeControl';
 import { NumberStepper } from '@/components/ui/NumberStepper';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
+import { useAuthority } from '@/lib/use-authority';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
 
 function VendorReconciliationInner() {
   const searchParams = useSearchParams();
   const { showToast } = useToast();
+  const { canEdit } = useAuthority();
+  const allowEditRecon = canEdit('vendor_reconciliation');
   const todayIst = useMemo(() => getTodayIst(), []);
 
   const initialDate = useMemo(() => {
@@ -177,24 +180,28 @@ function VendorReconciliationInner() {
             <Camera className="h-3.5 w-3.5 text-hills-green" />
             View Photo
           </button>
-          <button
-            type="button"
-            disabled={busyId === c.id}
-            onClick={() => void handleReviewClaim(c.id, 'APPROVE')}
-            className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-50"
-          >
-            <CheckCircle2 className="h-3.5 w-3.5" />
-            Approve
-          </button>
-          <button
-            type="button"
-            disabled={busyId === c.id}
-            onClick={() => void handleReviewClaim(c.id, 'REJECT')}
-            className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-hills-danger hover:bg-red-100 disabled:opacity-50"
-          >
-            <XCircle className="h-3.5 w-3.5" />
-            Reject
-          </button>
+          {allowEditRecon ? (
+            <>
+              <button
+                type="button"
+                disabled={busyId === c.id}
+                onClick={() => void handleReviewClaim(c.id, 'APPROVE')}
+                className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-50"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Approve
+              </button>
+              <button
+                type="button"
+                disabled={busyId === c.id}
+                onClick={() => void handleReviewClaim(c.id, 'REJECT')}
+                className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-hills-danger hover:bg-red-100 disabled:opacity-50"
+              >
+                <XCircle className="h-3.5 w-3.5" />
+                Reject
+              </button>
+            </>
+          ) : null}
         </div>
       ),
     },
@@ -274,7 +281,7 @@ function VendorReconciliationInner() {
       render: (s) =>
         s.allocationId.startsWith('standalone_') ? (
           <span className="text-xs text-hills-muted">0</span>
-        ) : (
+        ) : allowEditRecon ? (
           <div className="inline-flex items-center gap-1.5">
             <NumberStepper
               compact
@@ -295,6 +302,10 @@ function VendorReconciliationInner() {
               Save
             </button>
           </div>
+        ) : (
+          <span className="tabular-nums text-xs font-semibold text-hills-text">
+            {s.returnedPouches}
+          </span>
         ),
     },
     {

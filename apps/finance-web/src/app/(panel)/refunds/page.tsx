@@ -9,11 +9,14 @@ import {
   type RefundRecordDto,
 } from '@/lib/finance-api';
 import { useToast } from '@/components/ui/ToastProvider';
+import { useAuthority } from '@/lib/use-authority';
 
 type AccountRow = Awaited<ReturnType<typeof financeApi.getAccounts>>['items'][number];
 
 export default function WalletRefundsReportsPage() {
   const { showToast } = useToast();
+  const { canWrite, syncIfAuthorityError } = useAuthority();
+  const allowWriteRefunds = canWrite('finance_refunds');
   const [accounts, setAccounts] = useState<AccountRow[]>([]);
   const [refunds, setRefunds] = useState<RefundRecordDto[]>([]);
   const [analytics, setAnalytics] = useState<FinanceAnalyticsDto | null>(null);
@@ -70,6 +73,7 @@ export default function WalletRefundsReportsPage() {
       setWalReason('');
       await loadAll();
     } catch (err) {
+      syncIfAuthorityError(err);
       showToast(err instanceof Error ? err.message : 'Wallet adjustment failed.', 'error');
     } finally {
       setBusy(false);
@@ -92,6 +96,7 @@ export default function WalletRefundsReportsPage() {
       setRefReason('');
       await loadAll();
     } catch (err) {
+      syncIfAuthorityError(err);
       showToast(err instanceof Error ? err.message : 'Refund failed.', 'error');
     } finally {
       setBusy(false);
@@ -167,7 +172,8 @@ export default function WalletRefundsReportsPage() {
         </div>
       ) : null}
 
-      {/* Two Action Forms: Wallet Adjustment & Idempotent Refund */}
+      {/* Two Action Forms: Wallet Adjustment & Refund (only when Write is enabled) */}
+      {allowWriteRefunds ? (
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <form
           onSubmit={handleWalletAdjust}
@@ -293,6 +299,7 @@ export default function WalletRefundsReportsPage() {
           </button>
         </form>
       </div>
+      ) : null}
 
       {/* Recent Refunds Table */}
       <div className="rounded-2xl border border-hills-border bg-white p-5 space-y-3">

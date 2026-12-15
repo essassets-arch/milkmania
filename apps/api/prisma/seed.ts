@@ -1,7 +1,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as argon2 from 'argon2';
-import { PrismaClient, UserRole } from '@prisma/client';
+import { AuthorityPanel, PrismaClient, UserRole } from '@prisma/client';
+import { AUTHORITY_SECTIONS } from '@milkmania/shared';
 
 const rootEnvPath = path.resolve(__dirname, '../../../.env');
 if (!process.env.DATABASE_URL && fs.existsSync(rootEnvPath) && typeof process.loadEnvFile === 'function') {
@@ -732,6 +733,28 @@ async function main() {
       homeSection: 'BEST_SELLERS',
     },
   });
+
+  // Multi-Panel Authority baseline policies (preserves any existing Super Admin customizations)
+  for (const section of AUTHORITY_SECTIONS) {
+    await prisma.panelAuthorityPolicy.upsert({
+      where: {
+        panel_sectionKey: {
+          panel: section.panel as AuthorityPanel,
+          sectionKey: section.key,
+        },
+      },
+      update: {},
+      create: {
+        panel: section.panel as AuthorityPanel,
+        sectionKey: section.key,
+        canRead: section.defaultGrant.read,
+        canWrite: section.defaultGrant.write,
+        canEdit: section.defaultGrant.edit,
+        canDelete: section.defaultGrant.delete,
+        updatedByUserId: adminUser.id,
+      },
+    });
+  }
 
   console.log('Seed completed cleanly for Organic HILLS (Milk Mania).');
 }

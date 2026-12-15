@@ -131,6 +131,18 @@ export const PLAIN_ERROR_MESSAGES: Record<string, string> = {
   AUTH_INVALID_REFRESH: 'Your sign-in expired. Please sign in again.',
   TOKEN_REUSED: 'Your session ended for your safety. Please sign in again.',
   FORBIDDEN: 'You do not have access to do this.',
+  AUTHORITY_DENIED:
+    'Your Super Admin has restricted this action for your account.',
+  AUTHORITY_READ_DENIED:
+    'Your Super Admin has turned off viewing for this section.',
+  AUTHORITY_WRITE_DENIED:
+    'Your account is in view-only mode here. Adding new entries is turned off by Super Admin.',
+  AUTHORITY_EDIT_DENIED:
+    'Editing or approving in this section is currently turned off by Super Admin.',
+  AUTHORITY_DELETE_DENIED:
+    'Removing entries in this section is currently turned off by Super Admin.',
+  CANNOT_RESTRICT_SUPER_ADMIN:
+    'Super Admin accounts always retain full authority and cannot be restricted.',
   CSRF_INVALID:
     'Your session check expired. Please refresh the page and try again.',
   RATE_LIMITED: 'Too many tries right now. Please wait a bit and try again.',

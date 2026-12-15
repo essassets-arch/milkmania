@@ -11,9 +11,14 @@ import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
+import { useAuthority } from '@/lib/use-authority';
 
 export default function TeamPage() {
   const { showToast } = useToast();
+  const { canWrite, canEdit, canDelete } = useAuthority();
+  const canCreateTeam = canWrite('admin_team');
+  const canEditTeam = canEdit('admin_team');
+  const canDeleteTeam = canDelete('admin_team');
   const [roles, setRoles] = useState<StaffRoleDto[]>([]);
   const [staff, setStaff] = useState<StaffUserDto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -236,25 +241,27 @@ export default function TeamPage() {
             Create custom roles with exact screen permissions — sub-users sign in at this portal and see only their allowed screens
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={openCreateRole}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-white px-4 py-2 text-sm font-semibold text-hills-text hover:bg-hills-subtle"
-          >
-            <Plus className="h-4 w-4" />
-            New Role
-          </button>
-          <button
-            type="button"
-            onClick={openCreateStaff}
-            disabled={roles.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-50"
-          >
-            <UserPlus className="h-4 w-4" />
-            Add Sub-User
-          </button>
-        </div>
+        {canCreateTeam ? (
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={openCreateRole}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-white px-4 py-2 text-sm font-semibold text-hills-text hover:bg-hills-subtle"
+            >
+              <Plus className="h-4 w-4" />
+              New Role
+            </button>
+            <button
+              type="button"
+              onClick={openCreateStaff}
+              disabled={roles.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-50"
+            >
+              <UserPlus className="h-4 w-4" />
+              Add Sub-User
+            </button>
+          </div>
+        ) : null}
       </div>
 
       {errorMsg ? <ErrorBanner message={errorMsg} onRetry={() => void loadAll()} /> : null}
@@ -276,8 +283,8 @@ export default function TeamPage() {
             <EmptyState
               title="No custom roles yet"
               description="Create roles like Operations Manager or Catalog Editor to delegate access safely."
-              actionLabel="New Role"
-              onAction={openCreateRole}
+              actionLabel={canCreateTeam ? 'New Role' : undefined}
+              onAction={canCreateTeam ? openCreateRole : undefined}
             />
           ) : (
             <DataTable<StaffRoleDto>
@@ -332,30 +339,34 @@ export default function TeamPage() {
                       className="inline-flex items-center justify-end gap-1.5"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <button
-                        type="button"
-                        onClick={() => openEditRole(r)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
-                      >
-                        <Pencil className="h-3 w-3" />
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeleteRoleTarget(r)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-hills-danger hover:bg-red-100"
-                        aria-label={`Delete role ${r.name}`}
-                      >
-                        <Trash2 className="h-3 w-3" />
-                        Delete
-                      </button>
+                      {canEditTeam ? (
+                        <button
+                          type="button"
+                          onClick={() => openEditRole(r)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+                        >
+                          <Pencil className="h-3 w-3" />
+                          Edit
+                        </button>
+                      ) : null}
+                      {canDeleteTeam ? (
+                        <button
+                          type="button"
+                          onClick={() => setDeleteRoleTarget(r)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-hills-danger hover:bg-red-100"
+                          aria-label={`Delete role ${r.name}`}
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          Delete
+                        </button>
+                      ) : null}
                     </div>
                   ),
                 },
               ])()}
               rows={roles}
               rowKey={(r) => r.id}
-              onRowClick={openEditRole}
+              onRowClick={canEditTeam ? openEditRole : undefined}
               clientPagination
               defaultPageSize={10}
             />
@@ -373,8 +384,8 @@ export default function TeamPage() {
             <EmptyState
               title="No sub-users added yet"
               description="Add team members and assign them a custom permission role."
-              actionLabel="Add Sub-User"
-              onAction={openCreateStaff}
+              actionLabel={canCreateTeam ? 'Add Sub-User' : undefined}
+              onAction={canCreateTeam ? openCreateStaff : undefined}
             />
           ) : (
             <DataTable<StaffUserDto>
@@ -422,61 +433,67 @@ export default function TeamPage() {
                       className="inline-flex flex-wrap items-center justify-end gap-1.5"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <button
-                        type="button"
-                        onClick={() => openEditStaff(u)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
-                      >
-                        <Pencil className="h-3 w-3" />
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        disabled={togglingStaffId === u.id}
-                        onClick={async () => {
-                          if (togglingStaffId) return;
-                          setTogglingStaffId(u.id);
-                          try {
-                            await teamApi.toggleStaff(u.id, !u.isActive);
-                            showToast(
-                              `${u.fullName} is now ${u.isActive ? 'paused' : 'active'}.`,
-                            );
-                            await loadAll();
-                          } catch (err) {
-                            showToast(
-                              err instanceof ApiClientError
-                                ? err.userMessage
-                                : 'Could not update team member status.',
-                              'error',
-                            );
-                          } finally {
-                            setTogglingStaffId(null);
-                          }
-                        }}
-                        className="rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium hover:bg-hills-subtle disabled:opacity-50"
-                      >
-                        {togglingStaffId === u.id
-                          ? 'Updating...'
-                          : u.isActive
-                            ? 'Pause'
-                            : 'Enable'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeleteStaffTarget(u)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-hills-danger hover:bg-red-100"
-                        aria-label={`Remove ${u.fullName}`}
-                      >
-                        <Trash2 className="h-3 w-3" />
-                        Delete
-                      </button>
+                      {canEditTeam ? (
+                        <button
+                          type="button"
+                          onClick={() => openEditStaff(u)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+                        >
+                          <Pencil className="h-3 w-3" />
+                          Edit
+                        </button>
+                      ) : null}
+                      {canEditTeam ? (
+                        <button
+                          type="button"
+                          disabled={togglingStaffId === u.id}
+                          onClick={async () => {
+                            if (togglingStaffId) return;
+                            setTogglingStaffId(u.id);
+                            try {
+                              await teamApi.toggleStaff(u.id, !u.isActive);
+                              showToast(
+                                `${u.fullName} is now ${u.isActive ? 'paused' : 'active'}.`,
+                              );
+                              await loadAll();
+                            } catch (err) {
+                              showToast(
+                                err instanceof ApiClientError
+                                  ? err.userMessage
+                                  : 'Could not update team member status.',
+                                'error',
+                              );
+                            } finally {
+                              setTogglingStaffId(null);
+                            }
+                          }}
+                          className="rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium hover:bg-hills-subtle disabled:opacity-50"
+                        >
+                          {togglingStaffId === u.id
+                            ? 'Updating...'
+                            : u.isActive
+                              ? 'Pause'
+                              : 'Enable'}
+                        </button>
+                      ) : null}
+                      {canDeleteTeam ? (
+                        <button
+                          type="button"
+                          onClick={() => setDeleteStaffTarget(u)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-hills-danger hover:bg-red-100"
+                          aria-label={`Remove ${u.fullName}`}
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          Delete
+                        </button>
+                      ) : null}
                     </div>
                   ),
                 },
               ])()}
               rows={staff}
               rowKey={(u) => u.id}
-              onRowClick={openEditStaff}
+              onRowClick={canEditTeam ? openEditStaff : undefined}
               clientPagination
               defaultPageSize={10}
             />

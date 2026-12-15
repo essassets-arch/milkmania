@@ -74,6 +74,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refreshUser]);
 
+  // Keep live authority fresh when returning to the Vendor tab
+  useEffect(() => {
+    if (status !== 'authenticated') return;
+    let lastCheck = Date.now();
+    const onFocusOrVisible = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (now - lastCheck < 10_000) return;
+      lastCheck = now;
+      void vendorAuthApi
+        .me()
+        .then((res) => evaluateUser(res.user))
+        .catch(() => undefined);
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    return () => {
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, [status, evaluateUser]);
+
   const login = useCallback(async (identifier: string, password: string) => {
     const res = await vendorAuthApi.login(identifier, password);
     if (res.user.role !== UserRole.VENDOR) {

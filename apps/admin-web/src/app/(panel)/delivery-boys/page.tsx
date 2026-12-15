@@ -28,6 +28,7 @@ import { SearchFilterBar, type ActiveFilterChip } from '@/components/ui/SearchFi
 import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
+import { useAuthority } from '@/lib/use-authority';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
 
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const;
@@ -56,6 +57,10 @@ function DeliveryBoysInner() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { showToast } = useToast();
+  const { canWrite, canEdit, canDelete } = useAuthority();
+  const canCreateBoy = canWrite('admin_delivery_boys');
+  const canEditBoy = canEdit('admin_delivery_boys');
+  const canDeleteBoy = canDelete('admin_delivery_boys');
 
   const searchQuery = searchParams.get('search') ?? '';
   const activeFilter = (searchParams.get('isActive') ?? '') as '' | 'true' | 'false';
@@ -816,28 +821,32 @@ function DeliveryBoysInner() {
             <Banknote className="h-3.5 w-3.5" />
             Cash
           </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              openEdit(row);
-            }}
-            className="rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
-          >
-            Edit
-          </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setDeleteTarget(row);
-            }}
-            aria-label={`Delete ${row.fullName}`}
-            className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-hills-danger hover:bg-red-100"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            Delete
-          </button>
+          {canEditBoy ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                openEdit(row);
+              }}
+              className="rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+            >
+              Edit
+            </button>
+          ) : null}
+          {canDeleteBoy ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setDeleteTarget(row);
+              }}
+              aria-label={`Delete ${row.fullName}`}
+              className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-hills-danger hover:bg-red-100"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete
+            </button>
+          ) : null}
         </div>
       ),
     },
@@ -854,14 +863,16 @@ function DeliveryBoysInner() {
             Manage delivery boys, vehicle details, and active portal accounts
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-hills-green-hover"
-        >
-          <Plus className="h-4 w-4" />
-          Add Delivery Partner
-        </button>
+        {canCreateBoy ? (
+          <button
+            type="button"
+            onClick={openCreate}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-hills-green-hover"
+          >
+            <Plus className="h-4 w-4" />
+            Add Delivery Partner
+          </button>
+        ) : null}
       </div>
 
       <SearchFilterBar
@@ -895,15 +906,15 @@ function DeliveryBoysInner() {
         <EmptyState
           title="No delivery partners found"
           description="Add delivery partners so you can assign delivery areas and daily milk routes."
-          actionLabel="Add Delivery Partner"
-          onAction={openCreate}
+          actionLabel={canCreateBoy ? 'Add Delivery Partner' : undefined}
+          onAction={canCreateBoy ? openCreate : undefined}
         />
       ) : (
         <DataTable
           columns={columns}
           rows={rows}
           rowKey={(r) => r.id}
-          onRowClick={openEdit}
+          onRowClick={canEditBoy ? openEdit : undefined}
           sortBy={sortBy}
           sortOrder={sortOrder}
           onSort={(key) =>
@@ -925,7 +936,7 @@ function DeliveryBoysInner() {
         title={editing ? `Edit ${editing.fullName}` : 'Add Delivery Partner'}
         subtitle="Delivery partners sign in on the Delivery Mobile App with their phone or email"
         footer={
-          editing ? (
+          editing && canDeleteBoy ? (
             <div className="flex items-center justify-start">
               <button
                 type="button"

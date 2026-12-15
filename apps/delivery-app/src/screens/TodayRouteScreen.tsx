@@ -14,8 +14,10 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { hasAuthority } from '@milkmania/shared';
 import { PrimaryButton, StateView, StatusPill } from '../components/ui';
 import { ApiClientError } from '../lib/api-client';
+import { useOptionalAuth } from '../lib/auth-context';
 import { sanitizePlainText } from '../lib/copy';
 import { deliveryApi } from '../lib/delivery-api';
 import {
@@ -29,6 +31,10 @@ import type { DeliveryRouteResponse, DeliveryStop } from '../lib/types';
 import { colors, commonStyles, radii } from '../theme';
 
 export function TodayRouteScreen() {
+  const auth = useOptionalAuth();
+  const user = auth?.user ?? null;
+  const canMarkDelivered = hasAuthority(user?.effectiveAuthority, 'delivery_route', 'EDIT', user?.role);
+  const canReportLeakage = hasAuthority(user?.effectiveAuthority, 'delivery_route', 'WRITE', user?.role);
   const todayIst = useMemo(() => getTodayIst(), []);
   const tomorrowIst = useMemo(() => getTomorrowIst(), []);
   const [selectedDate, setSelectedDate] = useState<string>(todayIst);
@@ -499,39 +505,45 @@ export function TodayRouteScreen() {
             </View>
 
             {/* Quick Action Bar: Straight-line Reorder + Live Camera Leakage Proof */}
-            <View style={styles.actionRow}>
-              <Pressable
-                testID="route-toggle-reorder"
-                style={[
-                  styles.actionButton,
-                  reorderMode && styles.actionButtonActive,
-                ]}
-                onPress={() => {
-                  setOrderedStops(route.deliveries ?? []);
-                  setReorderMode((v) => !v);
-                }}
-              >
-                <Text
-                  style={[
-                    styles.actionButtonText,
-                    reorderMode && styles.actionButtonTextActive,
-                  ]}
-                >
-                  {reorderMode ? 'Cancel Reorder' : 'Arrange Sequence'}
-                </Text>
-              </Pressable>
+            {canMarkDelivered || canReportLeakage ? (
+              <View style={styles.actionRow}>
+                {canMarkDelivered ? (
+                  <Pressable
+                    testID="route-toggle-reorder"
+                    style={[
+                      styles.actionButton,
+                      reorderMode && styles.actionButtonActive,
+                    ]}
+                    onPress={() => {
+                      setOrderedStops(route.deliveries ?? []);
+                      setReorderMode((v) => !v);
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.actionButtonText,
+                        reorderMode && styles.actionButtonTextActive,
+                      ]}
+                    >
+                      {reorderMode ? 'Cancel Reorder' : 'Arrange Sequence'}
+                    </Text>
+                  </Pressable>
+                ) : null}
 
-              <Pressable
-                testID="route-report-leakage"
-                style={styles.leakageButton}
-                onPress={() => {
-                  setLeakageError(null);
-                  setLeakageOpen(true);
-                }}
-              >
-                <Text style={styles.leakageButtonText}>Report Leakage (Camera)</Text>
-              </Pressable>
-            </View>
+                {canReportLeakage ? (
+                  <Pressable
+                    testID="route-report-leakage"
+                    style={styles.leakageButton}
+                    onPress={() => {
+                      setLeakageError(null);
+                      setLeakageOpen(true);
+                    }}
+                  >
+                    <Text style={styles.leakageButtonText}>Report Leakage (Camera)</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
 
             {reorderMode ? (
               <View style={[commonStyles.card, styles.reorderPanel]}>
@@ -740,7 +752,7 @@ export function TodayRouteScreen() {
                         </Pressable>
                         {isDelivered ? (
                           <StatusPill label="✓ Delivered" tone="success" />
-                        ) : (
+                        ) : canMarkDelivered ? (
                           <>
                             <Pressable
                               testID={`mark-delivered-${stop.customerId}`}
@@ -765,6 +777,8 @@ export function TodayRouteScreen() {
                               <Text style={styles.codToggleText}>+ Cash (COD)</Text>
                             </Pressable>
                           </>
+                        ) : (
+                          <StatusPill label="View Only" tone="info" />
                         )}
                       </View>
                     )}

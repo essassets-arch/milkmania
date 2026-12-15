@@ -33,6 +33,7 @@ import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
+import { useAuthority } from '@/lib/use-authority';
 
 type StatusTab = 'ALL' | 'PENDING' | 'PUBLISHED' | 'UNREPLIED';
 
@@ -48,6 +49,8 @@ function ReviewsPageContent() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { showToast } = useToast();
+  const { isSuperAdmin, canEdit } = useAuthority();
+  const canEditReview = canEdit('admin_reviews');
 
   const statusFilter: StatusTab = (() => {
     const raw = (searchParams.get('status') ?? '').toUpperCase();
@@ -411,28 +414,30 @@ function ReviewsPageContent() {
             className="flex flex-wrap items-center justify-end gap-1.5"
             onClick={(e) => e.stopPropagation()}
           >
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={() => void handleModerate(r)}
-              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition disabled:opacity-60 ${
-                r.isApproved
-                  ? 'border border-hills-border bg-white text-hills-text hover:bg-hills-subtle'
-                  : 'bg-hills-green text-white hover:bg-hills-green-hover'
-              }`}
-            >
-              {r.isApproved ? (
-                <>
-                  <EyeOff className="h-3.5 w-3.5" />
-                  Hide
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  Approve
-                </>
-              )}
-            </button>
+            {canEditReview ? (
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => void handleModerate(r)}
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition disabled:opacity-60 ${
+                  r.isApproved
+                    ? 'border border-hills-border bg-white text-hills-text hover:bg-hills-subtle'
+                    : 'bg-hills-green text-white hover:bg-hills-green-hover'
+                }`}
+              >
+                {r.isApproved ? (
+                  <>
+                    <EyeOff className="h-3.5 w-3.5" />
+                    Hide
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Approve
+                  </>
+                )}
+              </button>
+            ) : null}
 
             <button
               type="button"
@@ -441,19 +446,21 @@ function ReviewsPageContent() {
               className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
             >
               <MessageSquareReply className="h-3.5 w-3.5 text-hills-green" />
-              {r.adminReply ? 'View / Edit' : 'Reply'}
+              {canEditReview ? (r.adminReply ? 'View / Edit' : 'Reply') : 'View'}
             </button>
 
-            <button
-              type="button"
-              disabled={isBusy}
-              aria-label={`Delete review by ${r.customerName}`}
-              title="Delete review"
-              onClick={() => setDeleteTarget(r)}
-              className="inline-flex items-center justify-center rounded-lg border border-red-200 bg-red-50 p-1.5 text-hills-danger hover:bg-red-100 disabled:opacity-60"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
+            {isSuperAdmin ? (
+              <button
+                type="button"
+                disabled={isBusy}
+                aria-label={`Delete review by ${r.customerName}`}
+                title="Delete review"
+                onClick={() => setDeleteTarget(r)}
+                className="inline-flex items-center justify-center rounded-lg border border-red-200 bg-red-50 p-1.5 text-hills-danger hover:bg-red-100 disabled:opacity-60"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            ) : null}
           </div>
         );
       },
@@ -622,50 +629,56 @@ function ReviewsPageContent() {
         footer={
           selectedReview ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <button
-                type="button"
-                disabled={busyId === selectedReview.id}
-                onClick={() => setDeleteTarget(selectedReview)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-sm font-semibold text-hills-danger hover:bg-red-100 disabled:opacity-60"
-              >
-                <Trash2 className="h-4 w-4" />
-                Delete Review
-              </button>
-
-              <div className="flex flex-wrap items-center gap-2.5">
+              {isSuperAdmin ? (
                 <button
                   type="button"
                   disabled={busyId === selectedReview.id}
-                  onClick={() => void handleModerate(selectedReview)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold transition disabled:opacity-60 ${
-                    selectedReview.isApproved
-                      ? 'border border-hills-border bg-white text-hills-text hover:bg-hills-subtle'
-                      : 'bg-hills-green text-white hover:bg-hills-green-hover'
-                  }`}
+                  onClick={() => setDeleteTarget(selectedReview)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-sm font-semibold text-hills-danger hover:bg-red-100 disabled:opacity-60"
                 >
-                  {selectedReview.isApproved ? (
-                    <>
-                      <EyeOff className="h-4 w-4" />
-                      Hide from Website
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="h-4 w-4" />
-                      Approve &amp; Publish to Website
-                    </>
-                  )}
+                  <Trash2 className="h-4 w-4" />
+                  Delete Review
                 </button>
+              ) : (
+                <span />
+              )}
 
-                <button
-                  type="button"
-                  disabled={busyId === selectedReview.id || !replyDraft.trim()}
-                  onClick={() => void handleSaveReply(selectedReview, replyDraft)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-hills-brown px-5 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
-                >
-                  <Send className="h-4 w-4" />
-                  Save Official Reply
-                </button>
-              </div>
+              {canEditReview ? (
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    disabled={busyId === selectedReview.id}
+                    onClick={() => void handleModerate(selectedReview)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold transition disabled:opacity-60 ${
+                      selectedReview.isApproved
+                        ? 'border border-hills-border bg-white text-hills-text hover:bg-hills-subtle'
+                        : 'bg-hills-green text-white hover:bg-hills-green-hover'
+                    }`}
+                  >
+                    {selectedReview.isApproved ? (
+                      <>
+                        <EyeOff className="h-4 w-4" />
+                        Hide from Website
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="h-4 w-4" />
+                        Approve &amp; Publish to Website
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={busyId === selectedReview.id || !replyDraft.trim()}
+                    onClick={() => void handleSaveReply(selectedReview, replyDraft)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-hills-brown px-5 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                  >
+                    <Send className="h-4 w-4" />
+                    Save Official Reply
+                  </button>
+                </div>
+              ) : null}
             </div>
           ) : null
         }

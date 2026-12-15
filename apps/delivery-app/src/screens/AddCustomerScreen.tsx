@@ -11,8 +11,10 @@ import {
 import * as Location from 'expo-location';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { hasAuthority } from '@milkmania/shared';
 import { PrimaryButton } from '../components/ui';
 import { ApiClientError } from '../lib/api-client';
+import { useOptionalAuth } from '../lib/auth-context';
 import { DELIVERY_COPY, sanitizePlainText } from '../lib/copy';
 import { deliveryApi } from '../lib/delivery-api';
 import { colors, commonStyles, spacing } from '../theme';
@@ -20,6 +22,14 @@ import { colors, commonStyles, spacing } from '../theme';
 const PHONE_REGEX = /^(?=(?:.*\d){10,15})\+?[0-9\s()-]{10,18}$/;
 
 export function AddCustomerScreen() {
+  const auth = useOptionalAuth();
+  const user = auth?.user ?? null;
+  const canSubmitCustomer = hasAuthority(
+    user?.effectiveAuthority,
+    'delivery_add_customer',
+    'WRITE',
+    user?.role,
+  );
   const navigation = useNavigation<any>();
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
@@ -316,12 +326,20 @@ export function AddCustomerScreen() {
               />
             </View>
 
-            <PrimaryButton
-              testID="submit-customer-button"
-              label={submitting ? 'Submitting...' : 'Submit for Approval'}
-              loading={submitting}
-              onPress={() => void handleSubmit()}
-            />
+            {canSubmitCustomer ? (
+              <PrimaryButton
+                testID="submit-customer-button"
+                label={submitting ? 'Submitting...' : 'Submit for Approval'}
+                loading={submitting}
+                onPress={() => void handleSubmit()}
+              />
+            ) : (
+              <View style={commonStyles.errorBanner}>
+                <Text style={commonStyles.errorBannerText}>
+                  Adding new customers is currently turned off by your Super Admin.
+                </Text>
+              </View>
+            )}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

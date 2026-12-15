@@ -4,6 +4,7 @@ import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { validateEnv } from './common/config/env';
 import { CaptchaModule } from './common/captcha/captcha.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { AuthorityGuard } from './common/guards/authority.guard';
 import { CsrfGuard } from './common/guards/csrf.guard';
 import { IpRateLimitGuard } from './common/guards/ip-rate-limit.guard';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
@@ -15,6 +16,7 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { PrismaModule } from './common/prisma/prisma.module';
 import { RedisModule } from './common/redis/redis.module';
 import { AuditModule } from './modules/audit/audit.module';
+import { AuthorityModule } from './modules/authority/authority.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { AddonsModule } from './modules/addons/addons.module';
 import { CalendarModule } from './modules/calendar/calendar.module';
@@ -54,6 +56,7 @@ import { ZonesModule } from './modules/zones/zones.module';
     RedisModule,
     CaptchaModule,
     AuditModule,
+    AuthorityModule,
     HealthModule,
     AuthModule,
     DeliveryBoysModule,
@@ -90,6 +93,7 @@ import { ZonesModule } from './modules/zones/zones.module';
     { provide: APP_GUARD, useClass: CsrfGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
+    { provide: APP_GUARD, useClass: AuthorityGuard },
     { provide: APP_GUARD, useClass: UserRateLimitGuard },
   ],
 })

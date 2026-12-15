@@ -11,7 +11,12 @@ import { Prisma, UserRole } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
-import { getPlainErrorMessage } from '@milkmania/shared';
+import {
+  getPlainErrorMessage,
+  roleToAuthorityPanel,
+  type AuthorityPanel,
+  type EffectiveAuthorityMap,
+} from '@milkmania/shared';
 import { getEnv } from '../../common/config/env';
 import {
   ARGON2_OPTIONS,
@@ -26,6 +31,7 @@ import { getTrustedClientIp } from '../../common/utils/ip.util';
 import { normalizeIdentifier, normalizePhone } from '../../common/utils/phone.util';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
 import { AuditService } from '../audit/audit.service';
+import { AuthorityService } from '../authority/authority.service';
 import { ZonesService } from '../zones/zones.service';
 import type { LoginDto } from './dto/login.dto';
 import type { RegisterDto } from './dto/register.dto';
@@ -47,6 +53,7 @@ export class AuthService {
     private readonly redis: RedisService,
     private readonly loginLockout: LoginLockoutService,
     private readonly audit: AuditService,
+    private readonly authorityService: AuthorityService,
     private readonly zonesService: ZonesService,
   ) {}
 
@@ -91,6 +98,8 @@ export class AuthService {
       isActive: boolean;
       permissions: string[];
     } | null;
+    effectiveAuthority?: EffectiveAuthorityMap | null;
+    authorityPanel?: AuthorityPanel | null;
   }) {
     return {
       id: user.id,
@@ -105,7 +114,41 @@ export class AuthService {
       customerProfile: user.customerProfile ?? null,
       vendorProfile: user.vendorProfile ?? null,
       staffRole: user.staffRole ?? null,
+      authorityPanel:
+        user.authorityPanel !== undefined
+          ? user.authorityPanel
+          : roleToAuthorityPanel(user.role),
+      effectiveAuthority: user.effectiveAuthority ?? null,
     };
+  }
+
+  private async attachAuthority<
+    T extends {
+      id: string;
+      role: UserRole;
+      staffRole?: { isActive: boolean; permissions: string[] } | null;
+    },
+  >(
+    user: T,
+  ): Promise<
+    T & {
+      effectiveAuthority: EffectiveAuthorityMap | null;
+      authorityPanel: AuthorityPanel | null;
+    }
+  > {
+    const authorityPanel = roleToAuthorityPanel(user.role);
+    const effectiveAuthority = authorityPanel
+      ? await this.authorityService.resolveEffectiveAuthorityForUser(
+          user.id,
+          user.role,
+          user.role === UserRole.STAFF
+            ? user.staffRole?.isActive
+              ? user.staffRole.permissions
+              : []
+            : undefined,
+        )
+      : null;
+    return { ...user, authorityPanel, effectiveAuthority };
   }
 
   private signAccessToken(userId: string, role: UserRole, sessionId: string): string {
@@ -444,7 +487,7 @@ export class AuthService {
     });
 
     const accessToken = this.signAccessToken(user.id, user.role, session.id);
-    const safeUser = this.toSafeUser(user);
+    const safeUser = this.toSafeUser(await this.attachAuthority(user));
 
     if (clientType === 'web') {
       const csrfToken = this.setAuthCookies(res, accessToken, rawRefreshToken, req);
@@ -557,7 +600,7 @@ export class AuthService {
     });
 
     const accessToken = this.signAccessToken(user.id, user.role, session.id);
-    const safeUser = this.toSafeUser(user);
+    const safeUser = this.toSafeUser(await this.attachAuthority(user));
 
     if (clientType === 'web') {
       const csrfToken = this.setAuthCookies(res, accessToken, rawRefreshToken, req);
@@ -1003,7 +1046,7 @@ export class AuthService {
       session.user.role,
       newSession.id,
     );
-    const safeUser = this.toSafeUser(session.user);
+    const safeUser = this.toSafeUser(await this.attachAuthority(session.user));
 
     if (session.clientType === 'web' || usedCookie) {
       const csrfToken = this.setAuthCookies(res, accessToken, newRawRefreshToken, req);
@@ -1181,7 +1224,7 @@ export class AuthService {
       });
     }
 
-    return { user: this.toSafeUser(user) };
+    return { user: this.toSafeUser(await this.attachAuthority(user)) };
   }
 
   async getOptionalSession(req: Request): Promise<{ user: ReturnType<AuthService['toSafeUser']> | null }> {

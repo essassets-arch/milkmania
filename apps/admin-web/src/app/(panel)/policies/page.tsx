@@ -11,6 +11,7 @@ import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
 import { ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
+import { useAuthority } from '@/lib/use-authority';
 
 const POLICY_TABS = [
   { key: 'TERMS_AND_CONDITIONS', defaultTitle: 'Terms & Conditions' },
@@ -30,6 +31,8 @@ interface PolicyTableRow {
 
 export default function PoliciesPage() {
   const { showToast } = useToast();
+  const { canEdit } = useAuthority();
+  const canEditPolicy = canEdit('admin_policies');
   const [section, setSection] = useState<'POLICIES' | 'FAQS'>('POLICIES');
   const [docs, setDocs] = useState<PolicyDocumentDto[]>([]);
   const [faqCount, setFaqCount] = useState<number | null>(null);
@@ -162,19 +165,22 @@ export default function PoliciesPage() {
       key: 'actions',
       header: 'Actions',
       align: 'right',
-      render: (row) => (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            openEditor(row);
-          }}
-          className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs font-semibold text-hills-text hover:bg-hills-subtle"
-        >
-          <Pencil className="h-3.5 w-3.5" />
-          Edit Policy
-        </button>
-      ),
+      render: (row) =>
+        canEditPolicy ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openEditor(row);
+            }}
+            className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs font-semibold text-hills-text hover:bg-hills-subtle"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            Edit Policy
+          </button>
+        ) : (
+          <span className="text-xs text-hills-muted">View only</span>
+        ),
     },
   ];
 
@@ -238,7 +244,7 @@ export default function PoliciesPage() {
               columns={policyColumns}
               rows={policyRows}
               rowKey={(row) => row.key}
-              onRowClick={openEditor}
+              onRowClick={canEditPolicy ? openEditor : undefined}
             />
           )}
         </div>

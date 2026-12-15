@@ -1,5 +1,6 @@
 import type {
   AddonOrderStatus,
+  AuthorityPanel,
   CustomerApprovalStatus,
   CustomerSubmissionSource,
   GeoJsonPolygon,
@@ -19,6 +20,10 @@ import type {
   AddonOrderDto,
   AddonProductDto,
   AuditLogDto,
+  AuthorityOverviewDto,
+  AuthorityPanelMatrixDto,
+  AuthorityPersonDetailDto,
+  AuthorityUpdateItemInput,
   AuthUser,
   CodCashBalancesResponseDto,
   CouponDto,
@@ -1570,5 +1575,81 @@ export const v3AdminApi = {
   },
   deleteFaq(id: string) {
     return apiRequest(`/policies/faqs/${id}`, { method: 'DELETE' });
+  },
+};
+
+export const authorityApi = {
+  getOverview(signal?: AbortSignal) {
+    return apiRequest<AuthorityOverviewDto>('/authority/overview', { signal });
+  },
+  getPanel(
+    panel: AuthorityPanel,
+    params: {
+      search?: string;
+      filter?: 'all' | 'custom' | 'default' | 'restricted';
+      page?: number;
+      limit?: number;
+    } = {},
+    signal?: AbortSignal,
+  ) {
+    return apiRequest<AuthorityPanelMatrixDto>(
+      `/authority/panels/${panel}${buildQueryString(params)}`,
+      { signal },
+    );
+  },
+  updatePanel(panel: AuthorityPanel, updates: AuthorityUpdateItemInput[]) {
+    return apiRequest<{ panel: AuthorityPanel; updated: unknown[] }>(
+      `/authority/panels/${panel}`,
+      { method: 'PUT', body: { updates } },
+    );
+  },
+  getPerson(userId: string, signal?: AbortSignal) {
+    return apiRequest<AuthorityPersonDetailDto>(`/authority/users/${userId}`, {
+      signal,
+    });
+  },
+  updatePerson(userId: string, updates: AuthorityUpdateItemInput[]) {
+    return apiRequest<AuthorityPersonDetailDto>(`/authority/users/${userId}`, {
+      method: 'PUT',
+      body: { updates },
+    });
+  },
+  resetPerson(userId: string) {
+    return apiRequest<AuthorityPersonDetailDto>(
+      `/authority/users/${userId}/overrides`,
+      { method: 'DELETE' },
+    );
+  },
+  createFinanceUser(body: {
+    fullName: string;
+    phone: string;
+    email?: string;
+    password: string;
+  }) {
+    return apiRequest<{
+      id: string;
+      fullName: string;
+      phone: string;
+      email: string | null;
+      isActive: boolean;
+    }>('/authority/finance-users', { method: 'POST', body });
+  },
+  updateFinanceUser(
+    userId: string,
+    body: {
+      fullName?: string;
+      phone?: string;
+      email?: string | null;
+      password?: string;
+      isActive?: boolean;
+    },
+  ) {
+    return apiRequest<{
+      id: string;
+      fullName: string;
+      phone: string;
+      email: string | null;
+      isActive: boolean;
+    }>(`/authority/finance-users/${userId}`, { method: 'PATCH', body });
   },
 };

@@ -18,6 +18,7 @@ import {
 } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { RateLimit } from '../../common/decorators/rate-limit.decorator';
+import { RequireAuthority } from '../../common/decorators/authority.decorator';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { SkipCsrf } from '../../common/decorators/skip-csrf.decorator';
@@ -53,6 +54,10 @@ export class V3CommerceController {
 
   @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
   @RequirePermissions('MANAGE_CATALOG')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_prepaid_pincodes', action: 'READ' },
+    FINANCE: { section: 'finance_overview', action: 'READ' },
+  })
   @Get('prepaid-packs')
   listAdminPacks() {
     return this.service.listAdminPrepaidPacks();
@@ -60,6 +65,9 @@ export class V3CommerceController {
 
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_CATALOG')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_prepaid_pincodes', action: 'WRITE' },
+  })
   @Post('prepaid-packs')
   createPack(
     @Body() body: CreatePrepaidPackDto,
@@ -71,6 +79,9 @@ export class V3CommerceController {
 
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_CATALOG')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_prepaid_pincodes', action: 'EDIT' },
+  })
   @Patch('prepaid-packs/:id')
   updatePack(
     @Param('id', ParseEntityIdPipe) id: string,
@@ -83,6 +94,9 @@ export class V3CommerceController {
 
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_CATALOG')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_prepaid_pincodes', action: 'DELETE' },
+  })
   @Delete('prepaid-packs/:id')
   deletePack(
     @Param('id', ParseEntityIdPipe) id: string,
@@ -124,6 +138,14 @@ export class V3CommerceController {
 
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_CATALOG')
+  @RequireAuthority({
+    ADMIN_STAFF: {
+      anyOf: [
+        { section: 'admin_prepaid_pincodes', action: 'READ' },
+        { section: 'admin_zones', action: 'READ' },
+      ],
+    },
+  })
   @Get('settings/pincodes')
   listPincodes() {
     return this.service.listPincodes();
@@ -131,6 +153,9 @@ export class V3CommerceController {
 
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_CATALOG')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_prepaid_pincodes', action: 'READ' },
+  })
   @Get('settings/waitlist')
   listWaitlist() {
     return this.service.listWaitlist();
@@ -138,6 +163,14 @@ export class V3CommerceController {
 
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_CATALOG')
+  @RequireAuthority({
+    ADMIN_STAFF: {
+      anyOf: [
+        { section: 'admin_prepaid_pincodes', action: 'WRITE' },
+        { section: 'admin_prepaid_pincodes', action: 'EDIT' },
+      ],
+    },
+  })
   @Post('settings/pincodes')
   upsertPincode(@Body() body: UpsertPincodeDto) {
     return this.service.upsertPincode(body);
@@ -145,6 +178,9 @@ export class V3CommerceController {
 
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_CATALOG')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_prepaid_pincodes', action: 'DELETE' },
+  })
   @Delete('settings/pincodes/:id')
   deletePincode(@Param('id', ParseEntityIdPipe) id: string) {
     return this.service.deletePincode(id);
@@ -181,6 +217,9 @@ export class V3CommerceController {
 
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_POLICY_CMS')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_policies', action: 'READ' },
+  })
   @Get('policies/faqs')
   listAdminFaqs() {
     return this.service.listFaqs(false);
@@ -188,6 +227,9 @@ export class V3CommerceController {
 
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_POLICY_CMS')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_policies', action: 'WRITE' },
+  })
   @Post('policies/faqs')
   createFaq(@Body() body: CreateFaqDto) {
     return this.service.createFaq(body);
@@ -195,6 +237,9 @@ export class V3CommerceController {
 
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_POLICY_CMS')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_policies', action: 'DELETE' },
+  })
   @Delete('policies/faqs/:id')
   deleteFaq(@Param('id', ParseEntityIdPipe) id: string) {
     return this.service.deleteFaq(id);
@@ -203,6 +248,10 @@ export class V3CommerceController {
   // --- Finance Wallet Adjustment, Refunds, Analytics & Salary Adjustments ---
   @Roles(UserRole.FINANCE, UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('VIEW_FINANCE')
+  @RequireAuthority({
+    FINANCE: { section: 'finance_refunds', action: 'WRITE' },
+    ADMIN_STAFF: { section: 'admin_finance', action: 'WRITE' },
+  })
   @Post('finance/wallet/adjust')
   adjustWallet(
     @Body() body: AdjustCustomerWalletDto,
@@ -214,6 +263,10 @@ export class V3CommerceController {
 
   @Roles(UserRole.FINANCE, UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('VIEW_FINANCE')
+  @RequireAuthority({
+    FINANCE: { section: 'finance_refunds', action: 'READ' },
+    ADMIN_STAFF: { section: 'admin_finance', action: 'READ' },
+  })
   @Get('finance/refunds')
   listRefunds() {
     return this.service.listRefunds();
@@ -221,6 +274,10 @@ export class V3CommerceController {
 
   @Roles(UserRole.FINANCE, UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('VIEW_FINANCE')
+  @RequireAuthority({
+    FINANCE: { section: 'finance_refunds', action: 'WRITE' },
+    ADMIN_STAFF: { section: 'admin_finance', action: 'WRITE' },
+  })
   @Post('finance/refunds')
   createRefund(
     @Body() body: CreateRefundDto,
@@ -233,6 +290,15 @@ export class V3CommerceController {
 
   @Roles(UserRole.FINANCE, UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('VIEW_FINANCE')
+  @RequireAuthority({
+    FINANCE: {
+      anyOf: [
+        { section: 'finance_refunds', action: 'READ' },
+        { section: 'finance_overview', action: 'READ' },
+      ],
+    },
+    ADMIN_STAFF: { section: 'admin_finance', action: 'READ' },
+  })
   @Get('finance/reports/analytics')
   getFinanceAnalytics() {
     return this.service.getFinanceAnalytics();
@@ -240,6 +306,10 @@ export class V3CommerceController {
 
   @Roles(UserRole.FINANCE, UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_SALARIES')
+  @RequireAuthority({
+    FINANCE: { section: 'finance_salaries', action: 'EDIT' },
+    ADMIN_STAFF: { section: 'admin_salaries', action: 'EDIT' },
+  })
   @Patch('salary/:id/adjust')
   adjustSalary(
     @Param('id', ParseEntityIdPipe) id: string,
@@ -252,12 +322,20 @@ export class V3CommerceController {
 
   // --- Owner & Vendor Command Center Overview & History ---
   @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN, UserRole.FINANCE)
+  @RequireAuthority({
+    VENDOR: { section: 'vendor_owner', action: 'READ' },
+    FINANCE: { section: 'finance_overview', action: 'READ' },
+  })
   @Get('vendor/owner-overview')
   getOwnerOverview(@Query('q') q?: string) {
     return this.service.getOwnerCommandOverview(q?.trim() || undefined);
   }
 
   @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN, UserRole.FINANCE)
+  @RequireAuthority({
+    VENDOR: { section: 'vendor_history', action: 'READ' },
+    FINANCE: { section: 'finance_supply', action: 'READ' },
+  })
   @Get('vendor/owner-history')
   getOwnerHistory(
     @Query('fromDate') fromDate?: string,

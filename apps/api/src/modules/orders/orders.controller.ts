@@ -15,6 +15,7 @@ import {
   type AuthenticatedUser,
   CurrentUser,
 } from '../../common/decorators/current-user.decorator';
+import { RequireAuthority } from '../../common/decorators/authority.decorator';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
@@ -47,6 +48,9 @@ export class OrdersController {
   @Post('admin')
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_ORDERS')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_orders', action: 'WRITE' },
+  })
   @HttpCode(HttpStatus.CREATED)
   async createOnBehalf(
     @Body() dto: CreateAdminOrderDto,
@@ -75,6 +79,16 @@ export class OrdersController {
   @Get()
   @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
   @RequirePermissions('MANAGE_ORDERS')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_orders', action: 'READ' },
+    FINANCE: {
+      anyOf: [
+        { section: 'finance_accounts', action: 'READ' },
+        { section: 'finance_refunds', action: 'READ' },
+        { section: 'finance_overview', action: 'READ' },
+      ],
+    },
+  })
   async listAll(@Query() query: ListOrdersDto) {
     return this.ordersService.listAll(query);
   }
@@ -82,6 +96,15 @@ export class OrdersController {
   @Get('product-demand')
   @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
   @RequirePermissions('MANAGE_ORDERS')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_orders', action: 'READ' },
+    FINANCE: {
+      anyOf: [
+        { section: 'finance_overview', action: 'READ' },
+        { section: 'finance_refunds', action: 'READ' },
+      ],
+    },
+  })
   async getProductDemand(@Query() query: ProductDemandQueryDto) {
     return this.ordersService.getProductDemand(query);
   }
@@ -89,6 +112,15 @@ export class OrdersController {
   @Get(':id')
   @Roles(UserRole.CONSUMER, UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
   @RequirePermissions('MANAGE_ORDERS')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_orders', action: 'READ' },
+    FINANCE: {
+      anyOf: [
+        { section: 'finance_accounts', action: 'READ' },
+        { section: 'finance_refunds', action: 'READ' },
+      ],
+    },
+  })
   async getById(
     @Param('id', ParseEntityIdPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
@@ -99,6 +131,9 @@ export class OrdersController {
   @Patch(':id/status')
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_ORDERS')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_orders', action: 'EDIT' },
+  })
   async updateStatus(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: UpdateOrderStatusDto,

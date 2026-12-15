@@ -8,3 +8,4 @@ export * from './contracts';
 export * from './operations';
 export * from './checkout';
 export * from './v3-commerce';
+export * from './authority';

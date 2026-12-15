@@ -1,6 +1,8 @@
 import type {
+  AuthorityPanel,
   CustomerApprovalStatus,
   CustomerSubmissionSource,
+  EffectiveAuthorityMap,
   PaginationMeta,
   UserRole,
 } from '@milkmania/shared';
@@ -38,6 +40,8 @@ export interface AuthUser {
   createdAt: string;
   deliveryBoyProfile: DeliveryBoyProfile | null;
   customerProfile: CustomerProfile | null;
+  authorityPanel?: AuthorityPanel | null;
+  effectiveAuthority?: EffectiveAuthorityMap | null;
 }
 
 export interface MobileAuthResponse {

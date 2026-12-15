@@ -33,6 +33,7 @@ import {
   CurrentUser,
 } from '../../common/decorators/current-user.decorator';
 import { IsIstDateString } from '../../common/decorators/is-ist-date.decorator';
+import { RequireAuthority } from '../../common/decorators/authority.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
 import { ParseEntityIdPipe } from '../../common/pipes/parse-entity-id.pipe';
@@ -218,11 +219,27 @@ export class DeliveriesController {
   constructor(private readonly deliveriesService: DeliveriesService) {}
 
   @Get('today')
+  @RequireAuthority({
+    DELIVERY: {
+      anyOf: [
+        { section: 'delivery_route', action: 'READ' },
+        { section: 'delivery_account', action: 'READ' },
+      ],
+    },
+  })
   async getToday(@CurrentUser() user: AuthenticatedUser) {
     return this.deliveriesService.getRouteForDate(user);
   }
 
   @Get('route')
+  @RequireAuthority({
+    DELIVERY: {
+      anyOf: [
+        { section: 'delivery_route', action: 'READ' },
+        { section: 'delivery_account', action: 'READ' },
+      ],
+    },
+  })
   async getRoute(
     @Query() query: RouteQueryDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -231,6 +248,9 @@ export class DeliveriesController {
   }
 
   @Get('other-orders')
+  @RequireAuthority({
+    DELIVERY: { section: 'delivery_other_orders', action: 'READ' },
+  })
   async listOtherOrders(
     @Query() query: ListOtherOrdersQueryDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -239,6 +259,9 @@ export class DeliveriesController {
   }
 
   @Patch('other-orders/:id/status')
+  @RequireAuthority({
+    DELIVERY: { section: 'delivery_other_orders', action: 'EDIT' },
+  })
   async updateOtherOrderStatus(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: PartnerUpdateOrderStatusDto,
@@ -254,11 +277,17 @@ export class DeliveriesController {
   }
 
   @Get('society-groups')
+  @RequireAuthority({
+    DELIVERY: { section: 'delivery_route', action: 'READ' },
+  })
   listSocietyGroups(@CurrentUser() user: AuthenticatedUser) {
     return this.deliveriesService.listSocietyGroups(user);
   }
 
   @Post('society-groups')
+  @RequireAuthority({
+    DELIVERY: { section: 'delivery_route', action: 'WRITE' },
+  })
   createSocietyGroup(
     @Body() dto: CreateSocietyGroupDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -267,6 +296,9 @@ export class DeliveriesController {
   }
 
   @Patch('society-groups/:id')
+  @RequireAuthority({
+    DELIVERY: { section: 'delivery_route', action: 'EDIT' },
+  })
   updateSocietyGroup(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: UpdateSocietyGroupDto,
@@ -276,6 +308,9 @@ export class DeliveriesController {
   }
 
   @Delete('society-groups/:id')
+  @RequireAuthority({
+    DELIVERY: { section: 'delivery_route', action: 'DELETE' },
+  })
   deleteSocietyGroup(
     @Param('id', ParseEntityIdPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
@@ -284,6 +319,9 @@ export class DeliveriesController {
   }
 
   @Patch('sequence')
+  @RequireAuthority({
+    DELIVERY: { section: 'delivery_route', action: 'EDIT' },
+  })
   updateSequence(
     @Body() dto: UpdateSequenceDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -292,6 +330,9 @@ export class DeliveriesController {
   }
 
   @Post('mark-delivered')
+  @RequireAuthority({
+    DELIVERY: { section: 'delivery_route', action: 'EDIT' },
+  })
   markDelivered(
     @Body() dto: MarkDeliveredDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -301,6 +342,9 @@ export class DeliveriesController {
   }
 
   @Post('leakage-claims')
+  @RequireAuthority({
+    DELIVERY: { section: 'delivery_route', action: 'WRITE' },
+  })
   @UseInterceptors(
     FileInterceptor('photo', {
       storage: memoryStorage(),
@@ -318,12 +362,24 @@ export class DeliveriesController {
 
   @Post('optimize-sequence')
   @Roles(UserRole.DELIVERY_BOY)
+  @RequireAuthority({
+    DELIVERY: { section: 'delivery_route', action: 'EDIT' },
+  })
   optimizeSequence(@CurrentUser() user: AuthenticatedUser) {
     return this.deliveriesService.optimizeSequenceByProximity(user);
   }
 
   @Post('auto-assign/:customerId')
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF, UserRole.VENDOR)
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_customers', action: 'EDIT' },
+    VENDOR: {
+      anyOf: [
+        { section: 'vendor_alerts', action: 'EDIT' },
+        { section: 'vendor_customers', action: 'EDIT' },
+      ],
+    },
+  })
   autoAssignRider(
     @Param('customerId', ParseEntityIdPipe) customerId: string,
     @Body() body: { apply?: boolean },

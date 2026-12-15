@@ -32,6 +32,7 @@ import {
   type AuthenticatedUser,
 } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
+import { RequireAuthority } from '../../common/decorators/authority.decorator';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
@@ -115,6 +116,9 @@ export class ReviewsController {
   @Get()
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_REVIEWS')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_reviews', action: 'READ' },
+  })
   listAdmin(
     @Query('status') status?: string,
     @Query('rating') rating?: string,
@@ -165,6 +169,9 @@ export class ReviewsController {
   @Patch(':id/moderate')
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_REVIEWS')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_reviews', action: 'EDIT' },
+  })
   moderate(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: ModerateReviewDto,
@@ -177,6 +184,9 @@ export class ReviewsController {
   @Patch(':id/reply')
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_REVIEWS')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_reviews', action: 'EDIT' },
+  })
   reply(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: ReplyReviewDto,

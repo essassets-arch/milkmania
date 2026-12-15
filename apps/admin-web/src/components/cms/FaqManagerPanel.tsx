@@ -8,6 +8,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { DataTable, type TableColumn } from '@/components/ui/DataTable';
 import { useToast } from '@/components/ui/ToastProvider';
 import { EmptyState, TableSkeleton } from '@/components/ui/UiStates';
+import { useAuthority } from '@/lib/use-authority';
 
 export function FaqManagerPanel({
   onCountChange,
@@ -19,6 +20,9 @@ export function FaqManagerPanel({
   idPrefix?: string;
 }) {
   const { showToast } = useToast();
+  const { canWrite, canDelete } = useAuthority();
+  const canCreateFaq = canWrite('admin_policies');
+  const canDeleteFaq = canDelete('admin_policies');
   const [faqs, setFaqs] = useState<FaqAdminDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -92,10 +96,11 @@ export function FaqManagerPanel({
   return (
     <>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <form
-          onSubmit={handleAddFaq}
-          className="lg:col-span-4 rounded-2xl border border-hills-border bg-white p-5 space-y-3.5 self-start"
-        >
+        {canCreateFaq ? (
+          <form
+            onSubmit={handleAddFaq}
+            className="lg:col-span-4 rounded-2xl border border-hills-border bg-white p-5 space-y-3.5 self-start"
+          >
           <div className="flex items-center gap-2">
             <HelpCircle className="h-5 w-5 text-hills-green" />
             <h2 className="text-base font-bold text-hills-text">Add Help Center FAQ</h2>
@@ -162,8 +167,9 @@ export function FaqManagerPanel({
             {busy ? 'Publishing...' : 'Publish FAQ'}
           </button>
         </form>
+        ) : null}
 
-        <div className="lg:col-span-8 space-y-3">
+        <div className={`${canCreateFaq ? 'lg:col-span-8' : 'lg:col-span-12'} space-y-3`}>
           {loading ? (
             <TableSkeleton rows={4} cols={4} />
           ) : faqs.length === 0 ? (
@@ -212,18 +218,21 @@ export function FaqManagerPanel({
                   key: 'actions',
                   header: 'Actions',
                   align: 'right',
-                  render: (faq) => (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => setDeleteTarget(faq)}
-                      aria-label={`Delete FAQ: ${faq.question}`}
-                      className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-hills-danger hover:bg-red-100 disabled:opacity-50"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Remove
-                    </button>
-                  ),
+                  render: (faq) =>
+                    canDeleteFaq ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setDeleteTarget(faq)}
+                        aria-label={`Delete FAQ: ${faq.question}`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-hills-danger hover:bg-red-100 disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Remove
+                      </button>
+                    ) : (
+                      <span className="text-xs text-hills-muted">View only</span>
+                    ),
                 },
               ])()}
               rows={faqs}

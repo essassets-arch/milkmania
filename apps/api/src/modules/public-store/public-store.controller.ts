@@ -38,6 +38,7 @@ import {
 } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { RateLimit } from '../../common/decorators/rate-limit.decorator';
+import { RequireAuthority } from '../../common/decorators/authority.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { SkipCsrf } from '../../common/decorators/skip-csrf.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
@@ -206,7 +207,15 @@ export class PublicStoreController {
   ) {}
 
   @Post('media/upload')
-  @Roles(UserRole.SUPER_ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequireAuthority({
+    ADMIN_STAFF: {
+      anyOf: [
+        { section: 'admin_catalog', action: 'WRITE' },
+        { section: 'admin_catalog', action: 'EDIT' },
+      ],
+    },
+  })
   @UseInterceptors(
     FileInterceptor('file', {
       storage: memoryStorage(),

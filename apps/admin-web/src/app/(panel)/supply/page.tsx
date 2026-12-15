@@ -20,9 +20,14 @@ import { SearchFilterBar } from '@/components/ui/SearchFilterBar';
 import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { useToast } from '@/components/ui/ToastProvider';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
+import { useAuthority } from '@/lib/use-authority';
 
 export default function SupplyPage() {
   const { showToast } = useToast();
+  const { canWrite, canEdit, canDelete } = useAuthority();
+  const canCreateSupply = canWrite('admin_supply');
+  const canEditSupply = canEdit('admin_supply');
+  const canDeleteSupply = canDelete('admin_supply');
   const todayIst = useMemo(() => getTodayIst(), []);
   const tomorrowIst = useMemo(() => addDaysIst(todayIst, 1), [todayIst]);
   const [selectedDate, setSelectedDate] = useState(() => getTodayIst());
@@ -270,18 +275,21 @@ export default function SupplyPage() {
       key: 'actions',
       header: 'Actions',
       align: 'right',
-      render: (row) => (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            openEdit(row);
-          }}
-          className="rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs font-medium hover:bg-hills-subtle"
-        >
-          Edit
-        </button>
-      ),
+      render: (row) =>
+        canEditSupply ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openEdit(row);
+            }}
+            className="rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs font-medium hover:bg-hills-subtle"
+          >
+            Edit
+          </button>
+        ) : (
+          <span className="text-xs text-hills-muted">View only</span>
+        ),
     },
   ];
 
@@ -335,14 +343,16 @@ export default function SupplyPage() {
               className="bg-transparent font-semibold text-hills-text focus:outline-none"
             />
           </label>
-          <button
-            type="button"
-            onClick={openCreate}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-hills-green-hover"
-          >
-            <Plus className="h-4 w-4" />
-            Log Milk Supply
-          </button>
+          {canCreateSupply ? (
+            <button
+              type="button"
+              onClick={openCreate}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-hills-green-hover"
+            >
+              <Plus className="h-4 w-4" />
+              Log Milk Supply
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -585,15 +595,15 @@ export default function SupplyPage() {
         <EmptyState
           title="No milk supply logged yet"
           description="Record daily incoming farm milk batches to track fat percentage, cost, and demand variance."
-          actionLabel="Log Milk Supply"
-          onAction={openCreate}
+          actionLabel={canCreateSupply ? 'Log Milk Supply' : undefined}
+          onAction={canCreateSupply ? openCreate : undefined}
         />
       ) : (
         <DataTable
           columns={columns}
           rows={rows}
           rowKey={(r) => r.id}
-          onRowClick={openEdit}
+          onRowClick={canEditSupply ? openEdit : undefined}
           meta={meta}
           onPageChange={setPage}
         />
@@ -607,14 +617,18 @@ export default function SupplyPage() {
         footer={
           editing ? (
             <div className="flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(editing)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-hills-danger hover:bg-red-100"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Remove Record
-              </button>
+              {canDeleteSupply ? (
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(editing)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-hills-danger hover:bg-red-100"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Remove Record
+                </button>
+              ) : (
+                <span />
+              )}
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}

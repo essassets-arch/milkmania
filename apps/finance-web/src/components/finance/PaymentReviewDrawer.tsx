@@ -6,6 +6,7 @@ import { CheckCircle2, ExternalLink, XCircle } from 'lucide-react';
 import { ApiClientError, generateIdempotencyKey } from '@/lib/api-client';
 import { P2P_STATUS_LABELS } from '@/lib/copy';
 import { p2pApi } from '@/lib/finance-api';
+import { useAuthority } from '@/lib/use-authority';
 import { formatIstDateTime } from '@/lib/format';
 import type { P2pPaymentDto } from '@/lib/types';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -24,6 +25,8 @@ export function PaymentReviewDrawer({
   onUpdated: (updated: P2pPaymentDto) => void;
 }) {
   const { showToast } = useToast();
+  const { canEdit, syncIfAuthorityError } = useAuthority();
+  const allowReview = canEdit('finance_payments');
   const [note, setNote] = useState('');
   const [attemptKey, setAttemptKey] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -60,6 +63,7 @@ export function PaymentReviewDrawer({
           // ignore
         }
       } else {
+        syncIfAuthorityError(err);
         showToast(
           err instanceof ApiClientError
             ? err.userMessage
@@ -93,6 +97,7 @@ export function PaymentReviewDrawer({
           // ignore
         }
       } else {
+        syncIfAuthorityError(err);
         showToast(
           err instanceof ApiClientError
             ? err.userMessage
@@ -210,7 +215,7 @@ export function PaymentReviewDrawer({
             ) : null}
 
             {/* Pending Review Actions */}
-            {payment.status === 'PENDING_REVIEW' ? (
+            {payment.status === 'PENDING_REVIEW' && allowReview ? (
               <div className="rounded-2xl border border-hills-border bg-hills-canvas/70 p-4 space-y-3">
                 <div>
                   <label

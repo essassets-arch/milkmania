@@ -25,6 +25,7 @@ import {
   type AuthenticatedUser,
 } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
+import { RequireAuthority } from '../../common/decorators/authority.decorator';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { SkipCsrf } from '../../common/decorators/skip-csrf.decorator';
@@ -177,6 +178,10 @@ export class CouponsController {
   @Get()
   @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
   @RequirePermissions('MANAGE_COUPONS')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_coupons', action: 'READ' },
+    FINANCE: { section: 'finance_overview', action: 'READ' },
+  })
   list() {
     return this.couponsService.list();
   }
@@ -184,6 +189,9 @@ export class CouponsController {
   @Post()
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_COUPONS')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_coupons', action: 'WRITE' },
+  })
   create(
     @Body() dto: CreateCouponDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -195,6 +203,9 @@ export class CouponsController {
   @Patch(':id')
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_COUPONS')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_coupons', action: 'EDIT' },
+  })
   update(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: UpdateCouponDto,
@@ -207,6 +218,9 @@ export class CouponsController {
   @Delete(':id')
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_COUPONS')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_coupons', action: 'DELETE' },
+  })
   remove(
     @Param('id', ParseEntityIdPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
@@ -218,6 +232,9 @@ export class CouponsController {
   @Post(':id/mark-shared')
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_COUPONS')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_coupons', action: 'EDIT' },
+  })
   markShared(
     @Param('id', ParseEntityIdPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,

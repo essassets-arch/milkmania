@@ -32,6 +32,7 @@ import {
   type AuthenticatedUser,
 } from '../../common/decorators/current-user.decorator';
 import { IsIstDateString } from '../../common/decorators/is-ist-date.decorator';
+import { RequireAuthority } from '../../common/decorators/authority.decorator';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
@@ -174,6 +175,10 @@ export class SalaryController {
   @Get('substitutions')
   @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
   @RequirePermissions('MANAGE_SALARIES')
+  @RequireAuthority({
+    FINANCE: { section: 'finance_salaries', action: 'READ' },
+    ADMIN_STAFF: { section: 'admin_salaries', action: 'READ' },
+  })
   listSubstitutions() {
     return this.salaryService.listSubstitutions(true);
   }
@@ -181,6 +186,9 @@ export class SalaryController {
   @Post('substitutions')
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_SALARIES')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_salaries', action: 'WRITE' },
+  })
   createSubstitution(
     @Body() dto: CreateSubstitutionDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -192,6 +200,9 @@ export class SalaryController {
   @Delete('substitutions/:id')
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_SALARIES')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_salaries', action: 'DELETE' },
+  })
   cancelSubstitution(
     @Param('id', ParseEntityIdPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
@@ -203,12 +214,19 @@ export class SalaryController {
   @Get('summary')
   @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
   @RequirePermissions('MANAGE_SALARIES')
+  @RequireAuthority({
+    FINANCE: { section: 'finance_salaries', action: 'READ' },
+    ADMIN_STAFF: { section: 'admin_salaries', action: 'READ' },
+  })
   getMonthlySummary(@Query('month') month?: string) {
     return this.salaryService.getMonthlySummary(month);
   }
 
   @Get('my')
   @Roles(UserRole.DELIVERY_BOY)
+  @RequireAuthority({
+    DELIVERY: { section: 'delivery_account', action: 'READ' },
+  })
   getMyEarnings(
     @CurrentUser() user: AuthenticatedUser,
     @Query('month') month?: string,
@@ -219,6 +237,10 @@ export class SalaryController {
   @Post('generate')
   @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
   @RequirePermissions('MANAGE_SALARIES')
+  @RequireAuthority({
+    FINANCE: { section: 'finance_salaries', action: 'WRITE' },
+    ADMIN_STAFF: { section: 'admin_salaries', action: 'WRITE' },
+  })
   generateStatements(
     @Body() dto: GenerateSalaryDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -230,12 +252,19 @@ export class SalaryController {
   @Get('cash-entries')
   @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
   @RequirePermissions('MANAGE_SALARIES')
+  @RequireAuthority({
+    FINANCE: { section: 'finance_salaries', action: 'READ' },
+    ADMIN_STAFF: { section: 'admin_salaries', action: 'READ' },
+  })
   listCashEntries(@Query() query: ListCashEntriesQueryDto) {
     return this.salaryService.listCashEntries(query);
   }
 
   @Get('cash-entries/my')
   @Roles(UserRole.DELIVERY_BOY)
+  @RequireAuthority({
+    DELIVERY: { section: 'delivery_account', action: 'READ' },
+  })
   getMyCashEntries(@CurrentUser() user: AuthenticatedUser) {
     return this.salaryService.getMyCashEntries(user);
   }
@@ -243,6 +272,10 @@ export class SalaryController {
   @Post('cash-entries')
   @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
   @RequirePermissions('MANAGE_SALARIES')
+  @RequireAuthority({
+    FINANCE: { section: 'finance_salaries', action: 'WRITE' },
+    ADMIN_STAFF: { section: 'admin_salaries', action: 'WRITE' },
+  })
   createCashEntry(
     @Body() dto: CreatePartnerCashEntryDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -255,6 +288,10 @@ export class SalaryController {
   @Patch('cash-entries/:id/note')
   @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
   @RequirePermissions('MANAGE_SALARIES')
+  @RequireAuthority({
+    FINANCE: { section: 'finance_salaries', action: 'EDIT' },
+    ADMIN_STAFF: { section: 'admin_salaries', action: 'EDIT' },
+  })
   updateCashEntryNote(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: UpdatePartnerCashNoteDto,
@@ -278,6 +315,10 @@ export class SalaryController {
   @Post(':id/mark-paid')
   @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
   @RequirePermissions('MANAGE_SALARIES')
+  @RequireAuthority({
+    FINANCE: { section: 'finance_salaries', action: 'EDIT' },
+    ADMIN_STAFF: { section: 'admin_salaries', action: 'EDIT' },
+  })
   markPaid(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: MarkPaidDto,

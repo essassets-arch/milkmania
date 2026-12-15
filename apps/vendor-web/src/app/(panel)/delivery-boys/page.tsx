@@ -23,6 +23,7 @@ import { SearchFilterBar, type ActiveFilterChip } from '@/components/ui/SearchFi
 import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
+import { useAuthority } from '@/lib/use-authority';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
 
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const;
@@ -51,6 +52,10 @@ function VendorDeliveryBoysInner() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { showToast } = useToast();
+  const { canWrite, canEdit, canDelete } = useAuthority();
+  const allowAddBoy = canWrite('vendor_delivery_boys');
+  const allowEditBoy = canEdit('vendor_delivery_boys');
+  const allowDeleteBoy = canDelete('vendor_delivery_boys');
 
   const searchQuery = searchParams.get('search') ?? '';
   const activeFilter = (searchParams.get('isActive') ?? '') as '' | 'true' | 'false';
@@ -803,54 +808,63 @@ function VendorDeliveryBoysInner() {
           className="inline-flex flex-wrap items-center justify-end gap-1.5"
           onClick={(e) => e.stopPropagation()}
         >
-          <div
-            role="group"
-            aria-label={`Account status for ${row.fullName}`}
-            className="inline-flex rounded-lg border border-hills-border bg-white p-0.5"
-          >
+          {allowEditBoy ? (
+            <div
+              role="group"
+              aria-label={`Account status for ${row.fullName}`}
+              className="inline-flex rounded-lg border border-hills-border bg-white p-0.5"
+            >
+              <button
+                type="button"
+                disabled={togglingBoyId === row.id}
+                aria-pressed={row.isActive}
+                onClick={() => void handleSetPartnerStatus(row, true)}
+                className={`rounded-md px-2 py-1 text-xs font-semibold transition disabled:opacity-60 ${
+                  row.isActive
+                    ? 'bg-hills-green text-white shadow-sm'
+                    : 'text-hills-secondary hover:bg-hills-green-soft hover:text-hills-green'
+                }`}
+              >
+                Active
+              </button>
+              <button
+                type="button"
+                disabled={togglingBoyId === row.id}
+                aria-pressed={!row.isActive}
+                onClick={() => void handleSetPartnerStatus(row, false)}
+                className={`rounded-md px-2 py-1 text-xs font-semibold transition disabled:opacity-60 ${
+                  !row.isActive
+                    ? 'bg-stone-600 text-white shadow-sm'
+                    : 'text-hills-secondary hover:bg-amber-50 hover:text-amber-900'
+                }`}
+              >
+                Inactive
+              </button>
+            </div>
+          ) : null}
+          {allowEditBoy ? (
             <button
               type="button"
-              disabled={togglingBoyId === row.id}
-              aria-pressed={row.isActive}
-              onClick={() => void handleSetPartnerStatus(row, true)}
-              className={`rounded-md px-2 py-1 text-xs font-semibold transition disabled:opacity-60 ${
-                row.isActive
-                  ? 'bg-hills-green text-white shadow-sm'
-                  : 'text-hills-secondary hover:bg-hills-green-soft hover:text-hills-green'
-              }`}
+              onClick={() => openEdit(row)}
+              className="rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
             >
-              Active
+              Edit
             </button>
+          ) : null}
+          {allowDeleteBoy ? (
             <button
               type="button"
-              disabled={togglingBoyId === row.id}
-              aria-pressed={!row.isActive}
-              onClick={() => void handleSetPartnerStatus(row, false)}
-              className={`rounded-md px-2 py-1 text-xs font-semibold transition disabled:opacity-60 ${
-                !row.isActive
-                  ? 'bg-stone-600 text-white shadow-sm'
-                  : 'text-hills-secondary hover:bg-amber-50 hover:text-amber-900'
-              }`}
+              onClick={() => setDeleteTarget(row)}
+              aria-label={`Delete ${row.fullName}`}
+              className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-hills-danger hover:bg-red-100"
             >
-              Inactive
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete
             </button>
-          </div>
-          <button
-            type="button"
-            onClick={() => openEdit(row)}
-            className="rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
-          >
-            Edit
-          </button>
-          <button
-            type="button"
-            onClick={() => setDeleteTarget(row)}
-            aria-label={`Delete ${row.fullName}`}
-            className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-hills-danger hover:bg-red-100"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            Delete
-          </button>
+          ) : null}
+          {!allowEditBoy && !allowDeleteBoy ? (
+            <span className="text-xs text-hills-muted">View Only</span>
+          ) : null}
         </div>
       ),
     },
@@ -867,14 +881,16 @@ function VendorDeliveryBoysInner() {
             Add and manage delivery boys, vehicle details, KYC verification documents, and active accounts
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-hills-green-hover"
-        >
-          <Plus className="h-4 w-4" />
-          Add Delivery Partner
-        </button>
+        {allowAddBoy ? (
+          <button
+            type="button"
+            onClick={openCreate}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-hills-green-hover"
+          >
+            <Plus className="h-4 w-4" />
+            Add Delivery Partner
+          </button>
+        ) : null}
       </div>
 
       <SearchFilterBar
@@ -916,7 +932,7 @@ function VendorDeliveryBoysInner() {
           columns={columns}
           rows={rows}
           rowKey={(r) => r.id}
-          onRowClick={openEdit}
+          onRowClick={allowEditBoy ? openEdit : undefined}
           sortBy={sortBy}
           sortOrder={sortOrder}
           onSort={(key) =>

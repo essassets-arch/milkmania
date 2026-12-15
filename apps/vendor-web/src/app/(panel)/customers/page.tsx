@@ -46,6 +46,7 @@ import { SearchFilterBar, type ActiveFilterChip } from '@/components/ui/SearchFi
 import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge, approvalTone } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
+import { useAuthority } from '@/lib/use-authority';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
 
 const STATUS_TABS: Array<{
@@ -83,6 +84,10 @@ function VendorCustomersInner() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { showToast } = useToast();
+  const { canWrite, canEdit, canDelete } = useAuthority();
+  const allowAddCustomer = canWrite('vendor_customers');
+  const allowEditCustomer = canEdit('vendor_customers');
+  const allowDeleteCustomer = canDelete('vendor_customers');
 
   const statusFilter = (searchParams.get('approvalStatus') ?? '') as
     | ''
@@ -729,7 +734,7 @@ function VendorCustomersInner() {
           className="inline-flex flex-wrap items-center justify-end gap-2"
           onClick={(e) => e.stopPropagation()}
         >
-          {row.approvalStatus === 'APPROVED' ? (
+          {row.approvalStatus === 'APPROVED' && allowEditCustomer ? (
             <div
               role="group"
               aria-label={`Account status for ${row.fullName}`}
@@ -801,14 +806,16 @@ function VendorCustomersInner() {
             <Download className="h-4 w-4 text-hills-green" />
             Export CSV
           </button>
-          <button
-            type="button"
-            onClick={() => setCreateOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-hills-green-hover"
-          >
-            <Plus className="h-4 w-4" />
-            Add Customer
-          </button>
+          {allowAddCustomer ? (
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-hills-green-hover"
+            >
+              <Plus className="h-4 w-4" />
+              Add Customer
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -934,18 +941,22 @@ function VendorCustomersInner() {
             : undefined
         }
         footer={
-          selected ? (
+          selected && (allowDeleteCustomer || allowEditCustomer) ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => setDeleteOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-hills-danger hover:bg-red-100"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Remove Account
-              </button>
+              {allowDeleteCustomer ? (
+                <button
+                  type="button"
+                  onClick={() => setDeleteOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-hills-danger hover:bg-red-100"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Remove Account
+                </button>
+              ) : (
+                <span />
+              )}
               <div className="flex items-center gap-2">
-                {!editMode ? (
+                {!editMode && allowEditCustomer ? (
                   <button
                     type="button"
                     onClick={() => setEditMode(true)}
@@ -967,7 +978,7 @@ function VendorCustomersInner() {
                   const badge = getCustomerStatusMeta(selected);
                   return <StatusBadge label={badge.label} tone={badge.tone} />;
                 })()}
-                {selected.approvalStatus === 'APPROVED' ? (
+                {selected.approvalStatus === 'APPROVED' && allowEditCustomer ? (
                   <div
                     role="group"
                     aria-label={`Account status for ${selected.fullName}`}
@@ -1013,7 +1024,7 @@ function VendorCustomersInner() {
               </div>
             ) : null}
 
-            {selected.approvalStatus === 'PENDING_APPROVAL' ? (
+            {selected.approvalStatus === 'PENDING_APPROVAL' && allowEditCustomer ? (
               <div className="space-y-3 rounded-2xl border border-amber-300 bg-amber-50/70 p-4">
                 <p className="text-sm font-semibold text-hills-text">
                   Review &amp; Approve Customer

@@ -36,6 +36,7 @@ import {
   type AuthenticatedUser,
 } from '../../common/decorators/current-user.decorator';
 import { IsIstDateString } from '../../common/decorators/is-ist-date.decorator';
+import { RequireAuthority } from '../../common/decorators/authority.decorator';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
@@ -313,6 +314,21 @@ export class VendorController {
   @Get('vendors')
   @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF, UserRole.VENDOR)
   @RequirePermissions('MANAGE_VENDOR_OPS')
+  @RequireAuthority({
+    ADMIN_STAFF: {
+      anyOf: [
+        { section: 'admin_vendor_ops', action: 'READ' },
+        { section: 'admin_zones', action: 'READ' },
+      ],
+    },
+    FINANCE: { section: 'finance_supply', action: 'READ' },
+    VENDOR: {
+      anyOf: [
+        { section: 'vendor_dispatch', action: 'READ' },
+        { section: 'vendor_zones', action: 'READ' },
+      ],
+    },
+  })
   listVendors() {
     return this.vendorService.listVendors();
   }
@@ -320,6 +336,9 @@ export class VendorController {
   @Post('vendors')
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_VENDOR_OPS')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_vendor_ops', action: 'WRITE' },
+  })
   createVendor(
     @Body() dto: CreateVendorDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -331,6 +350,9 @@ export class VendorController {
   @Patch('vendors/:id')
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_VENDOR_OPS')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_vendor_ops', action: 'EDIT' },
+  })
   updateVendor(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: UpdateVendorDto,
@@ -353,6 +375,10 @@ export class VendorController {
   @Get('alerts')
   @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_VENDOR_OPS')
+  @RequireAuthority({
+    VENDOR: { section: 'vendor_alerts', action: 'READ' },
+    ADMIN_STAFF: { section: 'admin_vendor_ops', action: 'READ' },
+  })
   getAlerts(@CurrentUser() user: AuthenticatedUser): Promise<VendorAlertsResponse> {
     return this.vendorService.getVendorAlerts(user);
   }
@@ -360,6 +386,11 @@ export class VendorController {
   @Get('demand')
   @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
   @RequirePermissions('MANAGE_VENDOR_OPS')
+  @RequireAuthority({
+    VENDOR: { section: 'vendor_dispatch', action: 'READ' },
+    ADMIN_STAFF: { section: 'admin_vendor_ops', action: 'READ' },
+    FINANCE: { section: 'finance_supply', action: 'READ' },
+  })
   getDemand(@Query() query: DateQueryDto) {
     if (query.fromDate && query.toDate && query.fromDate !== query.toDate) {
       return this.vendorService.getDemandForRange(query.fromDate, query.toDate);
@@ -370,6 +401,20 @@ export class VendorController {
   @Post('batches')
   @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_VENDOR_OPS')
+  @RequireAuthority({
+    VENDOR: {
+      anyOf: [
+        { section: 'vendor_dispatch', action: 'WRITE' },
+        { section: 'vendor_dispatch', action: 'EDIT' },
+      ],
+    },
+    ADMIN_STAFF: {
+      anyOf: [
+        { section: 'admin_vendor_ops', action: 'WRITE' },
+        { section: 'admin_vendor_ops', action: 'EDIT' },
+      ],
+    },
+  })
   upsertBatch(
     @Body() dto: UpsertVendorBatchDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -381,6 +426,20 @@ export class VendorController {
   @Post('batches/:id/allocations')
   @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_VENDOR_OPS')
+  @RequireAuthority({
+    VENDOR: {
+      anyOf: [
+        { section: 'vendor_dispatch', action: 'WRITE' },
+        { section: 'vendor_dispatch', action: 'EDIT' },
+      ],
+    },
+    ADMIN_STAFF: {
+      anyOf: [
+        { section: 'admin_vendor_ops', action: 'WRITE' },
+        { section: 'admin_vendor_ops', action: 'EDIT' },
+      ],
+    },
+  })
   setBatchAllocations(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: SetBatchAllocationsDto,
@@ -393,6 +452,10 @@ export class VendorController {
   @Patch('allocations/:id/returns')
   @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_VENDOR_OPS')
+  @RequireAuthority({
+    VENDOR: { section: 'vendor_reconciliation', action: 'EDIT' },
+    ADMIN_STAFF: { section: 'admin_vendor_ops', action: 'EDIT' },
+  })
   updateReturns(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: UpdateReturnsDto,
@@ -411,6 +474,16 @@ export class VendorController {
   @Get('reconciliation')
   @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
   @RequirePermissions('MANAGE_VENDOR_OPS')
+  @RequireAuthority({
+    VENDOR: {
+      anyOf: [
+        { section: 'vendor_reconciliation', action: 'READ' },
+        { section: 'vendor_dispatch', action: 'READ' },
+      ],
+    },
+    ADMIN_STAFF: { section: 'admin_vendor_ops', action: 'READ' },
+    FINANCE: { section: 'finance_supply', action: 'READ' },
+  })
   getReconciliation(
     @Query() query: DateQueryDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -426,6 +499,15 @@ export class VendorController {
   @Post('leakage/:id/review')
   @Roles(UserRole.VENDOR, UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_VENDOR_OPS')
+  @RequireAuthority({
+    VENDOR: {
+      anyOf: [
+        { section: 'vendor_reconciliation', action: 'EDIT' },
+        { section: 'vendor_alerts', action: 'EDIT' },
+      ],
+    },
+    ADMIN_STAFF: { section: 'admin_vendor_ops', action: 'EDIT' },
+  })
   reviewLeakage(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: ReviewLeakageDto,
@@ -450,6 +532,17 @@ export class VendorController {
     UserRole.STAFF,
   )
   @RequirePermissions('MANAGE_VENDOR_OPS')
+  @RequireAuthority({
+    VENDOR: {
+      anyOf: [
+        { section: 'vendor_reconciliation', action: 'READ' },
+        { section: 'vendor_alerts', action: 'READ' },
+      ],
+    },
+    ADMIN_STAFF: { section: 'admin_vendor_ops', action: 'READ' },
+    FINANCE: { section: 'finance_supply', action: 'READ' },
+    DELIVERY: { section: 'delivery_route', action: 'READ' },
+  })
   async getLeakagePhoto(
     @Param('id', ParseEntityIdPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,

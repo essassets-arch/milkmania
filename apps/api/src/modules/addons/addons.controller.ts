@@ -17,6 +17,7 @@ import {
   type AuthenticatedUser,
   CurrentUser,
 } from '../../common/decorators/current-user.decorator';
+import { RequireAuthority } from '../../common/decorators/authority.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
 import { ParseEntityIdPipe } from '../../common/pipes/parse-entity-id.pipe';
@@ -46,14 +47,20 @@ export class AddonsController {
   }
 
   @Post()
-  @Roles(UserRole.SUPER_ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_catalog', action: 'WRITE' },
+  })
   @HttpCode(HttpStatus.CREATED)
   async create(@Body() dto: CreateAddonDto, @Req() req: RequestWithContext) {
     return this.addonsService.create(dto, req);
   }
 
   @Patch(':id')
-  @Roles(UserRole.SUPER_ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_catalog', action: 'EDIT' },
+  })
   async update(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: UpdateAddonDto,
@@ -63,7 +70,10 @@ export class AddonsController {
   }
 
   @Delete(':id')
-  @Roles(UserRole.SUPER_ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_catalog', action: 'DELETE' },
+  })
   async remove(
     @Param('id', ParseEntityIdPipe) id: string,
     @Req() req: RequestWithContext,

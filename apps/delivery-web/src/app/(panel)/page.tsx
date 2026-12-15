@@ -30,6 +30,7 @@ import {
 import { DataTable, type TableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
+import { useAuthority } from '@/lib/use-authority';
 
 function formatLitres(ml: number): string {
   if (ml <= 0) return '0 L';
@@ -136,6 +137,9 @@ function getMapsUrl(
 }
 
 export default function TodayRoutePage() {
+  const { canEdit, canWrite, syncIfAuthorityError } = useAuthority();
+  const canMarkDelivered = canEdit('delivery_route');
+  const canReportLeakage = canWrite('delivery_route');
   const todayIst = useMemo(() => getTodayIst(), []);
   const tomorrowIst = useMemo(() => getTomorrowIst(), []);
   const [date, setDate] = useState(() => getTodayIst());
@@ -252,6 +256,7 @@ export default function TodayRoutePage() {
       );
       await loadRoute(date);
     } catch (err) {
+      syncIfAuthorityError(err);
       setError(
         err instanceof ApiClientError
           ? err.userMessage
@@ -293,6 +298,7 @@ export default function TodayRoutePage() {
       setLeakPhoto(null);
       await loadRoute(date);
     } catch (err) {
+      syncIfAuthorityError(err);
       setError(
         err instanceof ApiClientError
           ? err.userMessage
@@ -491,7 +497,7 @@ export default function TodayRoutePage() {
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 Done
               </span>
-            ) : (
+            ) : canMarkDelivered ? (
               <button
                 type="button"
                 disabled={busyStopId === s.customerId}
@@ -501,6 +507,10 @@ export default function TodayRoutePage() {
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 {busyStopId === s.customerId ? 'Saving...' : 'Mark Delivered'}
               </button>
+            ) : (
+              <span className="inline-flex items-center rounded-lg border border-hills-border bg-hills-subtle px-2.5 py-1.5 text-xs font-medium text-hills-muted">
+                View only
+              </span>
             )}
           </div>
         );
@@ -723,14 +733,16 @@ export default function TodayRoutePage() {
 
           {/* Action Buttons Row */}
           <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
-            <button
-              type="button"
-              onClick={() => setLeakOpen((v) => !v)}
-              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 active:scale-[0.98] sm:min-h-0 sm:py-1.5"
-            >
-              <Camera className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-              Report Leakage
-            </button>
+            {canReportLeakage ? (
+              <button
+                type="button"
+                onClick={() => setLeakOpen((v) => !v)}
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 active:scale-[0.98] sm:min-h-0 sm:py-1.5"
+              >
+                <Camera className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                Report Leakage
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => void loadRoute(date)}
@@ -756,7 +768,7 @@ export default function TodayRoutePage() {
       ) : null}
 
       {/* Leakage Report Form */}
-      {leakOpen ? (
+      {leakOpen && canReportLeakage ? (
         <form
           onSubmit={handleLeakageSubmit}
           className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50/80 p-4 shadow-sm"
@@ -1086,47 +1098,51 @@ export default function TodayRoutePage() {
                     </div>
                   ) : (
                     <div className="space-y-2.5 border-t border-hills-border/80 pt-3">
-                      <label className="flex items-center justify-between gap-2 rounded-xl border border-hills-border bg-hills-canvas/60 px-3 py-2 text-xs text-hills-secondary">
-                        <span className="font-semibold">Cash Collected (Optional)</span>
-                        <span className="inline-flex items-center gap-1">
-                          <span className="font-bold text-hills-text">₹</span>
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            inputMode="decimal"
-                            placeholder="0"
-                            aria-label={`Cash collected from ${s.fullName}`}
-                            value={codByCustomer[s.customerId] ?? ''}
-                            onChange={(e) =>
-                              setCodByCustomer((prev) => ({
-                                ...prev,
-                                [s.customerId]: e.target.value,
-                              }))
-                            }
-                            className="w-24 rounded-lg border border-hills-border bg-white px-2 py-1 text-right text-base font-bold tabular-nums text-hills-text focus:border-hills-green focus:outline-none"
-                          />
-                        </span>
-                      </label>
+                      {canMarkDelivered ? (
+                        <label className="flex items-center justify-between gap-2 rounded-xl border border-hills-border bg-hills-canvas/60 px-3 py-2 text-xs text-hills-secondary">
+                          <span className="font-semibold">Cash Collected (Optional)</span>
+                          <span className="inline-flex items-center gap-1">
+                            <span className="font-bold text-hills-text">₹</span>
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              inputMode="decimal"
+                              placeholder="0"
+                              aria-label={`Cash collected from ${s.fullName}`}
+                              value={codByCustomer[s.customerId] ?? ''}
+                              onChange={(e) =>
+                                setCodByCustomer((prev) => ({
+                                  ...prev,
+                                  [s.customerId]: e.target.value,
+                                }))
+                              }
+                              className="w-24 rounded-lg border border-hills-border bg-white px-2 py-1 text-right text-base font-bold tabular-nums text-hills-text focus:border-hills-green focus:outline-none"
+                            />
+                          </span>
+                        </label>
+                      ) : null}
                       <div className="grid grid-cols-5 gap-2">
                         <a
                           href={mapsUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="col-span-2 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-hills-border bg-white px-3 text-xs font-bold text-hills-text active:scale-[0.98]"
+                          className={`${canMarkDelivered ? 'col-span-2' : 'col-span-5'} inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-hills-border bg-white px-3 text-xs font-bold text-hills-text active:scale-[0.98]`}
                         >
                           <Navigation className="h-4 w-4 text-blue-600" />
                           Maps
                         </a>
-                        <button
-                          type="button"
-                          disabled={busyStopId === s.customerId}
-                          onClick={() => void handleMarkDelivered(s)}
-                          className="col-span-3 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-hills-green px-4 text-xs font-extrabold text-white shadow-sm active:scale-[0.98] disabled:opacity-50"
-                        >
-                          <CheckCircle2 className="h-4 w-4" />
-                          {busyStopId === s.customerId ? 'Saving...' : 'Mark Delivered'}
-                        </button>
+                        {canMarkDelivered ? (
+                          <button
+                            type="button"
+                            disabled={busyStopId === s.customerId}
+                            onClick={() => void handleMarkDelivered(s)}
+                            className="col-span-3 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-hills-green px-4 text-xs font-extrabold text-white shadow-sm active:scale-[0.98] disabled:opacity-50"
+                          >
+                            <CheckCircle2 className="h-4 w-4" />
+                            {busyStopId === s.customerId ? 'Saving...' : 'Mark Delivered'}
+                          </button>
+                        ) : null}
                       </div>
                     </div>
                   )}

@@ -5,6 +5,7 @@ import {
   CurrentUser,
   type AuthenticatedUser,
 } from '../../common/decorators/current-user.decorator';
+import { RequireAuthority } from '../../common/decorators/authority.decorator';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { ParseEntityIdPipe } from '../../common/pipes/parse-entity-id.pipe';
@@ -17,6 +18,20 @@ export class InvoicesController {
   @Get('order/:orderId/pdf')
   @Roles(UserRole.CONSUMER, UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
   @RequirePermissions('MANAGE_ORDERS')
+  @RequireAuthority({
+    ADMIN_STAFF: {
+      anyOf: [
+        { section: 'admin_orders', action: 'READ' },
+        { section: 'admin_finance', action: 'READ' },
+      ],
+    },
+    FINANCE: {
+      anyOf: [
+        { section: 'finance_billing', action: 'READ' },
+        { section: 'finance_accounts', action: 'READ' },
+      ],
+    },
+  })
   async downloadOrderInvoice(
     @Param('orderId', ParseEntityIdPipe) orderId: string,
     @CurrentUser() user: AuthenticatedUser,
@@ -33,6 +48,15 @@ export class InvoicesController {
   @Get('monthly/:month/pdf')
   @Roles(UserRole.CONSUMER, UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
   @RequirePermissions('VIEW_FINANCE')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_finance', action: 'READ' },
+    FINANCE: {
+      anyOf: [
+        { section: 'finance_billing', action: 'READ' },
+        { section: 'finance_accounts', action: 'READ' },
+      ],
+    },
+  })
   async downloadMonthlyStatement(
     @Param('month') month: string,
     @Query('customerId') customerId: string | undefined,

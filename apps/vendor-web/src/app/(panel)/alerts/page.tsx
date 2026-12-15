@@ -31,6 +31,7 @@ import { DataTable, type TableColumn } from '@/components/ui/DataTable';
 import { SearchFilterBar } from '@/components/ui/SearchFilterBar';
 import { StatusBadge, type BadgeTone } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
+import { useAuthority } from '@/lib/use-authority';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
 
 const CATEGORY_TABS: Array<{ key: '' | VendorAlertCategory; label: string }> = [
@@ -58,6 +59,8 @@ function severityRank(sev: VendorAlertItem['severity']): number {
 
 export default function VendorAlertsPage() {
   const { showToast } = useToast();
+  const { canEdit } = useAuthority();
+  const allowEditAlerts = canEdit('vendor_alerts');
   const [data, setData] = useState<VendorAlertsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -306,15 +309,19 @@ export default function VendorAlertsPage() {
       render: (a) => (
         <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
           {a.actionType === 'AUTO_ASSIGN_PARTNER' ? (
-            <button
-              type="button"
-              disabled={busyId === a.id}
-              onClick={() => void handleAutoAssign(a)}
-              className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-50"
-            >
-              <UserCheck className="h-3.5 w-3.5" />
-              {busyId === a.id ? 'Assigning...' : 'Auto-Assign'}
-            </button>
+            allowEditAlerts ? (
+              <button
+                type="button"
+                disabled={busyId === a.id}
+                onClick={() => void handleAutoAssign(a)}
+                className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-50"
+              >
+                <UserCheck className="h-3.5 w-3.5" />
+                {busyId === a.id ? 'Assigning...' : 'Auto-Assign'}
+              </button>
+            ) : (
+              <span className="text-xs text-hills-muted">View Only</span>
+            )
           ) : a.actionType === 'REVIEW_LEAKAGE' ? (
             <button
               type="button"
@@ -648,26 +655,28 @@ export default function VendorAlertsPage() {
                 className="max-h-[60vh] w-full rounded-xl object-contain"
               />
             </div>
-            <div className="flex items-center justify-end gap-2 border-t border-hills-border px-4 py-3">
-              <button
-                type="button"
-                disabled={busyId === leakageModal.claimId}
-                onClick={() => void handleReviewLeakage('REJECT')}
-                className="inline-flex items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-xs font-semibold text-hills-danger hover:bg-red-100 disabled:opacity-50"
-              >
-                <XCircle className="h-4 w-4" />
-                Reject Claim
-              </button>
-              <button
-                type="button"
-                disabled={busyId === leakageModal.claimId}
-                onClick={() => void handleReviewLeakage('APPROVE')}
-                className="inline-flex items-center gap-1 rounded-xl bg-hills-green px-4 py-2 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-50"
-              >
-                <CheckCircle2 className="h-4 w-4" />
-                Approve Leakage
-              </button>
-            </div>
+            {allowEditAlerts ? (
+              <div className="flex items-center justify-end gap-2 border-t border-hills-border px-4 py-3">
+                <button
+                  type="button"
+                  disabled={busyId === leakageModal.claimId}
+                  onClick={() => void handleReviewLeakage('REJECT')}
+                  className="inline-flex items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-xs font-semibold text-hills-danger hover:bg-red-100 disabled:opacity-50"
+                >
+                  <XCircle className="h-4 w-4" />
+                  Reject Claim
+                </button>
+                <button
+                  type="button"
+                  disabled={busyId === leakageModal.claimId}
+                  onClick={() => void handleReviewLeakage('APPROVE')}
+                  className="inline-flex items-center gap-1 rounded-xl bg-hills-green px-4 py-2 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-50"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  Approve Leakage
+                </button>
+              </div>
+            ) : null}
           </div>
         </div>
       ) : null}

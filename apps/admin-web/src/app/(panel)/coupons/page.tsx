@@ -26,6 +26,7 @@ import { DataTable, type TableColumn } from '@/components/ui/DataTable';
 import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
+import { useAuthority } from '@/lib/use-authority';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
 
 function generateVoucherCode(): string {
@@ -72,6 +73,10 @@ function toWhatsAppDigits(phone: string | null | undefined): string {
 
 export default function CouponsPage() {
   const { showToast } = useToast();
+  const { canWrite, canEdit, canDelete } = useAuthority();
+  const canCreateCoupon = canWrite('admin_coupons');
+  const canEditCoupon = canEdit('admin_coupons');
+  const canDeleteCoupon = canDelete('admin_coupons');
   const [items, setItems] = useState<CouponDto[]>([]);
   const [customers, setCustomers] = useState<CustomerDto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -385,22 +390,26 @@ export default function CouponsPage() {
             <RefreshCw className="h-4 w-4" />
             Refresh
           </button>
-          <button
-            type="button"
-            onClick={() => openCreateModal('voucher')}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-hills-green bg-hills-green-soft px-4 py-2 text-sm font-semibold text-hills-green hover:bg-emerald-100"
-          >
-            <Gift className="h-4 w-4" />
-            Create Voucher
-          </button>
-          <button
-            type="button"
-            onClick={() => openCreateModal('coupon')}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-sm font-semibold text-white hover:bg-hills-green-hover"
-          >
-            <Plus className="h-4 w-4" />
-            Create Coupon
-          </button>
+          {canCreateCoupon ? (
+            <>
+              <button
+                type="button"
+                onClick={() => openCreateModal('voucher')}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-hills-green bg-hills-green-soft px-4 py-2 text-sm font-semibold text-hills-green hover:bg-emerald-100"
+              >
+                <Gift className="h-4 w-4" />
+                Create Voucher
+              </button>
+              <button
+                type="button"
+                onClick={() => openCreateModal('coupon')}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-sm font-semibold text-white hover:bg-hills-green-hover"
+              >
+                <Plus className="h-4 w-4" />
+                Create Coupon
+              </button>
+            </>
+          ) : null}
         </div>
       </div>
 
@@ -687,47 +696,53 @@ export default function CouponsPage() {
                     )}
                     Copy
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => openEditModal(c)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleToggle(c)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium hover:bg-hills-subtle"
-                  >
-                    {c.isActive ? (
-                      <>
-                        <PauseCircle className="h-3.5 w-3.5 text-amber-700" />
-                        Pause
-                      </>
-                    ) : (
-                      <>
-                        <PlayCircle className="h-3.5 w-3.5 text-hills-green" />
-                        Activate
-                      </>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDeleteTarget(c)}
-                    aria-label={`Delete ${c.code}`}
-                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-hills-danger hover:bg-red-100"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Delete
-                  </button>
+                  {canEditCoupon ? (
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(c)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      Edit
+                    </button>
+                  ) : null}
+                  {canEditCoupon ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleToggle(c)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium hover:bg-hills-subtle"
+                    >
+                      {c.isActive ? (
+                        <>
+                          <PauseCircle className="h-3.5 w-3.5 text-amber-700" />
+                          Pause
+                        </>
+                      ) : (
+                        <>
+                          <PlayCircle className="h-3.5 w-3.5 text-hills-green" />
+                          Activate
+                        </>
+                      )}
+                    </button>
+                  ) : null}
+                  {canDeleteCoupon ? (
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(c)}
+                      aria-label={`Delete ${c.code}`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-hills-danger hover:bg-red-100"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Delete
+                    </button>
+                  ) : null}
                 </div>
               ),
             },
           ])()}
           rows={filteredItems}
           rowKey={(c) => c.id}
-          onRowClick={openEditModal}
+          onRowClick={canEditCoupon ? openEditModal : undefined}
           clientPagination
         />
       )}

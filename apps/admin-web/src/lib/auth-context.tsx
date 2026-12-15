@@ -76,7 +76,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     const isAllowedAdmin =
       candidate.role === UserRole.SUPER_ADMIN ||
-      (candidate.role === UserRole.STAFF && Boolean(candidate.staffRole?.isActive));
+      (candidate.role === UserRole.STAFF &&
+        (Boolean(candidate.staffRole?.isActive) || Boolean(candidate.effectiveAuthority)));
     if (!isAllowedAdmin) {
       setAdminSessionHint(false);
       setUser(candidate);
@@ -165,7 +166,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const res = await authApi.login(identifier, password);
       const isAllowedAdmin =
         res.user.role === UserRole.SUPER_ADMIN ||
-        (res.user.role === UserRole.STAFF && Boolean(res.user.staffRole?.isActive));
+        (res.user.role === UserRole.STAFF &&
+          (Boolean(res.user.staffRole?.isActive) || Boolean(res.user.effectiveAuthority)));
       if (!isAllowedAdmin) {
         await authApi.logout().catch(() => {
           setCsrfToken(null);
@@ -219,7 +221,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const onFocus = () => {
       const now = Date.now();
-      if (now - lastFocusCheck < 15_000) return;
+      if (now - lastFocusCheck < 5_000) return;
       lastFocusCheck = now;
       void proactiveRefreshSession(PROACTIVE_REFRESH_AGE_MS).then((refreshed) => {
         if (refreshed) {
@@ -232,7 +234,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
-        maybeProactiveRefresh();
+        onFocus();
       }
     };
 

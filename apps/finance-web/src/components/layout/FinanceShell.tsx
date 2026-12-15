@@ -20,14 +20,18 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { type AuthoritySectionKey } from '@milkmania/shared';
 import { p2pApi } from '@/lib/finance-api';
 import { useAuth } from '@/lib/auth-context';
+import { useAuthority } from '@/lib/use-authority';
+import { FinanceSectionGuard } from './FinanceSectionGuard';
 
 interface NavItem {
   href: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   badgeKey?: 'pendingPayments';
+  authoritySection: AuthoritySectionKey;
 }
 
 interface NavGroup {
@@ -39,32 +43,32 @@ const TOP_GROUPS: NavGroup[] = [
   {
     title: 'Core',
     items: [
-      { href: '/', label: 'Overview', icon: LayoutDashboard },
-      { href: '/payments', label: 'Payment Checks', icon: CreditCard, badgeKey: 'pendingPayments' },
-      { href: '/accounts', label: 'Customer Accounts', icon: Users },
+      { href: '/', label: 'Overview', icon: LayoutDashboard, authoritySection: 'finance_overview' },
+      { href: '/payments', label: 'Payment Checks', icon: CreditCard, badgeKey: 'pendingPayments', authoritySection: 'finance_payments' },
+      { href: '/accounts', label: 'Customer Accounts', icon: Users, authoritySection: 'finance_accounts' },
     ],
   },
   {
     title: 'Management',
     items: [
-      { href: '/salaries', label: 'Partner Salaries', icon: Wallet },
-      { href: '/cod-cash', label: 'COD Cash Handovers', icon: Banknote },
-      { href: '/billing', label: 'Billing Calculator', icon: Calculator },
-      { href: '/supply', label: 'Supply Costs', icon: Droplets },
+      { href: '/salaries', label: 'Partner Salaries', icon: Wallet, authoritySection: 'finance_salaries' },
+      { href: '/cod-cash', label: 'COD Cash Handovers', icon: Banknote, authoritySection: 'finance_cod_cash' },
+      { href: '/billing', label: 'Billing Calculator', icon: Calculator, authoritySection: 'finance_billing' },
+      { href: '/supply', label: 'Supply Costs', icon: Droplets, authoritySection: 'finance_supply' },
     ],
   },
   {
     title: 'Insights',
     items: [
-      { href: '/refunds', label: 'Wallet, Refunds & Reports', icon: CreditCard },
-      { href: '/ledger', label: 'Full Ledger', icon: BookOpen },
+      { href: '/refunds', label: 'Wallet, Refunds & Reports', icon: CreditCard, authoritySection: 'finance_refunds' },
+      { href: '/ledger', label: 'Full Ledger', icon: BookOpen, authoritySection: 'finance_ledger' },
     ],
   },
 ];
 
 const SYSTEM_GROUP: NavGroup = {
   title: 'System',
-  items: [{ href: '/activity', label: 'Activity Log', icon: Activity }],
+  items: [{ href: '/activity', label: 'Activity Log', icon: Activity, authoritySection: 'finance_activity' }],
 };
 
 const ALL_NAV_ITEMS = [
@@ -81,6 +85,7 @@ export function FinanceShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useAuth();
+  const { canRead } = useAuthority();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [quickJumpOpen, setQuickJumpOpen] = useState(false);
@@ -134,6 +139,10 @@ export function FinanceShell({ children }: { children: React.ReactNode }) {
     if (now - lastTs < COOLDOWN_MS) {
       return;
     }
+    if (!canRead('finance_payments')) {
+      setPendingPayments(0);
+      return;
+    }
 
     lastBadgeFetchRef.current = now;
     const c = new AbortController();
@@ -152,7 +161,21 @@ export function FinanceShell({ children }: { children: React.ReactNode }) {
       })
       .catch(() => {});
     return () => c.abort();
-  }, [pathname]);
+  }, [pathname, canRead]);
+
+  const visibleGroups = useMemo(() => {
+    return [...TOP_GROUPS, SYSTEM_GROUP]
+      .map((g) => ({
+        ...g,
+        items: g.items.filter((i) => canRead(i.authoritySection)),
+      }))
+      .filter((g) => g.items.length > 0);
+  }, [canRead]);
+
+  const visibleNavItems = useMemo(
+    () => visibleGroups.flatMap((g) => g.items),
+    [visibleGroups],
+  );
 
   const currentPageLabel = useMemo(() => {
     const match = ALL_NAV_ITEMS.find((item) => isRouteActive(pathname, item.href));
@@ -161,9 +184,9 @@ export function FinanceShell({ children }: { children: React.ReactNode }) {
 
   const filteredQuickItems = useMemo(() => {
     const q = quickQuery.trim().toLowerCase();
-    if (!q) return ALL_NAV_ITEMS;
-    return ALL_NAV_ITEMS.filter((i) => i.label.toLowerCase().includes(q));
-  }, [quickQuery]);
+    if (!q) return visibleNavItems;
+    return visibleNavItems.filter((i) => i.label.toLowerCase().includes(q));
+  }, [quickQuery, visibleNavItems]);
 
   const renderGroup = (group: NavGroup, isCompact: boolean) => (
     <div key={group.title} className="space-y-1">
@@ -253,7 +276,7 @@ export function FinanceShell({ children }: { children: React.ReactNode }) {
         ) : null}
 
         <nav aria-label="Primary navigation" className="space-y-5">
-          {[...TOP_GROUPS, SYSTEM_GROUP].map((g) => renderGroup(g, isCompact))}
+          {visibleGroups.map((g) => renderGroup(g, isCompact))}
         </nav>
       </div>
 
@@ -359,7 +382,7 @@ export function FinanceShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main className="mx-auto w-full max-w-[1400px] min-w-0 flex-1 px-3 py-4 sm:px-6 sm:py-6">
-          {children}
+          <FinanceSectionGuard>{children}</FinanceSectionGuard>
         </main>
       </div>
 

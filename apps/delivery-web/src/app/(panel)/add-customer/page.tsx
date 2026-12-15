@@ -4,8 +4,11 @@ import React, { useRef, useState } from 'react';
 import { MapPin, UserPlus } from 'lucide-react';
 import { ApiClientError } from '@/lib/api-client';
 import { deliveryApi } from '@/lib/delivery-api';
+import { useAuthority } from '@/lib/use-authority';
 
 export default function AddCustomerPage() {
+  const { canWrite, syncIfAuthorityError } = useAuthority();
+  const canSubmitCustomer = canWrite('delivery_add_customer');
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -79,6 +82,7 @@ export default function AddCustomerPage() {
       setLongitude('');
       setNotes('');
     } catch (err) {
+      syncIfAuthorityError(err);
       setError(
         err instanceof ApiClientError
           ? err.userMessage
@@ -247,14 +251,20 @@ export default function AddCustomerPage() {
           />
         </div>
 
-        <button
-          type="submit"
-          disabled={submitting}
-          className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-hills-green py-3 text-sm font-extrabold text-white shadow-sm hover:bg-hills-green-hover active:scale-[0.98] disabled:opacity-50"
-        >
-          <UserPlus className="h-4 w-4" />
-          {submitting ? 'Submitting...' : 'Submit Customer for Approval'}
-        </button>
+        {canSubmitCustomer ? (
+          <button
+            type="submit"
+            disabled={submitting}
+            className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-hills-green py-3 text-sm font-extrabold text-white shadow-sm hover:bg-hills-green-hover active:scale-[0.98] disabled:opacity-50"
+          >
+            <UserPlus className="h-4 w-4" />
+            {submitting ? 'Submitting...' : 'Submit Customer for Approval'}
+          </button>
+        ) : (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-center text-xs font-semibold text-amber-900">
+            Adding new customer requests is currently turned off by Super Admin.
+          </div>
+        )}
       </form>
     </div>
   );

@@ -19,6 +19,7 @@ import {
 import { GeoJsonPolygonSchema, type GeoJsonPolygon } from '@milkmania/shared';
 import { ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
+import { useAuthority } from '@/lib/use-authority';
 import { pluralize } from '@/lib/copy';
 import {
   vendorDeliveryBoysApi,
@@ -64,6 +65,10 @@ const DEFAULT_CITY_SUGGESTIONS = [
 export default function VendorZonesPage() {
   const { user } = useAuth();
   const { showToast } = useToast();
+  const { canWrite, canEdit, canDelete } = useAuthority();
+  const allowCreateZone = canWrite('vendor_zones');
+  const allowEditZone = canEdit('vendor_zones');
+  const allowDeleteZone = canDelete('vendor_zones');
   const defaultVendorId = user?.vendorProfile?.id ?? '';
 
   const [zones, setZones] = useState<DeliveryZoneDto[]>([]);
@@ -1130,18 +1135,26 @@ export default function VendorZonesPage() {
             </label>
 
             <div className="flex items-center gap-2.5 pt-1">
-              <button
-                type="submit"
-                disabled={saving}
-                className="flex-1 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-hills-green-hover disabled:opacity-60"
-              >
-                {saving
-                  ? 'Saving...'
-                  : selectedZoneId
-                    ? 'Save Area Changes'
-                    : 'Save Delivery Area'}
-              </button>
-              {selectedZoneId ? (
+              {(selectedZoneId ? allowEditZone : allowCreateZone) ? (
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="flex-1 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-hills-green-hover disabled:opacity-60"
+                >
+                  {saving
+                    ? 'Saving...'
+                    : selectedZoneId
+                      ? 'Save Area Changes'
+                      : 'Save Delivery Area'}
+                </button>
+              ) : (
+                <span className="flex-1 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-center text-xs font-semibold text-amber-900">
+                  {selectedZoneId
+                    ? 'Editing delivery areas is turned off by Super Admin'
+                    : 'Adding new delivery areas is turned off by Super Admin'}
+                </span>
+              )}
+              {selectedZoneId && allowDeleteZone ? (
                 <button
                   type="button"
                   onClick={() => {

@@ -17,6 +17,7 @@ import {
   type AuthenticatedUser,
   CurrentUser,
 } from '../../common/decorators/current-user.decorator';
+import { RequireAuthority } from '../../common/decorators/authority.decorator';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
@@ -51,6 +52,9 @@ export class MilkCatalogController {
   @Post()
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_CATALOG')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_catalog', action: 'WRITE' },
+  })
   @HttpCode(HttpStatus.CREATED)
   async create(
     @Body() dto: CreateMilkPouchDto,
@@ -62,6 +66,9 @@ export class MilkCatalogController {
   @Patch(':id')
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_CATALOG')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_catalog', action: 'EDIT' },
+  })
   async update(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: UpdateMilkPouchDto,
@@ -73,6 +80,9 @@ export class MilkCatalogController {
   @Delete(':id')
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_CATALOG')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_catalog', action: 'DELETE' },
+  })
   async remove(
     @Param('id', ParseEntityIdPipe) id: string,
     @Req() req: RequestWithContext,

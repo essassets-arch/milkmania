@@ -1,4 +1,9 @@
-import type { CustomerApprovalStatus, UserRole } from '@milkmania/shared';
+import type {
+  AuthorityPanel,
+  CustomerApprovalStatus,
+  EffectiveAuthorityMap,
+  UserRole,
+} from '@milkmania/shared';
 import {
   apiRequest,
   attemptSessionRefresh,
@@ -24,6 +29,8 @@ export interface DeliveryAuthUser {
   phone: string;
   isActive: boolean;
   deliveryBoyProfile: DeliveryBoyProfile | null;
+  authorityPanel?: AuthorityPanel | null;
+  effectiveAuthority?: EffectiveAuthorityMap | null;
 }
 
 export interface RouteItem {

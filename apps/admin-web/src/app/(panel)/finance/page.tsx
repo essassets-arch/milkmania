@@ -32,6 +32,7 @@ import { SearchFilterBar } from '@/components/ui/SearchFilterBar';
 import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
+import { useAuthority } from '@/lib/use-authority';
 import {
   CardGridSkeleton,
   EmptyState,
@@ -51,6 +52,8 @@ interface AdjustTarget {
 
 export default function AdminFinancePage() {
   const { showToast } = useToast();
+  const { canWrite } = useAuthority();
+  const canIssueFinanceWrite = canWrite('admin_finance');
   const todayParts = useMemo(() => {
     const [y, m] = getTodayIst().split('-');
     return { year: Number(y), month: Number(m) };
@@ -801,22 +804,24 @@ export default function AdminFinancePage() {
             <FileText className="h-3.5 w-3.5 text-hills-brown" />
             PDF
           </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              openAdjustDrawer({
-                customerId: r.customerId,
-                fullName: r.fullName,
-                phone: r.phone,
-                currentBalanceMinor: r.balanceMinor,
-              });
-            }}
-            className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
-          >
-            <Pencil className="h-3.5 w-3.5 text-hills-green" />
-            Adjust
-          </button>
+          {canIssueFinanceWrite ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                openAdjustDrawer({
+                  customerId: r.customerId,
+                  fullName: r.fullName,
+                  phone: r.phone,
+                  currentBalanceMinor: r.balanceMinor,
+                });
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+            >
+              <Pencil className="h-3.5 w-3.5 text-hills-green" />
+              Adjust
+            </button>
+          ) : null}
         </div>
       ),
     },
@@ -1038,14 +1043,16 @@ export default function AdminFinancePage() {
             <Download className="h-3.5 w-3.5" />
             Export CSV
           </button>
-          <button
-            type="button"
-            onClick={() => void openRefundDrawer()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-3.5 py-2 text-xs font-semibold text-white hover:bg-hills-green-hover"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Issue Refund
-          </button>
+          {canIssueFinanceWrite ? (
+            <button
+              type="button"
+              onClick={() => void openRefundDrawer()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-3.5 py-2 text-xs font-semibold text-white hover:bg-hills-green-hover"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Issue Refund
+            </button>
+          ) : null}
         </div>
       </div>
 

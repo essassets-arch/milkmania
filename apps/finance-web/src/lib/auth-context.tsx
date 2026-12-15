@@ -145,6 +145,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [evaluateUser, handleAuthCheckFailure]);
 
+  // Keep live authority & session fresh when switching back to the Finance tab
+  useEffect(() => {
+    if (status !== 'authenticated') return;
+    let lastCheck = Date.now();
+    const onFocusOrVisible = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (now - lastCheck < 10_000) return;
+      lastCheck = now;
+      void authApi
+        .me()
+        .then((res) => evaluateUser(res.user))
+        .catch(() => undefined);
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    return () => {
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, [status, evaluateUser]);
+
   const login = useCallback(
     async (identifier: string, password: string): Promise<AuthUser> => {
       const res = await authApi.login(identifier, password);

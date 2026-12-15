@@ -9,6 +9,7 @@ import {
   rupeesToPaise,
 } from '@milkmania/shared';
 import { salaryApi } from '@/lib/finance-api';
+import { useAuthority } from '@/lib/use-authority';
 import { ApiClientError } from '@/lib/api-client';
 import type {
   PartnerCashEntriesResponseDto,
@@ -23,6 +24,9 @@ import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates
 
 export default function FinanceSalariesPage() {
   const { showToast } = useToast();
+  const { canWrite, canEdit, syncIfAuthorityError } = useAuthority();
+  const allowWriteSalary = canWrite('finance_salaries');
+  const allowEditSalary = canEdit('finance_salaries');
   const [month, setMonth] = useState(() => getTodayIst().slice(0, 7));
   const [summary, setSummary] = useState<SalarySummaryResponseDto | null>(null);
   const [cashData, setCashData] = useState<PartnerCashEntriesResponseDto | null>(null);
@@ -113,6 +117,7 @@ export default function FinanceSalariesPage() {
       showToast(`Generated monthly salary statements for ${month}.`);
       await loadSummary();
     } catch (err) {
+      syncIfAuthorityError(err);
       showToast(
         err instanceof ApiClientError ? err.userMessage : 'Could not generate statements.',
         'error',
@@ -130,6 +135,7 @@ export default function FinanceSalariesPage() {
       showToast(`Marked salary paid for ${name}.`);
       await loadSummary();
     } catch (err) {
+      syncIfAuthorityError(err);
       showToast(
         err instanceof ApiClientError ? err.userMessage : 'Could not mark salary paid.',
         'error',
@@ -179,6 +185,7 @@ export default function FinanceSalariesPage() {
       setCashNotes('');
       await loadSummary();
     } catch (err) {
+      syncIfAuthorityError(err);
       showToast(
         err instanceof ApiClientError ? err.userMessage : 'Could not save cash entry.',
         'error',
@@ -205,6 +212,7 @@ export default function FinanceSalariesPage() {
       setEditNoteTarget(null);
       await loadSummary();
     } catch (err) {
+      syncIfAuthorityError(err);
       showToast(
         err instanceof ApiClientError ? err.userMessage : 'Could not update note.',
         'error',
@@ -230,6 +238,7 @@ export default function FinanceSalariesPage() {
       setAdjustTarget(null);
       await loadSummary();
     } catch (err) {
+      syncIfAuthorityError(err);
       showToast(
         err instanceof ApiClientError ? err.userMessage : 'Could not save payroll adjustments.',
         'error',
@@ -266,32 +275,36 @@ export default function FinanceSalariesPage() {
             <RefreshCw className="h-4 w-4" />
             Refresh
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setCashPartnerId(summary?.items[0]?.deliveryBoyId ?? '');
-              setCashType('ADVANCE');
-              setCashMode('CASH');
-              setCashAmountRs('');
-              setCashDate(getTodayIst());
-              setCashRef('');
-              setCashNotes('');
-              setCashModalOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-hills-brown px-3.5 py-2 text-sm font-semibold text-white hover:opacity-90"
-          >
-            <Banknote className="h-4 w-4" />
-            Give Cash / Note
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleGenerate()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
-          >
-            <Wallet className="h-4 w-4" />
-            Lock Statements
-          </button>
+          {allowWriteSalary ? (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setCashPartnerId(summary?.items[0]?.deliveryBoyId ?? '');
+                  setCashType('ADVANCE');
+                  setCashMode('CASH');
+                  setCashAmountRs('');
+                  setCashDate(getTodayIst());
+                  setCashRef('');
+                  setCashNotes('');
+                  setCashModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-hills-brown px-3.5 py-2 text-sm font-semibold text-white hover:opacity-90"
+              >
+                <Banknote className="h-4 w-4" />
+                Give Cash / Note
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleGenerate()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
+              >
+                <Wallet className="h-4 w-4" />
+                Lock Statements
+              </button>
+            </>
+          ) : null}
         </div>
       </div>
 
@@ -388,46 +401,50 @@ export default function FinanceSalariesPage() {
                       {row.statementStatus === 'PAID' ? (
                         <StatusBadge label="Paid" tone="green" />
                       ) : row.statementId ? (
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => {
-                              setAdjustTarget({
-                                statementId: row.statementId!,
-                                fullName: row.fullName,
-                                outstandingAdvanceMinor: row.outstandingAdvanceMinor ?? 0,
-                              });
-                              setAdjPayableDays(String(row.payableDays ?? 26));
-                              setAdjWorkingDays(String(row.workingDays ?? 26));
-                              setAdjBonusRs(
-                                ((row.bonusMinor ?? 0) / 100).toFixed(2).replace(/\.00$/, ''),
-                              );
-                              setAdjAdvanceRs(
-                                ((row.advanceRecoveryMinor ?? 0) / 100)
-                                  .toFixed(2)
-                                  .replace(/\.00$/, ''),
-                              );
-                              setAdjShortageRs(
-                                ((row.shortageDeductionMinor ?? 0) / 100)
-                                  .toFixed(2)
-                                  .replace(/\.00$/, ''),
-                              );
-                            }}
-                            className="rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
-                          >
-                            Adjust
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void handleMarkPaid(row.statementId!, row.fullName)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-3 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            Mark Paid
-                          </button>
-                        </div>
+                        allowEditSalary ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => {
+                                setAdjustTarget({
+                                  statementId: row.statementId!,
+                                  fullName: row.fullName,
+                                  outstandingAdvanceMinor: row.outstandingAdvanceMinor ?? 0,
+                                });
+                                setAdjPayableDays(String(row.payableDays ?? 26));
+                                setAdjWorkingDays(String(row.workingDays ?? 26));
+                                setAdjBonusRs(
+                                  ((row.bonusMinor ?? 0) / 100).toFixed(2).replace(/\.00$/, ''),
+                                );
+                                setAdjAdvanceRs(
+                                  ((row.advanceRecoveryMinor ?? 0) / 100)
+                                    .toFixed(2)
+                                    .replace(/\.00$/, ''),
+                                );
+                                setAdjShortageRs(
+                                  ((row.shortageDeductionMinor ?? 0) / 100)
+                                    .toFixed(2)
+                                    .replace(/\.00$/, ''),
+                                );
+                              }}
+                              className="rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+                            >
+                              Adjust
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void handleMarkPaid(row.statementId!, row.fullName)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-3 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              Mark Paid
+                            </button>
+                          </div>
+                        ) : (
+                          <StatusBadge label="View Only" tone="neutral" />
+                        )
                       ) : (
                         <StatusBadge label="Open" tone="neutral" />
                       )}
@@ -476,23 +493,25 @@ export default function FinanceSalariesPage() {
               <option value="REPAYMENT">Advance Repaid</option>
               <option value="SALARY_DEDUCTION">Salary Deduction</option>
             </select>
-            <button
-              type="button"
-              onClick={() => {
-                setCashPartnerId(summary?.items[0]?.deliveryBoyId ?? '');
-                setCashType('ADVANCE');
-                setCashMode('CASH');
-                setCashAmountRs('');
-                setCashDate(getTodayIst());
-                setCashRef('');
-                setCashNotes('');
-                setCashModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1 rounded-xl bg-hills-green px-3 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Add Cash Note
-            </button>
+            {allowWriteSalary ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setCashPartnerId(summary?.items[0]?.deliveryBoyId ?? '');
+                  setCashType('ADVANCE');
+                  setCashMode('CASH');
+                  setCashAmountRs('');
+                  setCashDate(getTodayIst());
+                  setCashRef('');
+                  setCashNotes('');
+                  setCashModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1 rounded-xl bg-hills-green px-3 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Cash Note
+              </button>
+            ) : null}
           </div>
         </div>
 
@@ -554,6 +573,7 @@ export default function FinanceSalariesPage() {
                         {entry.recordedByName}
                       </td>
                       <td className="py-2.5 pl-3 text-right whitespace-nowrap">
+                        {allowEditSalary ? (
                         <button
                           type="button"
                           onClick={() => {
@@ -566,6 +586,9 @@ export default function FinanceSalariesPage() {
                           <Pencil className="h-3 w-3" />
                           Edit Note
                         </button>
+                        ) : (
+                          <span className="text-xs text-hills-muted">—</span>
+                        )}
                       </td>
                     </tr>
                   );

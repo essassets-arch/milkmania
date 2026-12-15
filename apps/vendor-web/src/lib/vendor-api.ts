@@ -1,6 +1,8 @@
 import type {
+  AuthorityPanel,
   CustomerApprovalStatus,
   CustomerSubmissionSource,
+  EffectiveAuthorityMap,
   GeoJsonPolygon,
   UserRole,
 } from '@milkmania/shared';
@@ -25,6 +27,8 @@ export interface VendorAuthUser {
     ratePerLitreMinor: number;
     isActive: boolean;
   } | null;
+  authorityPanel?: AuthorityPanel | null;
+  effectiveAuthority?: EffectiveAuthorityMap | null;
 }
 
 export interface DemandPouchItem {

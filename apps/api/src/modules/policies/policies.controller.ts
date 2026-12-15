@@ -5,6 +5,7 @@ import {
   CurrentUser,
   type AuthenticatedUser,
 } from '../../common/decorators/current-user.decorator';
+import { RequireAuthority } from '../../common/decorators/authority.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -36,6 +37,9 @@ export class PoliciesController {
   @Get()
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_POLICY_CMS')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_policies', action: 'READ' },
+  })
   listAdmin() {
     return this.policiesService.listAll();
   }
@@ -43,6 +47,9 @@ export class PoliciesController {
   @Put(':key')
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_POLICY_CMS')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_policies', action: 'EDIT' },
+  })
   upsert(
     @Param('key') key: string,
     @Body() dto: UpsertPolicyDto,

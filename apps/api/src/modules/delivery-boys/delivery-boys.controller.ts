@@ -20,6 +20,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { UserRole } from '@prisma/client';
 import type { Response } from 'express';
 import { memoryStorage } from 'multer';
+import { RequireAuthority } from '../../common/decorators/authority.decorator';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { ParseEntityIdPipe } from '../../common/pipes/parse-entity-id.pipe';
@@ -47,11 +48,34 @@ export class DeliveryBoysController {
   constructor(private readonly deliveryBoysService: DeliveryBoysService) {}
 
   @Get()
+  @RequireAuthority({
+    ADMIN_STAFF: {
+      anyOf: [
+        { section: 'admin_delivery_boys', action: 'READ' },
+        { section: 'admin_customers', action: 'READ' },
+        { section: 'admin_zones', action: 'READ' },
+        { section: 'admin_salaries', action: 'READ' },
+        { section: 'admin_vendor_ops', action: 'READ' },
+      ],
+    },
+    VENDOR: {
+      anyOf: [
+        { section: 'vendor_delivery_boys', action: 'READ' },
+        { section: 'vendor_zones', action: 'READ' },
+        { section: 'vendor_customers', action: 'READ' },
+        { section: 'vendor_dispatch', action: 'READ' },
+      ],
+    },
+  })
   async list(@Query() query: ListDeliveryBoysDto) {
     return this.deliveryBoysService.list(query);
   }
 
   @Post()
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_delivery_boys', action: 'WRITE' },
+    VENDOR: { section: 'vendor_delivery_boys', action: 'WRITE' },
+  })
   @HttpCode(HttpStatus.CREATED)
   async create(
     @Body() dto: CreateDeliveryBoyDto,
@@ -61,11 +85,19 @@ export class DeliveryBoysController {
   }
 
   @Get(':id')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_delivery_boys', action: 'READ' },
+    VENDOR: { section: 'vendor_delivery_boys', action: 'READ' },
+  })
   async getById(@Param('id', ParseEntityIdPipe) id: string) {
     return this.deliveryBoysService.getById(id);
   }
 
   @Patch(':id')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_delivery_boys', action: 'EDIT' },
+    VENDOR: { section: 'vendor_delivery_boys', action: 'EDIT' },
+  })
   async update(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: UpdateDeliveryBoyDto,
@@ -75,6 +107,10 @@ export class DeliveryBoysController {
   }
 
   @Delete(':id')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_delivery_boys', action: 'DELETE' },
+    VENDOR: { section: 'vendor_delivery_boys', action: 'DELETE' },
+  })
   async deactivate(
     @Param('id', ParseEntityIdPipe) id: string,
     @Req() req: RequestWithContext,
@@ -83,6 +119,10 @@ export class DeliveryBoysController {
   }
 
   @Post(':id/documents/:docType')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_delivery_boys', action: 'WRITE' },
+    VENDOR: { section: 'vendor_delivery_boys', action: 'WRITE' },
+  })
   @UseInterceptors(
     FileInterceptor('file', {
       storage: memoryStorage(),
@@ -99,6 +139,10 @@ export class DeliveryBoysController {
   }
 
   @Get(':id/documents/:docType')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_delivery_boys', action: 'READ' },
+    VENDOR: { section: 'vendor_delivery_boys', action: 'READ' },
+  })
   async getDocument(
     @Param('id', ParseEntityIdPipe) id: string,
     @Param('docType') docType: string,
@@ -116,6 +160,10 @@ export class DeliveryBoysController {
   }
 
   @Delete(':id/documents/:docType')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_delivery_boys', action: 'DELETE' },
+    VENDOR: { section: 'vendor_delivery_boys', action: 'DELETE' },
+  })
   async deleteDocument(
     @Param('id', ParseEntityIdPipe) id: string,
     @Param('docType') docType: string,

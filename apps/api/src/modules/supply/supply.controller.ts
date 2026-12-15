@@ -12,6 +12,7 @@ import {
   Req,
 } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
+import { RequireAuthority } from '../../common/decorators/authority.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
 import { ParseEntityIdPipe } from '../../common/pipes/parse-entity-id.pipe';
@@ -25,25 +26,40 @@ export class SupplyController {
   constructor(private readonly supplyService: SupplyService) {}
 
   @Get()
-  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
+  @RequireAuthority({
+    FINANCE: { section: 'finance_supply', action: 'READ' },
+    ADMIN_STAFF: { section: 'admin_supply', action: 'READ' },
+  })
   async list(@Query() query: ListSupplyDto) {
     return this.supplyService.list(query);
   }
 
   @Get('reconciliation')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
+  @RequireAuthority({
+    FINANCE: { section: 'finance_supply', action: 'READ' },
+    ADMIN_STAFF: { section: 'admin_supply', action: 'READ' },
+  })
   async reconciliation(@Query() query: ReconciliationQueryDto) {
     return this.supplyService.getReconciliation(query.date);
   }
 
   @Get(':id')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE, UserRole.STAFF)
+  @RequireAuthority({
+    FINANCE: { section: 'finance_supply', action: 'READ' },
+    ADMIN_STAFF: { section: 'admin_supply', action: 'READ' },
+  })
   async getById(@Param('id', ParseEntityIdPipe) id: string) {
     return this.supplyService.getById(id);
   }
 
   @Post()
-  @Roles(UserRole.SUPER_ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_supply', action: 'WRITE' },
+  })
   @HttpCode(HttpStatus.CREATED)
   async create(
     @Body() dto: CreateSupplyDto,
@@ -53,7 +69,10 @@ export class SupplyController {
   }
 
   @Patch(':id')
-  @Roles(UserRole.SUPER_ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_supply', action: 'EDIT' },
+  })
   async update(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: UpdateSupplyDto,
@@ -63,7 +82,10 @@ export class SupplyController {
   }
 
   @Delete(':id')
-  @Roles(UserRole.SUPER_ADMIN)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_supply', action: 'DELETE' },
+  })
   async remove(
     @Param('id', ParseEntityIdPipe) id: string,
     @Req() req: RequestWithContext,

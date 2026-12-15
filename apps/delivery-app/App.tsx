@@ -6,6 +6,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { hasAuthority } from '@milkmania/shared';
 import { StateView } from './src/components/ui';
 import { AuthProvider, useAuth } from './src/lib/auth-context';
 import { DELIVERY_COPY } from './src/lib/copy';
@@ -20,6 +21,24 @@ const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
 function PartnerTabs() {
+  const { user } = useAuth();
+  const showToday = hasAuthority(user?.effectiveAuthority, 'delivery_route', 'READ', user?.role);
+  const showAdd = hasAuthority(user?.effectiveAuthority, 'delivery_add_customer', 'READ', user?.role);
+  const showRequests = hasAuthority(user?.effectiveAuthority, 'delivery_submissions', 'READ', user?.role);
+  const showAccount = hasAuthority(user?.effectiveAuthority, 'delivery_account', 'READ', user?.role);
+
+  if (!showToday && !showAdd && !showRequests && !showAccount) {
+    return (
+      <View style={styles.centered}>
+        <StateView
+          mode="empty"
+          title="No Sections Enabled"
+          message="All sections are currently turned off for your account by your Super Admin."
+        />
+      </View>
+    );
+  }
+
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
@@ -43,26 +62,34 @@ function PartnerTabs() {
         },
       })}
     >
-      <Tab.Screen
-        name="Today"
-        component={TodayRouteScreen}
-        options={{ title: 'Today' }}
-      />
-      <Tab.Screen
-        name="AddCustomer"
-        component={AddCustomerScreen}
-        options={{ title: 'Add Customer' }}
-      />
-      <Tab.Screen
-        name="MyRequests"
-        component={MySubmissionsScreen}
-        options={{ title: 'My Requests' }}
-      />
-      <Tab.Screen
-        name="Account"
-        component={AccountScreen}
-        options={{ title: 'Account' }}
-      />
+      {showToday ? (
+        <Tab.Screen
+          name="Today"
+          component={TodayRouteScreen}
+          options={{ title: 'Today' }}
+        />
+      ) : null}
+      {showAdd ? (
+        <Tab.Screen
+          name="AddCustomer"
+          component={AddCustomerScreen}
+          options={{ title: 'Add Customer' }}
+        />
+      ) : null}
+      {showRequests ? (
+        <Tab.Screen
+          name="MyRequests"
+          component={MySubmissionsScreen}
+          options={{ title: 'My Requests' }}
+        />
+      ) : null}
+      {showAccount ? (
+        <Tab.Screen
+          name="Account"
+          component={AccountScreen}
+          options={{ title: 'Account' }}
+        />
+      ) : null}
     </Tab.Navigator>
   );
 }

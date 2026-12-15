@@ -11,25 +11,37 @@ import {
   UserCircle,
   UserPlus,
 } from 'lucide-react';
+import { type AuthoritySectionKey } from '@milkmania/shared';
 import { useAuth } from '@/lib/auth-context';
+import { useAuthority } from '@/lib/use-authority';
 import { deliveryApi } from '@/lib/delivery-api';
+import { DeliverySectionGuard } from './DeliverySectionGuard';
 
-const NAV = [
-  { href: '/', label: "Today's Route", short: 'Route', icon: Truck },
+const NAV: Array<{
+  href: string;
+  label: string;
+  short: string;
+  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+  authoritySection: AuthoritySectionKey;
+  showOrderBadge?: boolean;
+}> = [
+  { href: '/', label: "Today's Route", short: 'Route', icon: Truck, authoritySection: 'delivery_route' },
   {
     href: '/other-orders',
     label: 'Other Products Orders',
     short: 'Orders',
     icon: ShoppingBag,
+    authoritySection: 'delivery_other_orders',
     showOrderBadge: true,
   },
-  { href: '/add-customer', label: 'Add Customer', short: 'Add', icon: UserPlus },
-  { href: '/submissions', label: 'My Requests', short: 'Requests', icon: ClipboardList },
-  { href: '/account', label: 'Earnings & Profile', short: 'Account', icon: UserCircle },
+  { href: '/add-customer', label: 'Add Customer', short: 'Add', icon: UserPlus, authoritySection: 'delivery_add_customer' },
+  { href: '/submissions', label: 'My Requests', short: 'Requests', icon: ClipboardList, authoritySection: 'delivery_submissions' },
+  { href: '/account', label: 'Earnings & Profile', short: 'Account', icon: UserCircle, authoritySection: 'delivery_account' },
 ];
 
 export function DeliveryShell({ children }: { children: React.ReactNode }) {
   const { status, user, authError, logout, refreshUser } = useAuth();
+  const { canRead } = useAuthority();
   const pathname = usePathname();
   const router = useRouter();
   const [activeOtherOrdersCount, setActiveOtherOrdersCount] = useState(0);
@@ -51,12 +63,16 @@ export function DeliveryShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (status !== 'authenticated') return;
+    if (!canRead('delivery_other_orders')) {
+      setActiveOtherOrdersCount(0);
+      return;
+    }
     void loadOrderBadge();
     const timer = window.setInterval(() => {
       void loadOrderBadge();
     }, 60_000);
     return () => window.clearInterval(timer);
-  }, [status, pathname, loadOrderBadge]);
+  }, [status, pathname, loadOrderBadge, canRead]);
 
   if (status === 'loading') {
     return (
@@ -92,7 +108,8 @@ export function DeliveryShell({ children }: { children: React.ReactNode }) {
       ? pathname === '/' || pathname === '/delivery'
       : pathname.endsWith(href);
 
-  const currentNavItem = NAV.find((item) => isActive(item.href)) ?? NAV[0]!;
+  const visibleNav = NAV.filter((item) => canRead(item.authoritySection));
+  const currentNavItem = NAV.find((item) => isActive(item.href)) ?? visibleNav[0] ?? NAV[0]!;
 
   return (
     <div className="flex min-h-screen overflow-x-clip bg-hills-canvas">
@@ -119,7 +136,7 @@ export function DeliveryShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <nav className="no-scrollbar flex-1 space-y-1 overflow-y-auto p-3">
-            {NAV.map((item) => {
+            {visibleNav.map((item) => {
               const Icon = item.icon;
               const active = isActive(item.href);
               return (
@@ -209,7 +226,7 @@ export function DeliveryShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main className="w-full min-w-0 flex-1 px-3 py-3.5 sm:px-6 sm:py-6 lg:px-8">
-          {children}
+          <DeliverySectionGuard>{children}</DeliverySectionGuard>
         </main>
       </div>
 
@@ -218,8 +235,11 @@ export function DeliveryShell({ children }: { children: React.ReactNode }) {
         aria-label="Delivery partner navigation"
         className="fixed inset-x-0 bottom-0 z-40 border-t border-hills-border bg-white/98 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(35,26,19,0.06)] backdrop-blur md:hidden"
       >
-        <div className="grid w-full grid-cols-5 px-1 py-1.5">
-          {NAV.map((item) => {
+        <div
+          className="grid w-full px-1 py-1.5"
+          style={{ gridTemplateColumns: `repeat(${Math.max(1, visibleNav.length)}, minmax(0, 1fr))` }}
+        >
+          {visibleNav.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.href);
             return (

@@ -12,6 +12,7 @@ import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
+import { useAuthority } from '@/lib/use-authority';
 
 function ticketTone(status: string): 'green' | 'amber' | 'neutral' {
   if (status === 'RESOLVED' || status === 'CLOSED') return 'green';
@@ -21,6 +22,9 @@ function ticketTone(status: string): 'green' | 'amber' | 'neutral' {
 
 export default function TicketsPage() {
   const { showToast } = useToast();
+  const { canWrite, canEdit } = useAuthority();
+  const canReplyTicket = canWrite('admin_tickets');
+  const canEditTicket = canEdit('admin_tickets');
   const [items, setItems] = useState<SupportTicketDto[]>([]);
   const [statusFilter, setStatusFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -179,9 +183,9 @@ export default function TicketsPage() {
             className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover"
           >
             <Send className="h-3 w-3" />
-            Reply
+            {canReplyTicket ? 'Reply' : 'View'}
           </button>
-          {t.status !== 'RESOLVED' && t.status !== 'CLOSED' ? (
+          {canEditTicket && t.status !== 'RESOLVED' && t.status !== 'CLOSED' ? (
             <button
               type="button"
               disabled={busyId === t.id}
@@ -289,19 +293,21 @@ export default function TicketsPage() {
                   tone={ticketTone(selectedTicket.status)}
                 />
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {(['IN_PROGRESS', 'RESOLVED', 'CLOSED'] as const).map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    disabled={busyId === selectedTicket.id || selectedTicket.status === st}
-                    onClick={() => void handleStatus(selectedTicket.id, st)}
-                    className="rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs font-semibold text-hills-text hover:bg-hills-subtle disabled:opacity-50"
-                  >
-                    {st === 'IN_PROGRESS' ? 'Mark In Progress' : st === 'RESOLVED' ? 'Mark Resolved' : 'Close Ticket'}
-                  </button>
-                ))}
-              </div>
+              {canEditTicket ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {(['IN_PROGRESS', 'RESOLVED', 'CLOSED'] as const).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      disabled={busyId === selectedTicket.id || selectedTicket.status === st}
+                      onClick={() => void handleStatus(selectedTicket.id, st)}
+                      className="rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs font-semibold text-hills-text hover:bg-hills-subtle disabled:opacity-50"
+                    >
+                      {st === 'IN_PROGRESS' ? 'Mark In Progress' : st === 'RESOLVED' ? 'Mark Resolved' : 'Close Ticket'}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </div>
 
             <div className="rounded-xl border border-hills-border bg-white p-4 space-y-1.5">
@@ -341,40 +347,42 @@ export default function TicketsPage() {
               )}
             </div>
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handleReply(selectedTicket.id);
-              }}
-              className="space-y-2.5 rounded-xl border border-hills-border bg-white p-4"
-            >
-              <label
-                htmlFor="ticket-reply-input"
-                className="block text-xs font-semibold uppercase tracking-wide text-hills-muted"
+            {canReplyTicket ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleReply(selectedTicket.id);
+                }}
+                className="space-y-2.5 rounded-xl border border-hills-border bg-white p-4"
               >
-                Reply to Customer
-              </label>
-              <textarea
-                id="ticket-reply-input"
-                rows={3}
-                value={replyDrafts[selectedTicket.id] ?? ''}
-                onChange={(e) =>
-                  setReplyDrafts((prev) => ({ ...prev, [selectedTicket.id]: e.target.value }))
-                }
-                placeholder="Write a helpful response for the customer..."
-                className="w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm focus:border-hills-green focus:outline-none focus:ring-2 focus:ring-hills-green/20"
-              />
-              <div className="flex justify-end">
-                <button
-                  type="submit"
-                  disabled={busyId === selectedTicket.id || !(replyDrafts[selectedTicket.id] ?? '').trim()}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-50"
+                <label
+                  htmlFor="ticket-reply-input"
+                  className="block text-xs font-semibold uppercase tracking-wide text-hills-muted"
                 >
-                  <Send className="h-3.5 w-3.5" />
-                  {busyId === selectedTicket.id ? 'Sending...' : 'Send Reply'}
-                </button>
-              </div>
-            </form>
+                  Reply to Customer
+                </label>
+                <textarea
+                  id="ticket-reply-input"
+                  rows={3}
+                  value={replyDrafts[selectedTicket.id] ?? ''}
+                  onChange={(e) =>
+                    setReplyDrafts((prev) => ({ ...prev, [selectedTicket.id]: e.target.value }))
+                  }
+                  placeholder="Write a helpful response for the customer..."
+                  className="w-full rounded-xl border border-hills-border bg-white px-3 py-2 text-sm focus:border-hills-green focus:outline-none focus:ring-2 focus:ring-hills-green/20"
+                />
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={busyId === selectedTicket.id || !(replyDrafts[selectedTicket.id] ?? '').trim()}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-50"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    {busyId === selectedTicket.id ? 'Sending...' : 'Send Reply'}
+                  </button>
+                </div>
+              </form>
+            ) : null}
           </div>
         ) : null}
       </SlideOverDrawer>

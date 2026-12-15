@@ -16,11 +16,15 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { type AuthoritySectionKey } from '@milkmania/shared';
 import { useAuth } from '@/lib/auth-context';
+import { useAuthority } from '@/lib/use-authority';
 import { vendorOpsApi } from '@/lib/vendor-api';
+import { VendorSectionGuard } from '@/components/layout/VendorSectionGuard';
 
 export default function VendorPanelLayout({ children }: { children: React.ReactNode }) {
   const { status, user, logout } = useAuth();
+  const { canRead } = useAuthority();
   const router = useRouter();
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -50,6 +54,10 @@ export default function VendorPanelLayout({ children }: { children: React.ReactN
 
   useEffect(() => {
     if (status !== 'authenticated') return;
+    if (!canRead('vendor_alerts')) {
+      setAlertBadge({ total: 0, critical: 0 });
+      return;
+    }
     const ctrl = new AbortController();
     void fetchAlertCount(ctrl.signal);
     const timer = window.setInterval(() => {
@@ -59,7 +67,7 @@ export default function VendorPanelLayout({ children }: { children: React.ReactN
       ctrl.abort();
       window.clearInterval(timer);
     };
-  }, [status, fetchAlertCount, pathname]);
+  }, [status, fetchAlertCount, pathname, canRead]);
 
   if (status === 'loading') {
     return (
@@ -73,22 +81,32 @@ export default function VendorPanelLayout({ children }: { children: React.ReactN
     return null;
   }
 
-  const nav = [
-    { href: '/', label: 'Daily Dispatch & Demand', icon: Droplets },
+  const allNav: Array<{
+    href: string;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    authoritySection: AuthoritySectionKey;
+    badge?: number;
+    urgent?: boolean;
+  }> = [
+    { href: '/', label: 'Daily Dispatch & Demand', icon: Droplets, authoritySection: 'vendor_dispatch' },
     {
       href: '/alerts',
       label: 'Alerts',
       icon: BellRing,
+      authoritySection: 'vendor_alerts',
       badge: alertBadge.total,
       urgent: alertBadge.critical > 0,
     },
-    { href: '/reconciliation', label: '0-0 Sheet & Leakage', icon: CheckCircle2 },
-    { href: '/zones', label: 'Delivery Areas (Map)', icon: MapPin },
-    { href: '/customers', label: 'Customers', icon: Users },
-    { href: '/delivery-boys', label: 'Delivery Partners', icon: Truck },
-    { href: '/owner', label: 'Owner Command Center', icon: LayoutDashboard },
-    { href: '/history', label: 'Previous Data & History', icon: History },
+    { href: '/reconciliation', label: '0-0 Sheet & Leakage', icon: CheckCircle2, authoritySection: 'vendor_reconciliation' },
+    { href: '/zones', label: 'Delivery Areas (Map)', icon: MapPin, authoritySection: 'vendor_zones' },
+    { href: '/customers', label: 'Customers', icon: Users, authoritySection: 'vendor_customers' },
+    { href: '/delivery-boys', label: 'Delivery Partners', icon: Truck, authoritySection: 'vendor_delivery_boys' },
+    { href: '/owner', label: 'Owner Command Center', icon: LayoutDashboard, authoritySection: 'vendor_owner' },
+    { href: '/history', label: 'Previous Data & History', icon: History, authoritySection: 'vendor_history' },
   ];
+
+  const nav = allNav.filter((item) => canRead(item.authoritySection));
 
   const isNavActive = (href: string) =>
     href === '/' ? pathname === '/' || pathname === '/vendor' : pathname.endsWith(href);
@@ -245,7 +263,7 @@ export default function VendorPanelLayout({ children }: { children: React.ReactN
         </header>
 
         <main className="w-full min-w-0 flex-1 px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
-          {children}
+          <VendorSectionGuard>{children}</VendorSectionGuard>
         </main>
       </div>
     </div>

@@ -14,6 +14,7 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { getTrustedClientIp } from '../../common/utils/ip.util';
 import { normalizePhone } from '../../common/utils/phone.util';
 import { AuditService } from '../audit/audit.service';
+import { AuthorityService } from '../authority/authority.service';
 
 const ALLOWED_PERMS = new Set<string>(STAFF_PERMISSIONS);
 
@@ -22,6 +23,7 @@ export class TeamRbacService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly authorityService: AuthorityService,
   ) {}
 
   private sanitizePermissions(perms: string[]): string[] {
@@ -106,7 +108,7 @@ export class TeamRbacService {
     }
     const permissions = dto.permissions ? this.sanitizePermissions(dto.permissions) : undefined;
 
-    return this.prisma.runInTransaction(async (tx) => {
+    const updatedRole = await this.prisma.runInTransaction(async (tx) => {
       const updated = await tx.staffRole.update({
         where: { id },
         data: {
@@ -132,6 +134,8 @@ export class TeamRbacService {
       );
       return updated;
     });
+    await this.authorityService.invalidatePanelCache('ADMIN_STAFF');
+    return updatedRole;
   }
 
   async deleteRole(
@@ -350,7 +354,7 @@ export class TeamRbacService {
         : undefined;
 
     const now = new Date();
-    return this.prisma.runInTransaction(async (tx) => {
+    const updatedStaff = await this.prisma.runInTransaction(async (tx) => {
       const updated = await tx.user.update({
         where: { id },
         data: {
@@ -402,6 +406,8 @@ export class TeamRbacService {
       );
       return updated;
     });
+    await this.authorityService.invalidateUserCache(id, 'ADMIN_STAFF');
+    return updatedStaff;
   }
 
   async deleteStaffUser(

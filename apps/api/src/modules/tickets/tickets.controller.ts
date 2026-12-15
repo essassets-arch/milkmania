@@ -22,6 +22,7 @@ import {
   CurrentUser,
   type AuthenticatedUser,
 } from '../../common/decorators/current-user.decorator';
+import { RequireAuthority } from '../../common/decorators/authority.decorator';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
@@ -107,6 +108,9 @@ export class TicketsController {
   @Get()
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_TICKETS')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_tickets', action: 'READ' },
+  })
   listAll(@Query('status') status?: TicketStatus) {
     return this.ticketsService.listAllTickets(status);
   }
@@ -114,6 +118,9 @@ export class TicketsController {
   @Post(':id/reply')
   @Roles(UserRole.CONSUMER, UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_TICKETS')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_tickets', action: 'WRITE' },
+  })
   reply(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: ReplyTicketDto,
@@ -125,6 +132,9 @@ export class TicketsController {
   @Patch(':id/status')
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('MANAGE_TICKETS')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_tickets', action: 'EDIT' },
+  })
   updateStatus(
     @Param('id', ParseEntityIdPipe) id: string,
     @Body() dto: UpdateTicketStatusDto,

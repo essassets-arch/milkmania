@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Banknote, CheckCircle2, RefreshCw } from 'lucide-react';
 import { formatInrFromMinor } from '@milkmania/shared';
 import { codCashApi } from '@/lib/finance-api';
+import { useAuthority } from '@/lib/use-authority';
 import { ApiClientError } from '@/lib/api-client';
 import { formatIstDateTime } from '@/lib/format';
 import type { CodCashBalancesResponseDto } from '@/lib/types';
@@ -13,6 +14,8 @@ import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates
 
 export default function FinanceCodCashPage() {
   const { showToast } = useToast();
+  const { canWrite, syncIfAuthorityError } = useAuthority();
+  const allowHandover = canWrite('finance_cod_cash');
   const [data, setData] = useState<CodCashBalancesResponseDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -83,6 +86,7 @@ export default function FinanceCodCashPage() {
       setNotes('');
       await loadData();
     } catch (err) {
+      syncIfAuthorityError(err);
       showToast(
         err instanceof ApiClientError ? err.userMessage : 'Could not confirm cash handover.',
         'error',
@@ -170,20 +174,24 @@ export default function FinanceCodCashPage() {
                     </td>
                     <td className="py-3 pl-3 text-right">
                       {b.cashInHandMinor > 0 ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const amtStr = (b.cashInHandMinor / 100).toFixed(2).replace(/\.00$/, '');
-                            setSelectedBoy(b);
-                            setHandoverRs(amtStr);
-                            setDeclaredRs(amtStr);
-                            setNotes('');
-                          }}
-                          className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-3 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover"
-                        >
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          Confirm Deposit
-                        </button>
+                        allowHandover ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const amtStr = (b.cashInHandMinor / 100).toFixed(2).replace(/\.00$/, '');
+                              setSelectedBoy(b);
+                              setHandoverRs(amtStr);
+                              setDeclaredRs(amtStr);
+                              setNotes('');
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-3 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Confirm Deposit
+                          </button>
+                        ) : (
+                          <StatusBadge label="View Only" tone="neutral" />
+                        )
                       ) : (
                         <StatusBadge label="Settled" tone="green" />
                       )}

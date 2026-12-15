@@ -16,6 +16,7 @@ import {
   type AuthenticatedUser,
   CurrentUser,
 } from '../../common/decorators/current-user.decorator';
+import { RequireAuthority } from '../../common/decorators/authority.decorator';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
@@ -48,6 +49,10 @@ export class CalendarController {
   @Put('customers/:customerId/plan')
   @Roles(UserRole.SUPER_ADMIN, UserRole.STAFF, UserRole.VENDOR)
   @RequirePermissions('MANAGE_CUSTOMERS')
+  @RequireAuthority({
+    ADMIN_STAFF: { section: 'admin_customers', action: 'EDIT' },
+    VENDOR: { section: 'vendor_customers', action: 'EDIT' },
+  })
   async updateCustomerPlanOnBehalf(
     @Param('customerId', ParseEntityIdPipe) customerId: string,
     @Body() dto: UpdateMilkPlanDto,

@@ -1,6 +1,8 @@
 import type {
+  AuthorityPanel,
   CustomerApprovalStatus,
   CustomerSubmissionSource,
+  EffectiveAuthorityMap,
   LedgerDirection,
   LedgerEntryType,
   P2pPaymentStatus,
@@ -28,6 +30,8 @@ export interface AuthUser {
   isActive: boolean;
   lastLoginAt: string | null;
   createdAt: string;
+  authorityPanel?: AuthorityPanel | null;
+  effectiveAuthority?: EffectiveAuthorityMap | null;
 }
 
 export interface CustomerDto {

@@ -35,6 +35,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { DataTable, type TableColumn } from '@/components/ui/DataTable';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
+import { useAuthority } from '@/lib/use-authority';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
 import { ZoneMapWrapper } from '@/components/zones/ZoneMapWrapper';
 
@@ -63,6 +64,10 @@ const DEFAULT_CITY_SUGGESTIONS = [
 
 export default function ZonesPage() {
   const { showToast } = useToast();
+  const { canWrite, canEdit, canDelete } = useAuthority();
+  const canCreateZone = canWrite('admin_zones');
+  const canEditZone = canEdit('admin_zones');
+  const canDeleteZone = canDelete('admin_zones');
 
   const [zones, setZones] = useState<DeliveryZoneDto[]>([]);
   const [vendors, setVendors] = useState<VendorProfileDto[]>([]);
@@ -500,14 +505,16 @@ export default function ZonesPage() {
             <Crosshair className="h-4 w-4" />
             {testPinMode ? 'Click map to test pin (On)' : 'Test Location Pin'}
           </button>
-          <button
-            type="button"
-            onClick={startNewZone}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-hills-green-hover"
-          >
-            <Plus className="h-4 w-4" />
-            Draw New Area
-          </button>
+          {canCreateZone ? (
+            <button
+              type="button"
+              onClick={startNewZone}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-hills-green-hover"
+            >
+              <Plus className="h-4 w-4" />
+              Draw New Area
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -982,18 +989,24 @@ export default function ZonesPage() {
             </label>
 
             <div className="flex items-center gap-2.5 pt-1">
-              <button
-                type="submit"
-                disabled={saving}
-                className="flex-1 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-hills-green-hover disabled:opacity-60"
-              >
-                {saving
-                  ? 'Saving...'
-                  : selectedZoneId
-                    ? 'Save Area Changes'
-                    : 'Save Delivery Area'}
-              </button>
-              {selectedZoneId ? (
+              {(selectedZoneId ? canEditZone : canCreateZone) ? (
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="flex-1 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-hills-green-hover disabled:opacity-60"
+                >
+                  {saving
+                    ? 'Saving...'
+                    : selectedZoneId
+                      ? 'Save Area Changes'
+                      : 'Save Delivery Area'}
+                </button>
+              ) : (
+                <p className="flex-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-center text-xs font-medium text-amber-900">
+                  View-only access for delivery areas.
+                </p>
+              )}
+              {selectedZoneId && canDeleteZone ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -1178,25 +1191,29 @@ export default function ZonesPage() {
                     className="inline-flex items-center justify-end gap-1.5"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        selectZone(zone);
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
-                      className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
-                    >
-                      <Pencil className="h-3 w-3" />
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteTarget(zone)}
-                      aria-label={`Remove ${zone.name}`}
-                      className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2 py-1.5 text-xs font-medium text-hills-danger hover:bg-red-100"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    {canEditZone ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          selectZone(zone);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-hills-border bg-white px-2.5 py-1.5 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+                      >
+                        <Pencil className="h-3 w-3" />
+                        Edit
+                      </button>
+                    ) : null}
+                    {canDeleteZone ? (
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(zone)}
+                        aria-label={`Remove ${zone.name}`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2 py-1.5 text-xs font-medium text-hills-danger hover:bg-red-100"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    ) : null}
                   </div>
                 ),
               },

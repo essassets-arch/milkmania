@@ -19,6 +19,7 @@ import {
 import { DataTable, type PaginationMeta, type TableColumn } from '@/components/ui/DataTable';
 import { StatusBadge, orderTone } from '@/components/ui/StatusBadge';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
+import { useAuthority } from '@/lib/use-authority';
 
 type OrderStatusTab =
   | 'ACTIVE'
@@ -63,6 +64,8 @@ function getOrderMapsUrl(o: PartnerOtherOrderItem): string {
 }
 
 export default function OtherProductsOrdersPage() {
+  const { canEdit, syncIfAuthorityError } = useAuthority();
+  const canUpdateOrders = canEdit('delivery_other_orders');
   const [statusTab, setStatusTab] = useState<OrderStatusTab>('ACTIVE');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -116,6 +119,7 @@ export default function OtherProductsOrdersPage() {
       );
       await loadOrders();
     } catch (err) {
+      syncIfAuthorityError(err);
       setError(
         err instanceof ApiClientError
           ? err.userMessage
@@ -245,7 +249,7 @@ export default function OtherProductsOrdersPage() {
               <Navigation className="h-3.5 w-3.5 text-blue-600" />
               Maps
             </a>
-            {o.status === 'PLACED' || o.status === 'CONFIRMED' ? (
+            {canUpdateOrders && (o.status === 'PLACED' || o.status === 'CONFIRMED') ? (
               <button
                 type="button"
                 disabled={busyOrderId === o.id}
@@ -256,7 +260,7 @@ export default function OtherProductsOrdersPage() {
                 On the Way
               </button>
             ) : null}
-            {isActiveOrder ? (
+            {canUpdateOrders && isActiveOrder ? (
               <button
                 type="button"
                 disabled={busyOrderId === o.id}
@@ -530,13 +534,13 @@ export default function OtherProductsOrdersPage() {
                       target="_blank"
                       rel="noreferrer"
                       className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-hills-border bg-white px-3 text-xs font-bold text-hills-text active:scale-[0.98] ${
-                        !canStartDelivery ? 'col-span-2' : ''
+                        !(canUpdateOrders && canStartDelivery) ? 'col-span-2' : ''
                       }`}
                     >
                       <Navigation className="h-4 w-4 text-blue-600" />
                       Open Maps
                     </a>
-                    {canStartDelivery ? (
+                    {canUpdateOrders && canStartDelivery ? (
                       <button
                         type="button"
                         disabled={busyOrderId === o.id}
@@ -548,7 +552,7 @@ export default function OtherProductsOrdersPage() {
                       </button>
                     ) : null}
                   </div>
-                  {isActiveOrder ? (
+                  {canUpdateOrders && isActiveOrder ? (
                     <button
                       type="button"
                       disabled={busyOrderId === o.id}

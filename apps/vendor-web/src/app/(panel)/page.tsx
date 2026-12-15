@@ -17,6 +17,7 @@ import { DataTable, type TableColumn } from '@/components/ui/DataTable';
 import { DateRangeControl } from '@/components/ui/DateRangeControl';
 import { NumberStepper } from '@/components/ui/NumberStepper';
 import { useToast } from '@/components/ui/ToastProvider';
+import { useAuthority } from '@/lib/use-authority';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
 
 function formatLitres(litres: number): string {
@@ -36,6 +37,8 @@ function mlToLitresInput(ml: number): string {
 function VendorDispatchInner() {
   const searchParams = useSearchParams();
   const { showToast } = useToast();
+  const { canWrite, canEdit } = useAuthority();
+  const allowSaveDispatch = canWrite('vendor_dispatch') || canEdit('vendor_dispatch');
   const todayIst = useMemo(() => getTodayIst(), []);
   const tomorrowIst = useMemo(() => getTomorrowIst(), []);
 
@@ -809,14 +812,20 @@ function VendorDispatchInner() {
                 </span>
               </div>
 
-              <button
-                type="button"
-                disabled={saving || exceedsBatch}
-                onClick={handleSaveBatchAndDispatch}
-                className="rounded-xl bg-hills-green px-5 py-2.5 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-50"
-              >
-                {saving ? 'Saving...' : 'Save Batch & Dispatch'}
-              </button>
+              {allowSaveDispatch ? (
+                <button
+                  type="button"
+                  disabled={saving || exceedsBatch}
+                  onClick={handleSaveBatchAndDispatch}
+                  className="rounded-xl bg-hills-green px-5 py-2.5 text-sm font-semibold text-white hover:bg-hills-green-hover disabled:opacity-50"
+                >
+                  {saving ? 'Saving...' : 'Save Batch & Dispatch'}
+                </button>
+              ) : (
+                <span className="rounded-lg bg-amber-100 px-3 py-1.5 text-xs font-semibold text-amber-900">
+                  View Only
+                </span>
+              )}
             </div>
           ) : null}
 

@@ -14,6 +14,7 @@ import { SearchFilterBar } from '@/components/ui/SearchFilterBar';
 import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
+import { useAuthority } from '@/lib/use-authority';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
 
 const ALLOWED_CATALOG_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -37,6 +38,10 @@ function CatalogInner() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { showToast } = useToast();
+  const { canWrite, canEdit, canDelete } = useAuthority();
+  const canCreateCatalog = canWrite('admin_catalog');
+  const canEditCatalog = canEdit('admin_catalog');
+  const canDeleteCatalog = canDelete('admin_catalog');
 
   const activeTab = searchParams.get('tab') === 'banners' ? 'banners' : 'products';
 
@@ -468,18 +473,21 @@ function CatalogInner() {
       key: 'act',
       header: 'Actions',
       align: 'right',
-      render: (r) => (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            openEditProd(r);
-          }}
-          className="rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs font-medium hover:bg-hills-subtle"
-        >
-          Edit
-        </button>
-      ),
+      render: (r) =>
+        canEditCatalog ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openEditProd(r);
+            }}
+            className="rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs font-medium hover:bg-hills-subtle"
+          >
+            Edit
+          </button>
+        ) : (
+          <span className="text-xs text-hills-muted">View only</span>
+        ),
     },
   ];
 
@@ -554,18 +562,21 @@ function CatalogInner() {
       key: 'act',
       header: 'Actions',
       align: 'right',
-      render: (r) => (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            openEditBanner(r);
-          }}
-          className="rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs font-medium hover:bg-hills-subtle"
-        >
-          Edit
-        </button>
-      ),
+      render: (r) =>
+        canEditCatalog ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openEditBanner(r);
+            }}
+            className="rounded-lg border border-hills-border bg-white px-3 py-1.5 text-xs font-medium hover:bg-hills-subtle"
+          >
+            Edit
+          </button>
+        ) : (
+          <span className="text-xs text-hills-muted">View only</span>
+        ),
     },
   ];
 
@@ -581,14 +592,16 @@ function CatalogInner() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={activeTab === 'products' ? openCreateProd : openCreateBanner}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-hills-green-hover"
-        >
-          <Plus className="h-4 w-4" />
-          {activeTab === 'products' ? 'Add Extra Product' : 'Add Promo Banner'}
-        </button>
+        {canCreateCatalog ? (
+          <button
+            type="button"
+            onClick={activeTab === 'products' ? openCreateProd : openCreateBanner}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-hills-green-hover"
+          >
+            <Plus className="h-4 w-4" />
+            {activeTab === 'products' ? 'Add Extra Product' : 'Add Promo Banner'}
+          </button>
+        ) : null}
       </div>
 
       {/* Tabs */}
@@ -641,15 +654,15 @@ function CatalogInner() {
           <EmptyState
             title="No extra products yet"
             description="Add items such as Pure A2 Desi Cow Ghee so customers can order them alongside daily milk."
-            actionLabel="Add Extra Product"
-            onAction={openCreateProd}
+            actionLabel={canCreateCatalog ? 'Add Extra Product' : undefined}
+            onAction={canCreateCatalog ? openCreateProd : undefined}
           />
         ) : (
           <DataTable
             columns={productColumns}
             rows={products}
             rowKey={(r) => r.id}
-            onRowClick={openEditProd}
+            onRowClick={canEditCatalog ? openEditProd : undefined}
             clientPagination
           />
         )
@@ -657,15 +670,15 @@ function CatalogInner() {
         <EmptyState
           title="No promotional banners yet"
           description="Create promotional banners to highlight seasonal or specialty farm products."
-          actionLabel="Add Promo Banner"
-          onAction={openCreateBanner}
+          actionLabel={canCreateCatalog ? 'Add Promo Banner' : undefined}
+          onAction={canCreateCatalog ? openCreateBanner : undefined}
         />
       ) : (
         <DataTable
           columns={bannerColumns}
           rows={banners}
           rowKey={(r) => r.id}
-          onRowClick={openEditBanner}
+          onRowClick={canEditCatalog ? openEditBanner : undefined}
           clientPagination
         />
       )}
@@ -678,14 +691,18 @@ function CatalogInner() {
         footer={
           editingProd ? (
             <div className="flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setDeleteProdTarget(editingProd)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-hills-danger"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Remove Product
-              </button>
+              {canDeleteCatalog ? (
+                <button
+                  type="button"
+                  onClick={() => setDeleteProdTarget(editingProd)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-hills-danger"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Remove Product
+                </button>
+              ) : (
+                <span />
+              )}
               <button
                 type="button"
                 onClick={() => setProdDrawerOpen(false)}
@@ -1075,14 +1092,18 @@ function CatalogInner() {
         footer={
           editingBanner ? (
             <div className="flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setDeleteBannerTarget(editingBanner)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-hills-danger"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Remove Banner
-              </button>
+              {canDeleteCatalog ? (
+                <button
+                  type="button"
+                  onClick={() => setDeleteBannerTarget(editingBanner)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-hills-danger"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Remove Banner
+                </button>
+              ) : (
+                <span />
+              )}
               <button
                 type="button"
                 onClick={() => setBannerDrawerOpen(false)}

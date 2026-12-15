@@ -16,6 +16,7 @@ import {
   ExternalLink,
   FileText,
   IndianRupee,
+  KeyRound,
   LayoutDashboard,
   LayoutGrid,
   LifeBuoy,
@@ -36,7 +37,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { getTodayIst } from '@milkmania/shared';
+import { getTodayIst, hasAuthority, type AuthoritySectionKey } from '@milkmania/shared';
 import {
   customersApi,
   ordersApi,
@@ -47,6 +48,7 @@ import {
   vendorOpsApi,
 } from '@/lib/admin-api';
 import { useAuth } from '@/lib/auth-context';
+import { SectionGuard } from './SectionGuard';
 
 type BadgeKey =
   | 'pendingCustomers'
@@ -61,6 +63,7 @@ interface NavSubItem {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   permission?: string;
+  authoritySection?: AuthoritySectionKey;
 }
 
 interface NavItem {
@@ -69,6 +72,8 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
   badgeKey?: BadgeKey;
   permission?: string;
+  authoritySection?: AuthoritySectionKey;
+  superAdminOnly?: boolean;
   children?: NavSubItem[];
 }
 
@@ -144,49 +149,53 @@ const TOP_GROUPS: NavGroup[] = [
         icon: ClipboardCheck,
         badgeKey: 'pendingLeakages',
         permission: 'MANAGE_VENDOR_OPS',
+        authoritySection: 'admin_vendor_ops',
       },
-      { href: '/supply', label: 'Incoming Supply', icon: Droplets, permission: 'MANAGE_VENDOR_OPS' },
-      { href: '/orders', label: 'Extra Orders', icon: ShoppingBag, badgeKey: 'placedOrders', permission: 'MANAGE_ORDERS' },
-      { href: '/tickets', label: 'Support Tickets', icon: LifeBuoy, badgeKey: 'openTickets', permission: 'MANAGE_TICKETS' },
-      { href: '/reviews', label: 'Customer Reviews', icon: Star, badgeKey: 'pendingReviews', permission: 'MANAGE_REVIEWS' },
-      { href: '/payments', label: 'Payment Checks', icon: CreditCard, badgeKey: 'pendingPayments', permission: 'VIEW_FINANCE' },
+      { href: '/supply', label: 'Incoming Supply', icon: Droplets, permission: 'MANAGE_VENDOR_OPS', authoritySection: 'admin_supply' },
+      { href: '/orders', label: 'Extra Orders', icon: ShoppingBag, badgeKey: 'placedOrders', permission: 'MANAGE_ORDERS', authoritySection: 'admin_orders' },
+      { href: '/tickets', label: 'Support Tickets', icon: LifeBuoy, badgeKey: 'openTickets', permission: 'MANAGE_TICKETS', authoritySection: 'admin_tickets' },
+      { href: '/reviews', label: 'Customer Reviews', icon: Star, badgeKey: 'pendingReviews', permission: 'MANAGE_REVIEWS', authoritySection: 'admin_reviews' },
+      { href: '/payments', label: 'Payment Checks', icon: CreditCard, badgeKey: 'pendingPayments', permission: 'VIEW_FINANCE', authoritySection: 'admin_payments' },
     ],
   },
   {
     title: 'Management',
     items: [
-      { href: '/customers', label: 'Customers', icon: Users, badgeKey: 'pendingCustomers', permission: 'MANAGE_CUSTOMERS' },
-      { href: '/delivery-boys', label: 'Delivery Partners', icon: Truck, permission: 'MANAGE_DELIVERY_BOYS' },
-      { href: '/salaries', label: 'Salaries & Leave', icon: Wallet, permission: 'MANAGE_SALARIES' },
-      { href: '/cod-cash', label: 'COD Cash', icon: Banknote, permission: 'MANAGE_COD_CASH' },
-      { href: '/zones', label: 'Delivery Areas', icon: MapPin, permission: 'MANAGE_ZONES' },
+      { href: '/customers', label: 'Customers', icon: Users, badgeKey: 'pendingCustomers', permission: 'MANAGE_CUSTOMERS', authoritySection: 'admin_customers' },
+      { href: '/delivery-boys', label: 'Delivery Partners', icon: Truck, permission: 'MANAGE_DELIVERY_BOYS', authoritySection: 'admin_delivery_boys' },
+      { href: '/salaries', label: 'Salaries & Leave', icon: Wallet, permission: 'MANAGE_SALARIES', authoritySection: 'admin_salaries' },
+      { href: '/cod-cash', label: 'COD Cash', icon: Banknote, permission: 'MANAGE_COD_CASH', authoritySection: 'admin_cod_cash' },
+      { href: '/zones', label: 'Delivery Areas', icon: MapPin, permission: 'MANAGE_ZONES', authoritySection: 'admin_zones' },
       {
         href: '/catalog',
         label: 'Products',
         icon: Package,
         permission: 'MANAGE_CATALOG',
+        authoritySection: 'admin_catalog',
         children: [
           {
             href: '/milk-pouches',
             label: 'Milk Pouches',
             icon: Milk,
             permission: 'MANAGE_CATALOG',
+            authoritySection: 'admin_catalog',
           },
           {
             href: '/catalog',
             label: 'Products & Banners',
             icon: Package,
             permission: 'MANAGE_CATALOG',
+            authoritySection: 'admin_catalog',
           },
         ],
       },
-      { href: '/prepaid-packs', label: 'Prepaid Packs & Pincodes', icon: Wallet, permission: 'MANAGE_CATALOG' },
-      { href: '/coupons', label: 'Coupons & Offers', icon: Tag, permission: 'MANAGE_COUPONS' },
+      { href: '/prepaid-packs', label: 'Prepaid Packs & Pincodes', icon: Wallet, permission: 'MANAGE_CATALOG', authoritySection: 'admin_prepaid_pincodes' },
+      { href: '/coupons', label: 'Coupons & Offers', icon: Tag, permission: 'MANAGE_COUPONS', authoritySection: 'admin_coupons' },
     ],
   },
   {
     title: 'Insights',
-    items: [{ href: '/finance', label: 'Billing & Finance', icon: IndianRupee, permission: 'VIEW_FINANCE' }],
+    items: [{ href: '/finance', label: 'Billing & Finance', icon: IndianRupee, permission: 'VIEW_FINANCE', authoritySection: 'admin_finance' }],
   },
 ];
 
@@ -194,9 +203,10 @@ const SYSTEM_GROUP: NavGroup[] = [
   {
     title: 'System',
     items: [
-      { href: '/team', label: 'Team & Roles', icon: Shield, permission: 'MANAGE_TEAM_ROLES' },
-      { href: '/policies', label: 'Terms & Rules CMS', icon: FileText, permission: 'MANAGE_POLICY_CMS' },
-      { href: '/activity', label: 'Activity Log', icon: Activity, permission: 'VIEW_FINANCE' },
+      { href: '/authority', label: 'Authority', icon: KeyRound, superAdminOnly: true },
+      { href: '/team', label: 'Team & Roles', icon: Shield, permission: 'MANAGE_TEAM_ROLES', authoritySection: 'admin_team' },
+      { href: '/policies', label: 'Terms & Rules CMS', icon: FileText, permission: 'MANAGE_POLICY_CMS', authoritySection: 'admin_policies' },
+      { href: '/activity', label: 'Activity Log', icon: Activity, permission: 'VIEW_FINANCE', authoritySection: 'admin_activity' },
       { href: '/settings', label: 'Account & Settings', icon: Settings },
     ],
   },
@@ -324,11 +334,24 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   const hasPermission = React.useCallback(
-    (permission?: string): boolean => {
+    (item: {
+      permission?: string;
+      authoritySection?: AuthoritySectionKey;
+      superAdminOnly?: boolean;
+    }): boolean => {
       if (!user) return false;
       if (user.role === 'SUPER_ADMIN') return true;
-      if (!permission) return true;
-      return Boolean(user.staffRole?.permissions?.includes(permission));
+      if (item.superAdminOnly) return false;
+      if (item.authoritySection && user.effectiveAuthority) {
+        return hasAuthority(
+          user.effectiveAuthority,
+          item.authoritySection,
+          'READ',
+          user.role,
+        );
+      }
+      if (!item.permission) return true;
+      return Boolean(user.staffRole?.permissions?.includes(item.permission));
     },
     [user],
   );
@@ -392,12 +415,30 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     const controller = new AbortController();
     const todayIst = getTodayIst();
 
-    const canCustomers = hasPermission('MANAGE_CUSTOMERS');
-    const canPayments = hasPermission('VIEW_FINANCE');
-    const canOrders = hasPermission('MANAGE_ORDERS');
-    const canTickets = hasPermission('MANAGE_TICKETS');
-    const canVendorOps = hasPermission('MANAGE_VENDOR_OPS');
-    const canReviews = hasPermission('MANAGE_REVIEWS');
+    const canCustomers = hasPermission({
+      permission: 'MANAGE_CUSTOMERS',
+      authoritySection: 'admin_customers',
+    });
+    const canPayments = hasPermission({
+      permission: 'VIEW_FINANCE',
+      authoritySection: 'admin_payments',
+    });
+    const canOrders = hasPermission({
+      permission: 'MANAGE_ORDERS',
+      authoritySection: 'admin_orders',
+    });
+    const canTickets = hasPermission({
+      permission: 'MANAGE_TICKETS',
+      authoritySection: 'admin_tickets',
+    });
+    const canVendorOps = hasPermission({
+      permission: 'MANAGE_VENDOR_OPS',
+      authoritySection: 'admin_vendor_ops',
+    });
+    const canReviews = hasPermission({
+      permission: 'MANAGE_REVIEWS',
+      authoritySection: 'admin_reviews',
+    });
 
     Promise.all([
       canCustomers
@@ -469,12 +510,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         items: g.items
           .map((item) => {
             if (!item.children) return item;
-            const visibleChildren = item.children.filter((c) => hasPermission(c.permission));
+            const visibleChildren = item.children.filter((c) => hasPermission(c));
             return { ...item, children: visibleChildren };
           })
           .filter((item) => {
             if (item.children) return item.children.length > 0;
-            return hasPermission(item.permission);
+            return hasPermission(item);
           }),
       }))
       .filter((g) => g.items.length > 0);
@@ -914,7 +955,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main className="w-full min-w-0 flex-1 px-4 py-4 sm:px-6 sm:py-6">
-          {children}
+          <SectionGuard>{children}</SectionGuard>
         </main>
       </div>
 

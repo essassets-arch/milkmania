@@ -1,7 +1,11 @@
 import type {
   AddonOrderStatus,
+  AuthorityGrant,
+  AuthorityPanel,
+  AuthoritySectionKey,
   CustomerApprovalStatus,
   CustomerSubmissionSource,
+  EffectiveAuthorityMap,
   LedgerDirection,
   LedgerEntryType,
   P2pPaymentStatus,
@@ -51,6 +55,113 @@ export interface AuthUser {
     isActive: boolean;
     permissions: string[];
   } | null;
+  authorityPanel?: AuthorityPanel | null;
+  effectiveAuthority?: EffectiveAuthorityMap | null;
+}
+
+export interface AuthorityOverviewPanelDto {
+  panel: AuthorityPanel;
+  label: string;
+  shortLabel: string;
+  description: string;
+  portalPath: string;
+  managePeopleHref: string | null;
+  managePeopleLabel: string | null;
+  sectionCount: number;
+  peopleCount: number;
+  customPeopleCount: number;
+  restrictedDefaultCount: number;
+}
+
+export interface AuthorityOverviewDto {
+  summary: {
+    panelsCount: number;
+    activePeopleCount: number;
+    customOverrideUsersCount: number;
+    restrictedSectionsCount: number;
+  };
+  panels: AuthorityOverviewPanelDto[];
+}
+
+export interface AuthoritySectionRowDto {
+  key: AuthoritySectionKey;
+  label: string;
+  description: string;
+  group: string;
+  routes: string[];
+  supported: AuthorityGrant;
+  actionHints: Partial<Record<'read' | 'write' | 'edit' | 'delete', string>>;
+  grant: AuthorityGrant;
+  baselineGrant?: AuthorityGrant;
+  hasOverride?: boolean;
+  isRestricted: boolean;
+  summary: {
+    label: string;
+    tone: 'green' | 'amber' | 'neutral' | 'red';
+  };
+}
+
+export interface AuthorityPersonRowDto {
+  userId: string;
+  fullName: string;
+  phone: string;
+  email: string | null;
+  subtitle: string;
+  isActive: boolean;
+  lastLoginAt: string | null;
+  staffRoleName: string | null;
+  hasCustomOverrides: boolean;
+  overrideCount: number;
+  restrictedCount: number;
+  hiddenCount: number;
+}
+
+export interface AuthorityPanelMatrixDto {
+  panel: {
+    key: AuthorityPanel;
+    label: string;
+    shortLabel: string;
+    description: string;
+    portalPath: string;
+    managePeopleHref: string | null;
+    managePeopleLabel: string | null;
+  };
+  sections: AuthoritySectionRowDto[];
+  people: AuthorityPersonRowDto[];
+  peopleCounts: {
+    all: number;
+    custom: number;
+    default: number;
+    restricted: number;
+  };
+  meta: PaginationMeta;
+}
+
+export interface AuthorityPersonDetailDto {
+  user: {
+    userId: string;
+    role: UserRole;
+    panel: AuthorityPanel;
+    fullName: string;
+    phone: string;
+    email: string | null;
+    isActive: boolean;
+    lastLoginAt: string | null;
+    companyName: string | null;
+    employeeCode: string | null;
+    staffRoleName: string | null;
+    hasCustomOverrides: boolean;
+    overrideCount: number;
+  };
+  sections: AuthoritySectionRowDto[];
+}
+
+export interface AuthorityUpdateItemInput {
+  sectionKey: AuthoritySectionKey;
+  read?: boolean;
+  write?: boolean;
+  edit?: boolean;
+  delete?: boolean;
 }
 
 export interface DeliveryBoyDto {

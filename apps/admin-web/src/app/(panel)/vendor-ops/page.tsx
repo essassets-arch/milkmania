@@ -49,6 +49,7 @@ import { DataTable, type TableColumn } from '@/components/ui/DataTable';
 import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
+import { useAuthority } from '@/lib/use-authority';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
 
 function buildGoogleMapsUrl(
@@ -116,6 +117,9 @@ function makeProductDraftRow(
 
 export default function VendorOpsPage() {
   const { showToast } = useToast();
+  const { canWrite, canEdit } = useAuthority();
+  const canCreateVendorOps = canWrite('admin_vendor_ops');
+  const canEditVendorOps = canEdit('admin_vendor_ops');
   const todayIst = useMemo(() => getTodayIst(), []);
   const tomorrowIst = useMemo(() => addDaysIst(todayIst, 1), [todayIst]);
   const [date, setDate] = useState(() => getTodayIst());
@@ -749,14 +753,16 @@ export default function VendorOpsPage() {
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
-          <button
-            type="button"
-            onClick={openCreateVendor}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-sm font-semibold text-white hover:bg-hills-green-hover"
-          >
-            <Plus className="h-4 w-4" />
-            Add Vendor
-          </button>
+          {canCreateVendorOps ? (
+            <button
+              type="button"
+              onClick={openCreateVendor}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-sm font-semibold text-white hover:bg-hills-green-hover"
+            >
+              <Plus className="h-4 w-4" />
+              Add Vendor
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -808,14 +814,16 @@ export default function VendorOpsPage() {
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setDispatchOpen((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-white px-3.5 py-2 text-xs font-semibold text-hills-text hover:bg-hills-subtle"
-            >
-              <Save className="h-3.5 w-3.5 text-hills-green" />
-              {dispatchOpen ? 'Hide Batch & Dispatch Form' : 'Record / Update Batch & Dispatch'}
-            </button>
+            {canCreateVendorOps ? (
+              <button
+                type="button"
+                onClick={() => setDispatchOpen((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-hills-border bg-white px-3.5 py-2 text-xs font-semibold text-hills-text hover:bg-hills-subtle"
+              >
+                <Save className="h-3.5 w-3.5 text-hills-green" />
+                {dispatchOpen ? 'Hide Batch & Dispatch Form' : 'Record / Update Batch & Dispatch'}
+              </button>
+            ) : null}
           </div>
 
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -1471,24 +1479,28 @@ export default function VendorOpsPage() {
                     >
                       View Photo
                     </button>
-                    <button
-                      type="button"
-                      disabled={reviewingId === claim.id}
-                      onClick={() => void handleReviewLeakage(claim.id, 'APPROVE')}
-                      className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Approve
-                    </button>
-                    <button
-                      type="button"
-                      disabled={reviewingId === claim.id}
-                      onClick={() => void handleReviewLeakage(claim.id, 'REJECT')}
-                      className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-hills-danger hover:bg-red-100 disabled:opacity-60"
-                    >
-                      <XCircle className="h-3.5 w-3.5" />
-                      Reject
-                    </button>
+                    {canEditVendorOps ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={reviewingId === claim.id}
+                          onClick={() => void handleReviewLeakage(claim.id, 'APPROVE')}
+                          className="inline-flex items-center gap-1 rounded-lg bg-hills-green px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          disabled={reviewingId === claim.id}
+                          onClick={() => void handleReviewLeakage(claim.id, 'REJECT')}
+                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-hills-danger hover:bg-red-100 disabled:opacity-60"
+                        >
+                          <XCircle className="h-3.5 w-3.5" />
+                          Reject
+                        </button>
+                      </>
+                    ) : null}
                   </div>
                 ),
               },
@@ -1612,8 +1624,8 @@ export default function VendorOpsPage() {
           <EmptyState
             title="No vendors added yet"
             description="Add your farm suppliers for milk, desi ghee, fruits, vegetables, or seasonal produce along with their supply weights and wholesale prices."
-            actionLabel="Add Vendor"
-            onAction={openCreateVendor}
+            actionLabel={canCreateVendorOps ? 'Add Vendor' : undefined}
+            onAction={canCreateVendorOps ? openCreateVendor : undefined}
           />
         ) : (
           <DataTable<VendorProfileDto>
@@ -1723,6 +1735,14 @@ export default function VendorOpsPage() {
                 sortValue: (v) => (v.isActive ? 1 : 0),
                 render: (v) => {
                   const displayName = v.fullName || v.companyName;
+                  if (!canEditVendorOps) {
+                    return (
+                      <StatusBadge
+                        label={v.isActive ? 'Active' : 'Inactive'}
+                        tone={v.isActive ? 'green' : 'neutral'}
+                      />
+                    );
+                  }
                   return (
                     <div
                       role="group"
@@ -1766,6 +1786,9 @@ export default function VendorOpsPage() {
                 align: 'right',
                 render: (v) => {
                   const displayName = v.fullName || v.companyName;
+                  if (!canEditVendorOps) {
+                    return <span className="text-xs text-hills-muted">View only</span>;
+                  }
                   return (
                     <button
                       type="button"
@@ -1786,7 +1809,7 @@ export default function VendorOpsPage() {
             ])()}
             rows={vendors}
             rowKey={(v) => v.id}
-            onRowClick={openEditVendor}
+            onRowClick={canEditVendorOps ? openEditVendor : undefined}
             clientPagination
             defaultPageSize={10}
           />

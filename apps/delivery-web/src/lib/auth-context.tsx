@@ -90,6 +90,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const onFocusOrVisible = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       void proactiveDeliveryRefresh();
+      void deliveryAuthApi
+        .me()
+        .then((res) => evaluateUser(res.user))
+        .catch(() => undefined);
     };
     window.addEventListener('focus', onFocusOrVisible);
     document.addEventListener('visibilitychange', onFocusOrVisible);

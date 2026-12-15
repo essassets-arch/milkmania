@@ -47,6 +47,7 @@ import { SearchFilterBar, type ActiveFilterChip } from '@/components/ui/SearchFi
 import { SlideOverDrawer } from '@/components/ui/SlideOverDrawer';
 import { StatusBadge, approvalTone } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
+import { useAuthority } from '@/lib/use-authority';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/UiStates';
 
 const STATUS_TABS: Array<{
@@ -84,6 +85,10 @@ function CustomersInner() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { showToast } = useToast();
+  const { canWrite, canEdit, canDelete } = useAuthority();
+  const canCreateCustomer = canWrite('admin_customers');
+  const canEditCustomer = canEdit('admin_customers');
+  const canDeleteCustomer = canDelete('admin_customers');
 
   const statusFilter = (searchParams.get('approvalStatus') ?? '') as
     | ''
@@ -739,7 +744,7 @@ function CustomersInner() {
           className="inline-flex flex-wrap items-center justify-end gap-2"
           onClick={(e) => e.stopPropagation()}
         >
-          {row.approvalStatus === 'APPROVED' ? (
+          {canEditCustomer && row.approvalStatus === 'APPROVED' ? (
             <div
               role="group"
               aria-label={`Account status for ${row.fullName}`}
@@ -812,14 +817,16 @@ function CustomersInner() {
             <Download className="h-4 w-4 text-hills-green" />
             Export CSV
           </button>
-          <button
-            type="button"
-            onClick={() => setCreateOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-hills-green-hover"
-          >
-            <Plus className="h-4 w-4" />
-            Add Customer
-          </button>
+          {canCreateCustomer ? (
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-hills-green-hover"
+            >
+              <Plus className="h-4 w-4" />
+              Add Customer
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -909,15 +916,19 @@ function CustomersInner() {
               : 'Add a customer directly or review customer submissions from delivery partners.'
           }
           actionLabel={
-            chips.length > 0 || searchQuery ? 'Clear filters' : 'Add Customer'
+            chips.length > 0 || searchQuery
+              ? 'Clear filters'
+              : canCreateCustomer
+                ? 'Add Customer'
+                : undefined
           }
-          onAction={() => {
-            if (chips.length > 0 || searchQuery) {
-              router.replace(pathname);
-            } else {
-              setCreateOpen(true);
-            }
-          }}
+          onAction={
+            chips.length > 0 || searchQuery
+              ? () => router.replace(pathname)
+              : canCreateCustomer
+                ? () => setCreateOpen(true)
+                : undefined
+          }
         />
       ) : (
         <DataTable
@@ -944,16 +955,20 @@ function CustomersInner() {
         footer={
           selected ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => setDeleteOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-hills-danger hover:bg-red-100"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Remove Account
-              </button>
+              {canDeleteCustomer ? (
+                <button
+                  type="button"
+                  onClick={() => setDeleteOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-hills-danger hover:bg-red-100"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Remove Account
+                </button>
+              ) : (
+                <span />
+              )}
               <div className="flex items-center gap-2">
-                {!editMode ? (
+                {canEditCustomer && !editMode ? (
                   <button
                     type="button"
                     onClick={() => setEditMode(true)}
@@ -982,7 +997,7 @@ function CustomersInner() {
                   const badge = getCustomerStatusMeta(selected);
                   return <StatusBadge label={badge.label} tone={badge.tone} />;
                 })()}
-                {selected.approvalStatus === 'APPROVED' ? (
+                {canEditCustomer && selected.approvalStatus === 'APPROVED' ? (
                   <div
                     role="group"
                     aria-label={`Account status for ${selected.fullName}`}
@@ -1029,7 +1044,7 @@ function CustomersInner() {
             ) : null}
 
             {/* Approval Workflow Box */}
-            {selected.approvalStatus === 'PENDING_APPROVAL' ? (
+            {canEditCustomer && selected.approvalStatus === 'PENDING_APPROVAL' ? (
               <div className="rounded-2xl border border-amber-300 bg-amber-50/70 p-4 space-y-3">
                 <p className="text-sm font-semibold text-hills-text">
                   Review & Approve Customer
@@ -1283,7 +1298,7 @@ function CustomersInner() {
                   <p className="text-xs text-hills-secondary">
                     Partner: {selected.assignedDeliveryBoy?.fullName ?? 'Unassigned'}
                   </p>
-                  {selected.approvalStatus === 'APPROVED' ? (
+                  {canEditCustomer && selected.approvalStatus === 'APPROVED' ? (
                     <button
                       type="button"
                       disabled={autoAssigning}
@@ -1316,7 +1331,7 @@ function CustomersInner() {
             )}
 
             {/* Everyday Milk Plan Editor */}
-            {selected.approvalStatus === 'APPROVED' && pouches.length > 0 ? (
+            {canEditCustomer && selected.approvalStatus === 'APPROVED' && pouches.length > 0 ? (
               <div className="rounded-2xl border border-hills-border bg-white p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div>

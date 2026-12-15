@@ -20,6 +20,7 @@ import {
   type AuthenticatedUser,
   CurrentUser,
 } from '../../common/decorators/current-user.decorator';
+import { RequireAuthority } from '../../common/decorators/authority.decorator';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
@@ -73,6 +74,21 @@ export class P2pPaymentsController {
   @Get()
   @Roles(UserRole.FINANCE, UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('VIEW_FINANCE')
+  @RequireAuthority({
+    FINANCE: {
+      anyOf: [
+        { section: 'finance_payments', action: 'READ' },
+        { section: 'finance_accounts', action: 'READ' },
+        { section: 'finance_overview', action: 'READ' },
+      ],
+    },
+    ADMIN_STAFF: {
+      anyOf: [
+        { section: 'admin_payments', action: 'READ' },
+        { section: 'admin_finance', action: 'READ' },
+      ],
+    },
+  })
   async listAll(@Query() query: ListP2pPaymentsDto) {
     return this.p2pPaymentsService.listAll(query);
   }
@@ -80,6 +96,20 @@ export class P2pPaymentsController {
   @Get(':id')
   @Roles(UserRole.CONSUMER, UserRole.FINANCE, UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('VIEW_FINANCE')
+  @RequireAuthority({
+    FINANCE: {
+      anyOf: [
+        { section: 'finance_payments', action: 'READ' },
+        { section: 'finance_accounts', action: 'READ' },
+      ],
+    },
+    ADMIN_STAFF: {
+      anyOf: [
+        { section: 'admin_payments', action: 'READ' },
+        { section: 'admin_finance', action: 'READ' },
+      ],
+    },
+  })
   async getById(
     @Param('id', ParseEntityIdPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
@@ -90,6 +120,20 @@ export class P2pPaymentsController {
   @Get(':id/screenshot')
   @Roles(UserRole.CONSUMER, UserRole.FINANCE, UserRole.SUPER_ADMIN, UserRole.STAFF)
   @RequirePermissions('VIEW_FINANCE')
+  @RequireAuthority({
+    FINANCE: {
+      anyOf: [
+        { section: 'finance_payments', action: 'READ' },
+        { section: 'finance_accounts', action: 'READ' },
+      ],
+    },
+    ADMIN_STAFF: {
+      anyOf: [
+        { section: 'admin_payments', action: 'READ' },
+        { section: 'admin_finance', action: 'READ' },
+      ],
+    },
+  })
   async getScreenshot(
     @Param('id', ParseEntityIdPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
@@ -103,6 +147,9 @@ export class P2pPaymentsController {
 
   @Post(':id/approve')
   @Roles(UserRole.FINANCE, UserRole.SUPER_ADMIN)
+  @RequireAuthority({
+    FINANCE: { section: 'finance_payments', action: 'EDIT' },
+  })
   @HttpCode(HttpStatus.OK)
   async approve(
     @Param('id', ParseEntityIdPipe) id: string,
@@ -115,6 +162,9 @@ export class P2pPaymentsController {
 
   @Post(':id/reject')
   @Roles(UserRole.FINANCE, UserRole.SUPER_ADMIN)
+  @RequireAuthority({
+    FINANCE: { section: 'finance_payments', action: 'EDIT' },
+  })
   @HttpCode(HttpStatus.OK)
   async reject(
     @Param('id', ParseEntityIdPipe) id: string,
