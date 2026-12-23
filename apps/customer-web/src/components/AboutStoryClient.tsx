@@ -353,8 +353,73 @@ export function AboutHeroVideo({ cutoffShort }: { cutoffShort: string }) {
 
 export function FarmToDoorstepTimeline() {
   const [activeIdx, setActiveIdx] = useState(0);
+  const stageRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const manualLockUntilRef = useRef(0);
+
+  useEffect(() => {
+    let rafId = 0;
+
+    const updateActiveStageOnScroll = () => {
+      rafId = 0;
+      if (Date.now() < manualLockUntilRef.current) return;
+
+      const viewportH = window.innerHeight || 800;
+      const focalY = viewportH * 0.42;
+
+      let bestIdx = -1;
+      let bestDist = Number.POSITIVE_INFINITY;
+
+      stageRefs.current.forEach((el, idx) => {
+        if (!el) return;
+        const rect = el.getBoundingClientRect();
+        if (rect.bottom < 0 || rect.top > viewportH) return;
+        const centerY = rect.top + rect.height * 0.45;
+        const dist = Math.abs(centerY - focalY);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = idx;
+        }
+      });
+
+      if (bestIdx !== -1) {
+        setActiveIdx((prev) => (prev === bestIdx ? prev : bestIdx));
+      }
+    };
+
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(updateActiveStageOnScroll);
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    updateActiveStageOnScroll();
+
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
+
+  const selectStage = (idx: number, shouldScroll = false) => {
+    const safeIdx = Math.max(0, Math.min(FARM_JOURNEY_STAGES.length - 1, idx));
+    manualLockUntilRef.current = Date.now() + 750;
+    setActiveIdx(safeIdx);
+    if (shouldScroll) {
+      const prefersReduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      stageRefs.current[safeIdx]?.scrollIntoView({
+        behavior: prefersReduced ? 'auto' : 'smooth',
+        block: 'center',
+      });
+    }
+  };
+
   const current = FARM_JOURNEY_STAGES[activeIdx] ?? FARM_JOURNEY_STAGES[0]!;
   const ActiveIcon = current.icon;
+  const progressPercent = Math.round(((activeIdx + 1) / FARM_JOURNEY_STAGES.length) * 100);
 
   return (
     <section id="farm-journey" className="w-full scroll-mt-20 bg-white py-14 sm:py-20">
@@ -364,105 +429,205 @@ export function FarmToDoorstepTimeline() {
             How Your Milk Travels From Our Farm to Your Table
           </h2>
           <p className="mt-2.5 text-xs leading-relaxed text-[#52463D] sm:text-sm">
-            Every single morning follows one strict, unhurried 6-stage routine — zero tankers,
-            zero brokers, and zero cold-storage delays.
+            Scroll down to follow every stage one by one — from 4:30 AM dawn milking on open Gir
+            pastures to quiet doorstep delivery before breakfast.
           </p>
         </div>
 
-        {/* Desktop Interactive 12-Column Timeline Split */}
-        <div className="mt-10 grid grid-cols-1 items-start gap-6 lg:grid-cols-12 lg:gap-8">
-          {/* Left: 6 Clickable Hour-by-Hour Chapters */}
-          <div
-            role="tablist"
-            aria-label="Farm to doorstep milk journey stages"
-            className="space-y-2.5 lg:col-span-5"
-          >
-            {FARM_JOURNEY_STAGES.map((stage, idx) => {
-              const Icon = stage.icon;
-              const isSelected = idx === activeIdx;
-              return (
-                <button
-                  key={stage.step}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  onClick={() => setActiveIdx(idx)}
-                  className={`group flex w-full items-start gap-3.5 rounded-2xl border p-4 text-left transition-all duration-200 ${
-                    isSelected
-                      ? 'border-[#00422B] bg-[#00422B] text-white shadow-[0_16px_38px_-20px_rgba(0,66,43,0.55)]'
-                      : 'border-[#EAE0D3] bg-[#FAF7F1] text-[#161514] hover:border-[#056340]/45 hover:bg-white'
-                  }`}
-                >
-                  <span
-                    className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition ${
-                      isSelected
-                        ? 'bg-[#E8C478] text-[#003321]'
-                        : 'bg-white text-[#056340] ring-1 ring-[#E5D9C8] group-hover:bg-[#E7F4EE]'
-                    }`}
-                  >
-                    <Icon className="h-4 w-4" />
-                  </span>
+        {/* Scroll-Driven 12-Column Storyline: Left Auto-Opening Chapters + Right Sticky Crossfade Stage */}
+        <div className="mt-10 grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-10">
+          {/* Left: Vertical Progress Spine + 6 Auto-Expanding Scroll Chapters */}
+          <div className="relative lg:col-span-5 lg:py-4">
+            {/* Subtle Vertical Progress Line (Desktop) */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-10 left-[21px] top-10 hidden w-0.5 bg-[#EAE0D3] sm:block"
+            >
+              <div
+                className="w-full rounded-full bg-[#056340] transition-all duration-500 ease-out"
+                style={{ height: `${progressPercent}%` }}
+              />
+            </div>
 
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className={`text-[11px] font-bold tracking-wide tabular-nums ${
-                          isSelected ? 'text-[#E8C478]' : 'text-[#A03315]'
+            <div className="space-y-4 lg:space-y-7">
+              {FARM_JOURNEY_STAGES.map((stage, idx) => {
+                const Icon = stage.icon;
+                const isSelected = idx === activeIdx;
+                const isPassed = idx < activeIdx;
+
+                return (
+                  <div
+                    key={stage.step}
+                    ref={(el) => {
+                      stageRefs.current[idx] = el;
+                    }}
+                    className="relative sm:pl-12"
+                  >
+                    {/* Timeline Node Dot */}
+                    <span
+                      aria-hidden="true"
+                      className={`absolute left-[11px] top-6 z-10 hidden h-[22px] w-[22px] items-center justify-center rounded-full border-2 transition-all duration-300 sm:flex ${
+                        isSelected
+                          ? 'scale-110 border-[#00422B] bg-[#00422B] text-[#E8C478] shadow-sm'
+                          : isPassed
+                            ? 'border-[#056340] bg-[#056340] text-white'
+                            : 'border-[#D9CCB9] bg-white text-[#7A7066]'
+                      }`}
+                    >
+                      {isPassed ? (
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                      ) : (
+                        <span className="h-2 w-2 rounded-full bg-current" />
+                      )}
+                    </span>
+
+                    <div
+                      className={`overflow-hidden rounded-2xl border transition-all duration-300 ${
+                        isSelected
+                          ? 'border-[#00422B] bg-[#00422B] text-white shadow-[0_18px_42px_-20px_rgba(0,66,43,0.55)]'
+                          : 'border-[#EAE0D3] bg-[#FAF7F1] text-[#161514] hover:border-[#056340]/45 hover:bg-white'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        aria-expanded={isSelected}
+                        onClick={() => selectStage(idx, true)}
+                        className="flex w-full items-start gap-3.5 p-4 text-left sm:p-5"
+                      >
+                        <span
+                          className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition ${
+                            isSelected
+                              ? 'bg-[#E8C478] text-[#003321]'
+                              : isPassed
+                                ? 'bg-[#E7F4EE] text-[#056340]'
+                                : 'bg-white text-[#056340] ring-1 ring-[#E5D9C8]'
+                          }`}
+                        >
+                          <Icon className="h-4 w-4" />
+                        </span>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`text-[11px] font-bold tracking-wide tabular-nums ${
+                                isSelected ? 'text-[#E8C478]' : 'text-[#A03315]'
+                              }`}
+                            >
+                              {stage.step} · {stage.time}
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                isSelected
+                                  ? 'bg-white/15 text-[#F7E8C8]'
+                                  : isPassed
+                                    ? 'bg-[#E7F4EE] text-[#056340]'
+                                    : 'bg-white/80 text-[#6D6358]'
+                              }`}
+                            >
+                              {isSelected ? 'Active' : isPassed ? 'Done' : `Step ${idx + 1}`}
+                            </span>
+                          </div>
+                          <h3
+                            className={`mt-0.5 font-display text-lg font-medium leading-snug sm:text-[19px] ${
+                              isSelected ? 'text-white' : 'text-[#00422B]'
+                            }`}
+                          >
+                            {stage.title}
+                          </h3>
+                          <p
+                            className={`mt-1 text-xs leading-relaxed ${
+                              isSelected ? 'text-emerald-100/90' : 'text-[#5A4E44]'
+                            }`}
+                          >
+                            {stage.summary}
+                          </p>
+                        </div>
+                      </button>
+
+                      {/* Smooth One-by-One Auto-Opening Drawer Content */}
+                      <div
+                        className={`grid transition-[grid-template-rows,opacity] duration-500 ease-out ${
+                          isSelected ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
                         }`}
                       >
-                        {stage.step} · {stage.time}
-                      </span>
+                        <div className="overflow-hidden">
+                          <div className="space-y-3.5 border-t border-white/15 px-4 pb-5 pt-4 sm:px-5">
+                            {/* Mobile Inline Photo (Desktop shows sticky cinema card on right) */}
+                            <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-[#002819] lg:hidden">
+                              <img
+                                src={resolvePublicAsset(stage.image)}
+                                alt={stage.imageAlt}
+                                className="h-full w-full object-cover"
+                              />
+                            </div>
+
+                            <p className="text-xs leading-relaxed text-emerald-50/90">
+                              {stage.detail}
+                            </p>
+
+                            <ul className="space-y-1.5 text-xs font-medium text-[#F7E8C8]">
+                              {stage.highlights.map((item) => (
+                                <li key={item} className="flex items-start gap-2">
+                                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#E8C478]" />
+                                  <span className="leading-snug text-emerald-50/95">{item}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        </div>
+                      </div>
                     </div>
-                    <h3
-                      className={`mt-0.5 font-display text-lg font-medium leading-snug ${
-                        isSelected ? 'text-white' : 'text-[#00422B]'
-                      }`}
-                    >
-                      {stage.title}
-                    </h3>
-                    <p
-                      className={`mt-1 line-clamp-2 text-xs leading-relaxed ${
-                        isSelected ? 'text-emerald-100/85' : 'text-[#5A4E44]'
-                      }`}
-                    >
-                      {stage.summary}
-                    </p>
                   </div>
-                </button>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
 
-          {/* Right: Sticky Editorial Visual Story Card */}
-          <div className="lg:sticky lg:top-24 lg:col-span-7">
-            <article className="overflow-hidden rounded-3xl border border-[#E5D9C8] bg-[#FAF7F1] shadow-[0_18px_46px_-26px_rgba(35,26,19,0.2)]">
-              <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#ECE3D5]">
-                <img
-                  key={current.image}
-                  src={resolvePublicAsset(current.image)}
-                  alt={current.imageAlt}
-                  className="h-full w-full object-cover object-center transition duration-500"
-                />
+          {/* Right: Desktop Sticky Cinema Stage with Smooth Pre-Loaded Crossfade */}
+          <div className="hidden lg:sticky lg:top-24 lg:col-span-7 lg:block">
+            <article className="overflow-hidden rounded-3xl border border-[#E5D9C8] bg-[#FAF7F1] shadow-[0_20px_50px_-26px_rgba(35,26,19,0.22)]">
+              {/* Pre-Mounted Crossfade Image Stack (Zero Flash Between Stages) */}
+              <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#182921]">
+                {FARM_JOURNEY_STAGES.map((stage, idx) => (
+                  <img
+                    key={stage.step}
+                    src={resolvePublicAsset(stage.image)}
+                    alt={stage.imageAlt}
+                    className={`absolute inset-0 h-full w-full object-cover object-center transition-all duration-700 ease-out ${
+                      idx === activeIdx
+                        ? 'scale-100 opacity-100'
+                        : 'pointer-events-none scale-[1.03] opacity-0'
+                    }`}
+                  />
+                ))}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#161514]/80 via-[#161514]/25 to-transparent"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#161514]/85 via-[#161514]/30 to-transparent"
                 />
-                <div className="absolute bottom-4 left-4 right-4 flex flex-wrap items-center justify-between gap-2">
+                <div className="absolute bottom-4 left-5 right-5 flex items-center justify-between gap-3">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-black/45 px-3.5 py-1.5 text-xs font-bold text-[#E8C478] backdrop-blur-md">
                     <ActiveIcon className="h-3.5 w-3.5" />
                     Stage {current.step} · {current.time}
                   </span>
-                  <span className="rounded-full bg-white/90 px-3 py-1 text-[11px] font-bold text-[#00422B] backdrop-blur-sm">
+                  <span className="rounded-full bg-white/95 px-3 py-1 text-[11px] font-bold tabular-nums text-[#00422B] backdrop-blur-sm">
                     {activeIdx + 1} of {FARM_JOURNEY_STAGES.length}
                   </span>
                 </div>
               </div>
 
-              <div className="space-y-4 p-6 sm:p-8">
-                <h3 className="oh-editorial-heading text-2xl sm:text-3xl">{current.title}</h3>
+              {/* Smooth Stage Progress Bar */}
+              <div className="h-1 w-full bg-[#EAE0D3]">
+                <div
+                  className="h-full bg-[#056340] transition-all duration-500 ease-out"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
+
+              <div className="space-y-4 p-7 xl:p-8">
+                <h3 className="oh-editorial-heading text-3xl leading-tight">{current.title}</h3>
                 <p className="text-sm leading-relaxed text-[#4A4038]">{current.detail}</p>
 
-                <ul className="space-y-2 border-y border-[#E2D4C1] py-4 text-[13px] font-medium text-[#1E352B]">
+                <ul className="grid grid-cols-1 gap-2 border-y border-[#E2D4C1] py-4 text-[13px] font-medium text-[#1E352B]">
                   {current.highlights.map((item) => (
                     <li key={item} className="flex items-start gap-2.5">
                       <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#056340]" />
@@ -475,21 +640,17 @@ export function FarmToDoorstepTimeline() {
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() =>
-                        setActiveIdx(
-                          (idx) => (idx - 1 + FARM_JOURNEY_STAGES.length) % FARM_JOURNEY_STAGES.length,
-                        )
-                      }
-                      className="rounded-full border border-[#D8C8B4] bg-white px-4 py-2 text-xs font-bold text-[#00422B] transition hover:border-[#056340] hover:bg-[#056340] hover:text-white"
+                      disabled={activeIdx === 0}
+                      onClick={() => selectStage(activeIdx - 1, true)}
+                      className="rounded-full border border-[#D8C8B4] bg-white px-4 py-2 text-xs font-bold text-[#00422B] transition hover:border-[#056340] hover:bg-[#056340] hover:text-white disabled:opacity-40"
                     >
                       Previous Stage
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
-                        setActiveIdx((idx) => (idx + 1) % FARM_JOURNEY_STAGES.length)
-                      }
-                      className="rounded-full bg-[#00422B] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#056340]"
+                      disabled={activeIdx === FARM_JOURNEY_STAGES.length - 1}
+                      onClick={() => selectStage(activeIdx + 1, true)}
+                      className="rounded-full bg-[#00422B] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#056340] disabled:opacity-40"
                     >
                       Next Stage
                     </button>
