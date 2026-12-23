@@ -188,6 +188,46 @@ export function formatCompactInrFromMinor(amountMinor: number): string {
     : `${sign}₹${rupeesFormatted}.${String(paise).padStart(2, '0')}`;
 }
 
+const SHORT_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+const SHORT_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const;
+
+/**
+ * Formats an IST calendar date string ("YYYY-MM-DD") into a clean customer-friendly
+ * label such as "Thu, 24 Dec 2026" deterministically using UTC date math.
+ */
+export function formatHumanDateIst(ymd: string): string {
+  const match = ymd.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return ymd;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return ymd;
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  if (
+    dt.getUTCFullYear() !== year ||
+    dt.getUTCMonth() !== month - 1 ||
+    dt.getUTCDate() !== day
+  ) {
+    return ymd;
+  }
+  const weekday = SHORT_WEEKDAYS[dt.getUTCDay()];
+  const monthLabel = SHORT_MONTHS[month - 1];
+  return `${weekday}, ${day} ${monthLabel} ${year}`;
+}
+
 /**
  * Formats operational cutoff hour/minute (or 24h strings like "19:00 IST")
  * into crisp 12-hour customer-friendly time such as "7:00 PM" or "7:00 PM IST".

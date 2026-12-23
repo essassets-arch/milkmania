@@ -7,6 +7,7 @@ import {
   filterAndSortProducts,
   formatCompactInrFromMinor,
   formatCutoffTime12h,
+  formatHumanDateIst,
   pickCrossSellProducts,
   resolveProductDisplayImage,
 } from '../storefront-helpers';
@@ -235,5 +236,12 @@ describe('storefront-helpers', () => {
     expect(formatCompactInrFromMinor(9905)).toBe('₹99.05');
     expect(formatCompactInrFromMinor(0)).toBe('₹0');
     expect(formatCompactInrFromMinor(-5000)).toBe('-₹50');
+  });
+
+  it('formats YYYY-MM-DD calendar strings into deterministic human-readable IST dates', () => {
+    expect(formatHumanDateIst('2026-12-24')).toBe('Thu, 24 Dec 2026');
+    expect(formatHumanDateIst('2026-01-01')).toBe('Thu, 1 Jan 2026');
+    expect(formatHumanDateIst('2026-02-30')).toBe('2026-02-30');
+    expect(formatHumanDateIst('invalid')).toBe('invalid');
   });
 });
