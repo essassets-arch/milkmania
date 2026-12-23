@@ -881,74 +881,75 @@ export function WherePurityMeetsCareSection({
                   onToggleWishlist={onToggleWishlist}
                   onAdd={onAddToCart}
                   onAdjust={onAdjustCart}
+                  imageAspectClass={tabProducts.length === 1 ? 'aspect-[16/10.5]' : 'aspect-[4/3.4]'}
                 />
               ))}
             </div>
 
             {/* Refined Editorial Harvest Companion Card — Horizontal Feature (1 item) / Vertical Feature (2 items) */}
             {tabProducts.length === 1 ? (
-              <div className="relative overflow-hidden rounded-3xl border border-[#EAE0D3] bg-[#FAF7F1] shadow-[0_2px_20px_rgba(35,26,19,0.05)] lg:col-span-8">
+              <div className="relative overflow-hidden rounded-3xl border border-[#E5D9C8] bg-[#FAF7F1] shadow-[0_12px_36px_-24px_rgba(35,26,19,0.16)] lg:col-span-8">
                 <div className="grid h-full grid-cols-1 md:grid-cols-12">
-                  <div className="flex flex-col justify-between gap-6 p-6 sm:p-8 lg:p-9 md:col-span-7">
-                    <div className="space-y-4">
-                      <div className="space-y-2.5">
-                        <h3 className="oh-editorial-heading text-[26px] leading-[1.14] sm:text-[32px]">
-                          Crafted Fresh in Small Batches Every Morning
-                        </h3>
-                        <p className="text-sm leading-relaxed text-[#4A4038]">
-                          From dawn hand-milking on our Gir pastures to slow bilona churning and
-                          rapid 4°C chilling — every bottle and jar leaves our farm fresh daily.
-                        </p>
-                      </div>
-
-                      {/* 3-Metric Farm Craft Proof Strip */}
-                      <div className="grid grid-cols-3 gap-2.5 pt-1">
-                        {[
-                          { value: '4:30 AM', label: 'Dawn Milking' },
-                          { value: '4°C Cold', label: 'Farm Chilled' },
-                          { value: '100% A2', label: 'Pure Gir Herd' },
-                        ].map((stat) => (
-                          <div
-                            key={stat.label}
-                            className="rounded-2xl border border-[#E8DEC9] bg-white/90 px-3 py-2.5"
-                          >
-                            <p className="text-sm font-extrabold tabular-nums text-[#00422B]">
-                              {stat.value}
-                            </p>
-                            <p className="mt-0.5 text-[11px] font-medium text-[#52463D]">
-                              {stat.label}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-
-                      <ul className="space-y-2.5 pt-1 text-[13px] font-semibold text-[#00422B]">
-                        {[
-                          '100% single-origin indigenous Gir farm dairy',
-                          'Zero synthetic preservatives, colours, or middlemen',
-                          'Delivered chilled straight to your doorstep before breakfast',
-                        ].map((item) => (
-                          <li key={item} className="flex items-start gap-2.5">
-                            <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#E7F4EE] text-[#056340]">
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                            </span>
-                            <span className="leading-snug">{item}</span>
-                          </li>
-                        ))}
-                      </ul>
+                  <div className="flex flex-col justify-center gap-5 p-6 sm:p-8 lg:p-9 md:col-span-7">
+                    <div className="space-y-2.5">
+                      <h3 className="oh-editorial-heading text-[26px] leading-[1.14] sm:text-[31px]">
+                        Crafted Fresh in Small Batches Every Morning
+                      </h3>
+                      <p className="text-[13.5px] leading-relaxed text-[#4A4038]">
+                        From dawn hand-milking on our Gir pastures to slow bilona churning and
+                        rapid 4°C chilling — every bottle and jar leaves our farm fresh daily.
+                      </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-3 border-t border-[#E8DEC9] pt-5">
+                    {/* Hairline-Divided Editorial Craft Strip */}
+                    <div className="grid grid-cols-3 divide-x divide-[#E2D4C1] border-y border-[#E2D4C1] py-3.5">
+                      {[
+                        { value: '4:30 AM', label: 'Dawn Milking' },
+                        { value: '4°C Cold', label: 'Farm Chilled' },
+                        { value: '100% A2', label: 'Pure Gir Herd' },
+                      ].map((stat, idx) => (
+                        <div
+                          key={stat.label}
+                          className={
+                            idx === 0 ? 'pr-3' : idx === 1 ? 'px-3 sm:px-4' : 'pl-3 sm:pl-4'
+                          }
+                        >
+                          <p className="text-[15px] font-extrabold tracking-tight tabular-nums text-[#00422B] sm:text-base">
+                            {stat.value}
+                          </p>
+                          <p className="mt-0.5 text-[11px] font-medium text-[#5A4E44]">
+                            {stat.label}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+
+                    <ul className="space-y-2 text-[13px] font-medium text-[#1E352B]">
+                      {[
+                        '100% single-origin indigenous Gir farm dairy',
+                        'Zero synthetic preservatives, colours, or middlemen',
+                        'Delivered chilled straight to your doorstep before breakfast',
+                      ].map((item) => (
+                        <li key={item} className="flex items-start gap-2.5">
+                          <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#E7F4EE] text-[#056340]">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                          </span>
+                          <span className="leading-snug">{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+
+                    <div className="flex flex-wrap items-center gap-3 pt-1">
                       <Link
                         href="/milk-plan"
-                        className="btn-terra inline-flex min-h-[42px] items-center gap-2 rounded-full px-5 py-2.5 text-xs font-bold shadow-sm"
+                        className="btn-terra inline-flex min-h-[44px] items-center gap-2 rounded-full px-6 py-2.5 text-xs font-bold shadow-sm"
                       >
                         Start Daily A2 Milk
                         <ArrowRight className="h-3.5 w-3.5" />
                       </Link>
                       <Link
                         href="/shop"
-                        className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-[#056340] bg-white px-5 py-2.5 text-xs font-bold text-[#056340] transition hover:bg-[#056340] hover:text-white"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[#056340]/45 bg-white px-5 py-2.5 text-xs font-bold text-[#056340] transition hover:border-[#056340] hover:bg-[#056340] hover:text-white"
                       >
                         Explore Full Store
                       </Link>
@@ -956,14 +957,14 @@ export function WherePurityMeetsCareSection({
                   </div>
 
                   {/* Height-locked full-bleed farm photography (never stretches grid row) */}
-                  <div className="relative min-h-[250px] overflow-hidden bg-[#ECE3D5] md:col-span-5 md:min-h-0">
+                  <div className="relative min-h-[240px] overflow-hidden bg-[#ECE3D5] md:col-span-5 md:min-h-0">
                     <img
                       src={resolvePublicAsset('/images/farm-purity-story.jpg')}
                       alt="Organic HILLS fresh farm harvest and A2 bilona ghee"
                       className="h-full w-full object-cover object-center md:absolute md:inset-0"
                     />
                     <div
-                      className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#161514]/75 via-[#161514]/25 to-transparent"
+                      className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#161514]/75 via-[#161514]/20 to-transparent"
                       aria-hidden="true"
                     />
                     <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between gap-2 rounded-2xl border border-white/20 bg-black/35 px-3.5 py-2.5 text-white backdrop-blur-md">
@@ -981,7 +982,7 @@ export function WherePurityMeetsCareSection({
                 </div>
               </div>
             ) : (
-              <div className="flex h-full flex-col overflow-hidden rounded-3xl border border-[#EAE0D3] bg-[#FAF7F1] shadow-[0_2px_20px_rgba(35,26,19,0.05)] lg:col-span-5">
+              <div className="flex h-full flex-col overflow-hidden rounded-3xl border border-[#E5D9C8] bg-[#FAF7F1] shadow-[0_12px_36px_-24px_rgba(35,26,19,0.16)] lg:col-span-5">
                 <div className="relative h-52 w-full shrink-0 overflow-hidden bg-[#ECE3D5]">
                   <img
                     src={resolvePublicAsset('/images/farm-purity-story.jpg')}
@@ -998,36 +999,34 @@ export function WherePurityMeetsCareSection({
                   </span>
                 </div>
 
-                <div className="flex flex-1 flex-col justify-between gap-5 p-6">
-                  <div className="space-y-3">
-                    <h3 className="oh-editorial-heading text-2xl leading-tight">
-                      Crafted Fresh in Small Batches Every Morning
-                    </h3>
-                    <ul className="space-y-2 pt-1 text-xs font-semibold text-[#00422B]">
-                      {[
-                        '100% single-origin indigenous Gir farm dairy',
-                        'Zero synthetic preservatives, colours, or middlemen',
-                        'Delivered chilled straight to your doorstep',
-                      ].map((item) => (
-                        <li key={item} className="flex items-start gap-2">
-                          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#056340]" />
-                          <span className="leading-snug">{item}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
+                <div className="flex flex-1 flex-col justify-center gap-4 p-6">
+                  <h3 className="oh-editorial-heading text-2xl leading-tight">
+                    Crafted Fresh in Small Batches Every Morning
+                  </h3>
+                  <ul className="space-y-2 border-y border-[#E2D4C1] py-3.5 text-xs font-medium text-[#1E352B]">
+                    {[
+                      '100% single-origin indigenous Gir farm dairy',
+                      'Zero synthetic preservatives, colours, or middlemen',
+                      'Delivered chilled straight to your doorstep',
+                    ].map((item) => (
+                      <li key={item} className="flex items-start gap-2">
+                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#056340]" />
+                        <span className="leading-snug">{item}</span>
+                      </li>
+                    ))}
+                  </ul>
 
-                  <div className="flex flex-wrap items-center gap-2.5 border-t border-[#E8DEC9] pt-4">
+                  <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
                     <Link
                       href="/milk-plan"
-                      className="btn-terra inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold shadow-sm"
+                      className="btn-terra inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold shadow-sm"
                     >
                       Start Daily A2 Milk
                       <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
                     <Link
                       href="/shop"
-                      className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-[#056340] bg-white px-4 py-2 text-xs font-bold text-[#056340] transition hover:bg-[#056340] hover:text-white"
+                      className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full border border-[#056340]/45 bg-white px-4 py-2 text-xs font-bold text-[#056340] transition hover:border-[#056340] hover:bg-[#056340] hover:text-white"
                     >
                       Full Store
                     </Link>

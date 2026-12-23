@@ -172,6 +172,23 @@ export function computeFreeDeliveryProgress(
 }
 
 /**
+ * Formats integer paise into clean customer-facing INR without trailing `.00`
+ * on whole-rupee amounts (e.g. 420000 -> "₹4,200", 14333 -> "₹143.33").
+ * Uses strictly integer paise arithmetic — zero floating-point currency math.
+ */
+export function formatCompactInrFromMinor(amountMinor: number): string {
+  const safeMinor = Number.isFinite(amountMinor) ? Math.round(amountMinor) : 0;
+  const sign = safeMinor < 0 ? '-' : '';
+  const absMinor = Math.abs(safeMinor);
+  const rupees = Math.floor(absMinor / 100);
+  const paise = absMinor % 100;
+  const rupeesFormatted = rupees.toLocaleString('en-IN');
+  return paise === 0
+    ? `${sign}₹${rupeesFormatted}`
+    : `${sign}₹${rupeesFormatted}.${String(paise).padStart(2, '0')}`;
+}
+
+/**
  * Formats operational cutoff hour/minute (or 24h strings like "19:00 IST")
  * into crisp 12-hour customer-friendly time such as "7:00 PM" or "7:00 PM IST".
  */

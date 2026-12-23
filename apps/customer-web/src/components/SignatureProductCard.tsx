@@ -2,9 +2,8 @@
 
 import React from 'react';
 import { Eye, Heart, Minus, Plus, ShoppingBag, Star } from 'lucide-react';
-import { formatInrFromMinor } from '@milkmania/shared';
 import type { PublicCatalogProduct } from '@/lib/store-api';
-import { resolveProductDisplayImage } from '@/lib/storefront-helpers';
+import { formatCompactInrFromMinor, resolveProductDisplayImage } from '@/lib/storefront-helpers';
 
 export function SignatureProductCard({
   product,
@@ -15,6 +14,7 @@ export function SignatureProductCard({
   onAdd,
   onAdjust,
   className = '',
+  imageAspectClass = 'aspect-[4/3.4]',
 }: {
   product: PublicCatalogProduct;
   qty: number;
@@ -24,6 +24,7 @@ export function SignatureProductCard({
   onAdd: (product: PublicCatalogProduct) => void;
   onAdjust: (productId: string, delta: number) => void;
   className?: string;
+  imageAspectClass?: string;
 }) {
   const imgSrc = resolveProductDisplayImage(product);
   const savingsMinor =
@@ -38,7 +39,7 @@ export function SignatureProductCard({
     >
       <div>
         {/* Clean Editorial Studio Product Frame */}
-        <div className="relative aspect-[4/3.4] w-full overflow-hidden bg-[#F2EBE1]">
+        <div className={`relative ${imageAspectClass} w-full overflow-hidden bg-[#F2EBE1]`}>
           <button
             type="button"
             onClick={() => onOpenDetail(product)}
@@ -133,11 +134,11 @@ export function SignatureProductCard({
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EFE7DC] pt-2.5">
             <div className="flex items-baseline gap-1.5">
               <span className="text-lg font-extrabold tabular-nums text-[#161514]">
-                {product.priceFormatted}
+                {formatCompactInrFromMinor(product.priceMinor)}
               </span>
               {product.mrpMinor && product.mrpMinor > product.priceMinor ? (
                 <span className="text-xs font-medium tabular-nums text-[#4A443E] line-through">
-                  {product.mrpFormatted}
+                  {formatCompactInrFromMinor(product.mrpMinor)}
                 </span>
               ) : null}
             </div>
@@ -147,7 +148,7 @@ export function SignatureProductCard({
               </span>
             ) : savingsMinor > 0 ? (
               <span className="rounded-md bg-[#E7F4EE] px-2 py-0.5 text-[10px] font-bold text-[#056340]">
-                Save {formatInrFromMinor(savingsMinor)}
+                Save {formatCompactInrFromMinor(savingsMinor)}
               </span>
             ) : null}
           </div>
@@ -157,7 +158,7 @@ export function SignatureProductCard({
               {product.minOrderQty > 1 ? `Min ${product.minOrderQty} packs` : ''}
               {product.minOrderQty > 1 && product.minOrderAmountMinor > 0 ? ' · ' : ''}
               {product.minOrderAmountMinor > 0
-                ? `Min order ${formatInrFromMinor(product.minOrderAmountMinor)}`
+                ? `Min order ${formatCompactInrFromMinor(product.minOrderAmountMinor)}`
                 : ''}
             </p>
           ) : null}

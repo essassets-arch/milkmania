@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { formatInrFromMinor, STORE_TRANSLATIONS, type StoreLocale } from '@milkmania/shared';
 import { resolveStoreMediaUrl } from '@/lib/env';
-import { resolveProductDisplayImage } from '@/lib/storefront-helpers';
+import { formatCompactInrFromMinor, resolveProductDisplayImage } from '@/lib/storefront-helpers';
 import {
   storeApi,
   type PrepaidPackOfferPublic,
@@ -70,176 +70,225 @@ export function PrepaidSaverPacksSection({
     }
   };
 
+  const gridClass =
+    packs.length === 1
+      ? 'mx-auto grid max-w-xl grid-cols-1 gap-6'
+      : packs.length === 2
+        ? 'mx-auto grid max-w-5xl grid-cols-1 gap-6 md:grid-cols-2 lg:gap-7'
+        : 'grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3';
+
   return (
-    <section id="prepaid-packs" className="space-y-6">
+    <div id="prepaid-packs" className="space-y-8">
       <div className="mx-auto max-w-2xl text-center">
         <h2 className="oh-editorial-heading text-3xl sm:text-4xl">{t.prepaidPacksTitle}</h2>
+        <p className="mt-2.5 text-sm leading-relaxed text-[#52463D]">{t.prepaidPacksSub}</p>
       </div>
 
       {errorMsg ? (
-        <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-hills-danger">
+        <div className="mx-auto max-w-5xl rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-hills-danger">
           {errorMsg}
         </div>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+      <div className={gridClass}>
         {packs.map((pack, idx) => {
           const isFeatured = idx === 0;
+          const offerPrice = formatCompactInrFromMinor(pack.offerPriceMinor);
+          const regularPrice = formatCompactInrFromMinor(pack.regularPriceMinor);
+          const savingsAmount = formatCompactInrFromMinor(pack.savingsMinor);
+          const effectiveRate = formatCompactInrFromMinor(pack.effectiveUnitPriceMinor);
+
           return (
-            <div
+            <article
               key={pack.id}
-              className={`relative flex flex-col justify-between overflow-hidden rounded-3xl border p-6 transition duration-300 hover:-translate-y-0.5 hover:shadow-elevated sm:p-7 ${
+              className={`relative flex flex-col justify-between overflow-hidden rounded-[28px] border transition-all duration-300 hover:-translate-y-1 ${
                 isFeatured
-                  ? 'border-[#00422B] bg-gradient-to-br from-[#00422B] via-[#056340] to-[#00422B] text-white shadow-elevated'
-                  : 'border-[#E2D4C3] bg-white text-[#161514] shadow-soft hover:border-[#A03315]/45'
+                  ? 'border-[#0D5239] bg-gradient-to-br from-[#003F29] via-[#013422] to-[#002618] text-white shadow-[0_24px_54px_-24px_rgba(0,45,28,0.58)] ring-1 ring-[#E8C478]/20'
+                  : 'border-[#E2D4C3] bg-white text-[#161514] shadow-[0_16px_40px_-24px_rgba(35,26,19,0.16)] hover:border-[#056340]/45 hover:shadow-[0_22px_48px_-24px_rgba(35,26,19,0.22)]'
               }`}
             >
-              <div>
-                <div className="flex items-start justify-between gap-3">
-                  <div>
+              {/* Subtle Ambient Corner Warmth */}
+              <div
+                aria-hidden="true"
+                className={`pointer-events-none absolute -right-16 -top-16 h-52 w-52 rounded-full ${
+                  isFeatured ? 'bg-[#E8C478]/12 blur-3xl' : 'bg-[#FAF2E4] blur-2xl'
+                }`}
+              />
+
+              <div className="relative z-10 flex flex-1 flex-col justify-between p-6 sm:p-8">
+                <div>
+                  {/* Single Balanced Top Badge & Savings Row */}
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
                     <span
-                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider ${
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.12em] ${
                         isFeatured
-                          ? 'bg-[#FFF0E0] text-[#A03315]'
+                          ? 'bg-[#F7E8C8] text-[#003321]'
                           : 'bg-[#E7F4EE] text-[#056340]'
                       }`}
                     >
                       <Sparkles className="h-3 w-3" />
                       {pack.badgeText || (isFeatured ? 'Most Popular' : 'Family Saver')}
                     </span>
-                    <h3
-                      className={`mt-3 font-display text-2xl font-medium italic sm:text-3xl ${
-                        isFeatured ? 'text-white' : 'text-[#056340]'
-                      }`}
-                    >
-                      {pack.title}
-                    </h3>
-                    {pack.subtitle ? (
-                      <p
-                        className={`mt-1 text-xs leading-relaxed ${
-                          isFeatured ? 'text-emerald-100/90' : 'text-[#727373]'
-                        }`}
-                      >
-                        {pack.subtitle}
-                      </p>
-                    ) : null}
-                  </div>
 
-                  {pack.savingsMinor > 0 ? (
-                    <div
-                      className={`shrink-0 rounded-2xl px-3.5 py-2 text-center shadow-sm ${
-                        isFeatured
-                          ? 'bg-[#E8C478] text-[#003321]'
-                          : 'bg-[#A03315] text-white'
-                      }`}
-                    >
-                      <p className="text-[9px] font-extrabold uppercase tracking-wider opacity-90">
-                        {t.saveLabel}
-                      </p>
-                      <p className="text-base font-black tabular-nums">{pack.savingsFormatted}</p>
-                    </div>
-                  ) : null}
-                </div>
-
-                <div
-                  className={`mt-5 grid grid-cols-3 gap-2 rounded-2xl p-3.5 text-center ${
-                    isFeatured
-                      ? 'border border-white/15 bg-white/10 backdrop-blur-sm'
-                      : 'border border-[#EAE0D3] bg-[#FAF7F1]'
-                  }`}
-                >
-                  <div>
-                    <p
-                      className={`text-[10px] font-semibold uppercase ${
-                        isFeatured ? 'text-emerald-100/80' : 'text-[#727373]'
-                      }`}
-                    >
-                      Milk Included
-                    </p>
-                    <p className="mt-0.5 text-sm font-extrabold tabular-nums">
-                      {pack.litresIncluded} Litres
-                    </p>
-                  </div>
-                  <div>
-                    <p
-                      className={`text-[10px] font-semibold uppercase ${
-                        isFeatured ? 'text-emerald-100/80' : 'text-[#727373]'
-                      }`}
-                    >
-                      Effective Rate
-                    </p>
-                    <p
-                      className={`mt-0.5 text-sm font-extrabold tabular-nums ${
-                        isFeatured ? 'text-[#FFF0E0]' : 'text-[#056340]'
-                      }`}
-                    >
-                      {pack.effectiveUnitPriceFormatted}/L
-                    </p>
-                  </div>
-                  <div>
-                    <p
-                      className={`text-[10px] font-semibold uppercase ${
-                        isFeatured ? 'text-emerald-100/80' : 'text-[#727373]'
-                      }`}
-                    >
-                      Wallet Credit
-                    </p>
-                    <p className="mt-0.5 text-sm font-extrabold tabular-nums">
-                      {pack.regularPriceFormatted}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div
-                className={`mt-5 flex flex-wrap items-center justify-between gap-3 border-t pt-4 ${
-                  isFeatured ? 'border-white/15' : 'border-[#E8D9C6]'
-                }`}
-              >
-                <div>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-black tabular-nums">
-                      {pack.offerPriceFormatted}
-                    </span>
                     {pack.savingsMinor > 0 ? (
                       <span
-                        className={`text-sm font-semibold line-through tabular-nums ${
-                          isFeatured ? 'text-emerald-100/60' : 'text-[#727373]'
+                        className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-bold tracking-wide tabular-nums ${
+                          isFeatured
+                            ? 'border border-[#E8C478]/35 bg-[#E8C478]/15 text-[#F7E8C8]'
+                            : 'border border-[#A03315]/20 bg-[#FFF4EE] text-[#A03315]'
                         }`}
                       >
-                        {pack.regularPriceFormatted}
+                        {t.saveLabel} {savingsAmount}
                       </span>
                     ) : null}
                   </div>
-                  <p
-                    className={`text-[11px] font-medium ${
-                      isFeatured ? 'text-emerald-100' : 'text-[#056340]'
+
+                  {/* Pack Title & Concise Note */}
+                  <h3
+                    className={`mt-5 font-display text-[26px] font-medium italic leading-[1.15] sm:text-[30px] ${
+                      isFeatured ? 'text-white' : 'text-[#00422B]'
                     }`}
                   >
-                    Instant {pack.regularPriceFormatted} wallet value · Valid {pack.validityDays}{' '}
-                    days
-                  </p>
+                    {pack.title}
+                  </h3>
+                  {pack.subtitle ? (
+                    <p
+                      className={`mt-1.5 text-[13px] leading-relaxed ${
+                        isFeatured ? 'text-emerald-100/80' : 'text-[#5C534A]'
+                      }`}
+                    >
+                      {pack.subtitle}
+                    </p>
+                  ) : null}
+
+                  {/* Clean Hero Price Block */}
+                  <div className="mt-5 flex flex-wrap items-baseline gap-x-2.5 gap-y-1.5">
+                    <span className="text-[36px] font-extrabold leading-none tracking-tight tabular-nums sm:text-[40px]">
+                      {offerPrice}
+                    </span>
+                    {pack.savingsMinor > 0 ? (
+                      <span
+                        className={`text-base font-medium line-through tabular-nums ${
+                          isFeatured ? 'text-emerald-100/55' : 'text-[#7A7066]'
+                        }`}
+                      >
+                        {regularPrice}
+                      </span>
+                    ) : null}
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${
+                        isFeatured
+                          ? 'bg-white/10 text-[#F7E8C8]'
+                          : 'bg-[#E7F4EE] text-[#056340]'
+                      }`}
+                    >
+                      {effectiveRate}/L effective
+                    </span>
+                  </div>
+
+                  {/* Hairline-Divided 3-Metric Editorial Strip */}
+                  <div
+                    className={`mt-6 grid grid-cols-3 divide-x border-y py-4 ${
+                      isFeatured
+                        ? 'divide-white/15 border-white/15'
+                        : 'divide-[#EAE0D3] border-[#EAE0D3]'
+                    }`}
+                  >
+                    <div className="pr-3">
+                      <p
+                        className={`text-[10px] font-semibold uppercase tracking-wider ${
+                          isFeatured ? 'text-emerald-100/70' : 'text-[#6D6358]'
+                        }`}
+                      >
+                        Milk Value
+                      </p>
+                      <p className="mt-1 text-sm font-extrabold tabular-nums sm:text-[15px]">
+                        {pack.litresIncluded} Litres
+                      </p>
+                    </div>
+                    <div className="px-3 sm:px-4">
+                      <p
+                        className={`text-[10px] font-semibold uppercase tracking-wider ${
+                          isFeatured ? 'text-emerald-100/70' : 'text-[#6D6358]'
+                        }`}
+                      >
+                        Wallet Credit
+                      </p>
+                      <p
+                        className={`mt-1 text-sm font-extrabold tabular-nums sm:text-[15px] ${
+                          isFeatured ? 'text-[#F7E8C8]' : 'text-[#056340]'
+                        }`}
+                      >
+                        {regularPrice}
+                      </p>
+                    </div>
+                    <div className="pl-3 sm:pl-4">
+                      <p
+                        className={`text-[10px] font-semibold uppercase tracking-wider ${
+                          isFeatured ? 'text-emerald-100/70' : 'text-[#6D6358]'
+                        }`}
+                      >
+                        Validity
+                      </p>
+                      <p className="mt-1 text-sm font-extrabold tabular-nums sm:text-[15px]">
+                        {pack.validityDays} Days
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Concise Customer Assurance Points */}
+                  <ul
+                    className={`mt-5 space-y-2 text-[13px] ${
+                      isFeatured ? 'text-emerald-50/90' : 'text-[#3A3530]'
+                    }`}
+                  >
+                    <li className="flex items-start gap-2.5">
+                      <CheckCircle2
+                        className={`mt-0.5 h-4 w-4 shrink-0 ${
+                          isFeatured ? 'text-[#E8C478]' : 'text-[#056340]'
+                        }`}
+                      />
+                      <span>Instant {regularPrice} wallet credit added immediately</span>
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <CheckCircle2
+                        className={`mt-0.5 h-4 w-4 shrink-0 ${
+                          isFeatured ? 'text-[#E8C478]' : 'text-[#056340]'
+                        }`}
+                      />
+                      <span>Use across daily A2 milk deliveries &amp; fresh farm store</span>
+                    </li>
+                  </ul>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={buyingId === pack.id}
-                  onClick={() => void handleBuy(pack)}
-                  className={`inline-flex items-center gap-2 rounded-full px-6 py-2.5 text-xs font-extrabold shadow-soft transition disabled:opacity-60 sm:text-sm ${
-                    isFeatured
-                      ? 'bg-[#FFF0E0] text-[#A03315] hover:bg-white'
-                      : 'btn-terra'
-                  }`}
-                >
-                  <Wallet className="h-4 w-4" />
-                  {buyingId === pack.id ? 'Activating...' : t.buyPack}
-                </button>
+                {/* Full-Width Bottom-Aligned Primary CTA */}
+                <div className="mt-7">
+                  <button
+                    type="button"
+                    disabled={buyingId === pack.id}
+                    onClick={() => void handleBuy(pack)}
+                    className={`group/btn inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-extrabold shadow-sm transition disabled:opacity-60 ${
+                      isFeatured
+                        ? 'bg-[#F7E8C8] text-[#003321] hover:bg-white'
+                        : 'btn-terra'
+                    }`}
+                  >
+                    <Wallet className="h-4 w-4" />
+                    <span>{buyingId === pack.id ? 'Activating...' : t.buyPack}</span>
+                    <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover/btn:translate-x-0.5" />
+                  </button>
+                </div>
               </div>
-            </div>
+            </article>
           );
         })}
       </div>
-    </section>
+
+      <p className="mx-auto max-w-2xl text-center text-xs font-medium text-[#5E544A]">
+        Zero hidden fees · Unused wallet balance stays safely in your account · Pause or adjust
+        deliveries anytime.
+      </p>
+    </div>
   );
 }
 

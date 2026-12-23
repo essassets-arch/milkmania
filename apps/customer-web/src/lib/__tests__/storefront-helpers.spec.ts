@@ -5,6 +5,7 @@ import {
   computeBundleSummary,
   computeFreeDeliveryProgress,
   filterAndSortProducts,
+  formatCompactInrFromMinor,
   formatCutoffTime12h,
   pickCrossSellProducts,
   resolveProductDisplayImage,
@@ -223,5 +224,16 @@ describe('storefront-helpers', () => {
 
     const live = buildImpactProofStats(scenarios[2]!);
     expect(live.map((s) => s.value)).toEqual(['6', '4', '6', '4', '2', '7:00 PM']);
+  });
+
+  it('formats integer paise into clean INR strings without noisy .00 decimals on whole rupees', () => {
+    expect(formatCompactInrFromMinor(420000)).toBe('₹4,200');
+    expect(formatCompactInrFromMinor(450000)).toBe('₹4,500');
+    expect(formatCompactInrFromMinor(85000)).toBe('₹850');
+    expect(formatCompactInrFromMinor(14000)).toBe('₹140');
+    expect(formatCompactInrFromMinor(14333)).toBe('₹143.33');
+    expect(formatCompactInrFromMinor(9905)).toBe('₹99.05');
+    expect(formatCompactInrFromMinor(0)).toBe('₹0');
+    expect(formatCompactInrFromMinor(-5000)).toBe('-₹50');
   });
 });
