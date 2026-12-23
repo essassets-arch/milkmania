@@ -612,7 +612,7 @@ export function WayOfLifeCategoryGrid({
       title: 'A2 Bilona Ghee & Dairy',
       caption: 'Whole A2 curd hand-churned with wooden bilona in small batches for pure aroma.',
       href: '/shop?category=DAIRY',
-      image: resolvePublicAsset('/images/hero-ghee-banner.jpg'),
+      image: resolvePublicAsset('/images/product-a2-ghee.jpg'),
       cta: 'Shop A2 Dairy',
     },
   ];

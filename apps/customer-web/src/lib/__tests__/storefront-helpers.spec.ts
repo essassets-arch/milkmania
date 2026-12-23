@@ -153,7 +153,7 @@ describe('storefront-helpers', () => {
   it('resolves smart studio fallback imagery when a product has no uploaded imageUrl', () => {
     expect(
       resolveProductDisplayImage({ name: 'Pure A2 Gir Cow Ghee', category: 'DAIRY', imageUrl: null }),
-    ).toContain('/images/hero-ghee-banner.jpg');
+    ).toContain('/images/product-a2-ghee.jpg');
     expect(
       resolveProductDisplayImage({ name: 'Organic Tomatoes', category: 'VEGETABLES', imageUrl: null }),
     ).toContain('/images/cat-vegetables.jpg');

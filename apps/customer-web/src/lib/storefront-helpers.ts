@@ -13,7 +13,7 @@ export function resolveProductDisplayImage(
 
   const lowerName = product.name.toLowerCase();
   if (/ghee|bilona|makkhan|butter/.test(lowerName)) {
-    return resolvePublicAsset('/images/hero-ghee-banner.jpg');
+    return resolvePublicAsset('/images/product-a2-ghee.jpg');
   }
   if (/milk|doodh|pouch|can/.test(lowerName)) {
     return resolvePublicAsset('/images/milk-doorstep-delivery.jpg');
@@ -25,7 +25,7 @@ export function resolveProductDisplayImage(
     return resolvePublicAsset('/images/cat-fruits.jpg');
   }
   if (product.category === 'DAIRY') {
-    return resolvePublicAsset('/images/hero-ghee-banner.jpg');
+    return resolvePublicAsset('/images/product-a2-ghee.jpg');
   }
   return resolvePublicAsset('/images/farm-purity-story.jpg');
 }
