@@ -60,7 +60,7 @@ export function PrepaidSaverPacksSection({
     try {
       const res = await storeApi.purchasePrepaidPack(pack.id);
       onPurchased(
-        `ðŸŽ‰ ${pack.title} activated! ${res.creditedValueFormatted} credited to your wallet (You saved ${res.savingsFormatted}!).`,
+        `${pack.title} activated! ${res.creditedValueFormatted} credited to your wallet (You saved ${res.savingsFormatted}!).`,
         res.newBalanceMinor,
       );
     } catch (err) {
@@ -91,7 +91,7 @@ export function PrepaidSaverPacksSection({
               className={`relative flex flex-col justify-between overflow-hidden rounded-3xl border p-6 transition duration-300 hover:-translate-y-0.5 hover:shadow-elevated sm:p-7 ${
                 isFeatured
                   ? 'border-[#00422B] bg-gradient-to-br from-[#00422B] via-[#056340] to-[#00422B] text-white shadow-elevated'
-                  : 'border-[#A03315]/60 bg-white text-[#101010] shadow-soft'
+                  : 'border-[#E2D4C3] bg-white text-[#161514] shadow-soft hover:border-[#A03315]/45'
               }`}
             >
               <div>
@@ -129,7 +129,7 @@ export function PrepaidSaverPacksSection({
                     <div
                       className={`shrink-0 rounded-2xl px-3.5 py-2 text-center shadow-sm ${
                         isFeatured
-                          ? 'bg-white/15 text-[#FFF0E0] ring-1 ring-white/25'
+                          ? 'bg-[#E8C478] text-[#003321]'
                           : 'bg-[#A03315] text-white'
                       }`}
                     >
@@ -145,7 +145,7 @@ export function PrepaidSaverPacksSection({
                   className={`mt-5 grid grid-cols-3 gap-2 rounded-2xl p-3.5 text-center ${
                     isFeatured
                       ? 'border border-white/15 bg-white/10 backdrop-blur-sm'
-                      : 'border border-[#E8D9C6] bg-[#FFFFF0]'
+                      : 'border border-[#EAE0D3] bg-[#FAF7F1]'
                   }`}
                 >
                   <div>
@@ -216,7 +216,7 @@ export function PrepaidSaverPacksSection({
                       isFeatured ? 'text-emerald-100' : 'text-[#056340]'
                     }`}
                   >
-                    Instant {pack.regularPriceFormatted} wallet value Â· Valid {pack.validityDays}{' '}
+                    Instant {pack.regularPriceFormatted} wallet value · Valid {pack.validityDays}{' '}
                     days
                   </p>
                 </div>
@@ -319,14 +319,14 @@ export function ProductDetailModal({
       title: 'Description & Farm Craft',
       body:
         product.description ||
-        `Freshly harvested ${product.name} sourced directly from our Organic HILLSâ„¢ partner farms with zero middlemen or preservatives.`,
+        `Freshly harvested ${product.name} sourced directly from our Organic HILLS™ partner farms with zero middlemen or preservatives.`,
     },
     {
       id: 'PURITY',
       title: 'Purity & Nutrition',
       body:
         product.nutritionInfo ??
-        '100% Pure Organic Farm Produce Â· Lab-Checked Purity Â· Zero Chemical Preservatives or Adulterants.',
+        '100% Pure Organic Farm Produce · Lab-Checked Purity · Zero Chemical Preservatives or Adulterants.',
     },
     {
       id: 'DELIVERY',
@@ -434,18 +434,18 @@ export function ProductDetailModal({
                   {product.unitLabel}
                 </span>
                 <span className="text-xs font-semibold text-[#056340]">
-                  {product.stockQty > 0 ? 'â— In Stock' : 'Currently Sold Out'}
+                  {product.stockQty > 0 ? '● In Stock' : 'Currently Sold Out'}
                 </span>
               </div>
 
               {/* Green Triangle Highlights */}
               <div className="grid grid-cols-1 gap-1.5 rounded-2xl bg-[#FFFFF0] p-3.5 text-xs sm:grid-cols-2">
                 <p className="flex items-start gap-1.5 font-semibold text-[#101010]">
-                  <span className="text-[#056340]">â–¸</span>
+                  <span className="text-[#056340]">▸</span>
                   <span>Single-origin farm batch</span>
                 </p>
                 <p className="flex items-start gap-1.5 font-semibold text-[#101010]">
-                  <span className="text-[#056340]">â–¸</span>
+                  <span className="text-[#056340]">▸</span>
                   <span>
                     {product.shelfLifeDays
                       ? `Fresh up to ${product.shelfLifeDays} days`
@@ -453,11 +453,11 @@ export function ProductDetailModal({
                   </span>
                 </p>
                 <p className="flex items-start gap-1.5 font-semibold text-[#101010]">
-                  <span className="text-[#056340]">â–¸</span>
+                  <span className="text-[#056340]">▸</span>
                   <span>Free delivery above {formatInrFromMinor(freeDeliveryThresholdMinor)}</span>
                 </p>
                 <p className="flex items-start gap-1.5 font-semibold text-[#101010]">
-                  <span className="text-[#056340]">â–¸</span>
+                  <span className="text-[#056340]">▸</span>
                   <span>Easy replacement guarantee</span>
                 </p>
               </div>
@@ -476,7 +476,7 @@ export function ProductDetailModal({
                         <Minus className="h-4 w-4" />
                       </button>
                       <span className="text-sm font-extrabold tabular-nums text-[#00422B]">
-                        {cartQty} in Basket Â· {formatInrFromMinor(product.priceMinor * cartQty)}
+                        {cartQty} in Basket · {formatInrFromMinor(product.priceMinor * cartQty)}
                       </span>
                       <button
                         type="button"
@@ -496,7 +496,7 @@ export function ProductDetailModal({
                       }}
                       className="btn-terra min-h-[46px] flex-1 rounded-full px-6 py-3 text-sm font-bold shadow-soft"
                     >
-                      Add To Cart Â· {product.priceFormatted}
+                      Add To Cart · {product.priceFormatted}
                     </button>
                   )}
                   {product.isSubscriptionEligible ? (
@@ -514,7 +514,7 @@ export function ProductDetailModal({
                 <div className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 p-3.5">
                   <p className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
                     <Bell className="h-4 w-4" />
-                    Fresh batch coming soon â€” Get a WhatsApp alert!
+                    Fresh batch coming soon — Get a WhatsApp alert!
                   </p>
                   {notifyDone ? (
                     <p className="flex items-center gap-1.5 text-xs font-bold text-[#056340]">
@@ -575,7 +575,7 @@ export function ProductDetailModal({
                     <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
                     <span className="text-xs font-extrabold text-[#101010]">
                       {productReviewSummary && productReviewSummary.totalCount > 0
-                        ? `${productReviewSummary.averageRating.toFixed(1)} Â· ${productReviewSummary.totalCount} ${productReviewSummary.totalCount === 1 ? 'review' : 'reviews'}`
+                        ? `${productReviewSummary.averageRating.toFixed(1)} · ${productReviewSummary.totalCount} ${productReviewSummary.totalCount === 1 ? 'review' : 'reviews'}`
                         : 'Customer Reviews'}
                     </span>
                   </div>
@@ -644,7 +644,7 @@ export function ProductDetailModal({
                             {rev.adminReply ? (
                               <div className="rounded-lg border border-[#056340]/20 bg-[#E7F4EE] px-2.5 py-1.5 text-[11px]">
                                 <span className="font-bold text-[#00422B]">
-                                  Organic HILLSâ„¢ Reply:{' '}
+                                  Organic HILLS™ Reply:{' '}
                                 </span>
                                 <span className="text-[#4E4C4A]">{rev.adminReply}</span>
                               </div>
@@ -673,7 +673,7 @@ export function ProductDetailModal({
             <div className="flex items-center justify-center gap-2 border-t border-[#E8D9C6] pt-3 text-[11px] font-semibold text-[#727373]">
               <ShieldCheck className="h-3.5 w-3.5 text-[#056340]" />
               <span>Pure Gir Farm Quality</span>
-              <span>Â·</span>
+              <span>·</span>
               <Truck className="h-3.5 w-3.5 text-[#A03315]" />
               <span>Doorstep Morning Delivery</span>
             </div>

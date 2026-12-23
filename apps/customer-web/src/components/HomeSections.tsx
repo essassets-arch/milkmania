@@ -1921,10 +1921,22 @@ export function VoicesCustomerStoryCarousel({ reviews }: { reviews: PublicReview
   useEffect(() => {
     if (stories.length <= 1) return;
     const timer = window.setTimeout(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       setIdx((prev) => (prev + 1) % stories.length);
-    }, 6200);
+    }, 2000);
     return () => window.clearTimeout(timer);
   }, [stories.length, activeIdx]);
+
+  useEffect(() => {
+    if (stories.length <= 1) return;
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        setIdx((prev) => (prev + 1) % stories.length);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [stories.length]);
 
   const current = stories[activeIdx] ?? FALLBACK_VOICES[0];
   if (!current) return null;
@@ -1938,12 +1950,13 @@ export function VoicesCustomerStoryCarousel({ reviews }: { reviews: PublicReview
           </h2>
         </div>
 
-        <div className="mt-9 overflow-hidden rounded-3xl border border-[#EAE0D3] bg-white shadow-elevated lg:grid lg:grid-cols-12">
-          <div className="relative lg:col-span-5">
+        <div className="mt-9 overflow-hidden rounded-3xl border border-[#EAE0D3] bg-white shadow-elevated lg:grid lg:min-h-[360px] lg:grid-cols-12">
+          <div className="relative h-[260px] overflow-hidden bg-[#ECE3D5] sm:h-[320px] lg:col-span-5 lg:h-full">
             <img
+              key={`photo-${current.id}`}
               src={current.photoUrl}
               alt={current.author}
-              className="h-full min-h-[260px] max-h-[400px] w-full object-cover transition-all duration-500"
+              className="animate-fade-up h-full w-full object-cover lg:absolute lg:inset-0"
             />
           </div>
 
@@ -1953,7 +1966,7 @@ export function VoicesCustomerStoryCarousel({ reviews }: { reviews: PublicReview
               aria-hidden="true"
             />
 
-            <div className="relative space-y-5">
+            <div key={`story-${current.id}`} className="animate-fade-up relative min-h-[120px] space-y-5">
               <div className="flex items-center gap-1 text-[#D49A2A]">
                 {[1, 2, 3, 4, 5].map((star) => (
                   <Star
@@ -1968,7 +1981,7 @@ export function VoicesCustomerStoryCarousel({ reviews }: { reviews: PublicReview
             </div>
 
             <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#EFE7DC] pt-5">
-              <div>
+              <div key={`author-${current.id}`} className="animate-fade-up">
                 <p className="text-sm font-bold text-[#161514]">{current.author}</p>
                 <p className="text-xs font-medium text-[#3F3A35]">{current.subtitle}</p>
               </div>
