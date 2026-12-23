@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ArrowRight, Leaf, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowRight, ShieldCheck } from 'lucide-react';
 import { resolvePublicAsset } from '@/lib/env';
 import { formatCutoffTime12h } from '@/lib/storefront-helpers';
 import { useStore } from '@/components/StoreContext';
@@ -24,10 +24,6 @@ export default function AboutUsPage() {
       <section className="relative w-full overflow-hidden bg-[#FAF7F1]">
         <div className="mx-auto grid max-w-[1380px] grid-cols-1 items-center gap-8 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-12 lg:gap-12">
           <div className="space-y-5 lg:col-span-6">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#056340]/20 bg-white px-3.5 py-1 text-xs font-bold text-[#056340]">
-              <Leaf className="h-3.5 w-3.5" />
-              || सर्वे संतु निरामया || · Our Farm Story
-            </span>
             <h1 className="oh-editorial-heading text-3xl leading-[1.15] sm:text-5xl">
               Pure Indian Dairy, Born on Open Pastures — Never a Factory
             </h1>
@@ -83,10 +79,6 @@ export default function AboutUsPage() {
           </div>
 
           <div className="order-1 space-y-5 lg:order-2 lg:col-span-6">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#A03315] shadow-sm">
-              <Sparkles className="h-3.5 w-3.5" />
-              Traditional Craftsmanship
-            </span>
             <h2 className="oh-editorial-heading text-3xl sm:text-4xl">
               The Timeless Discipline of Vedic Bilona
             </h2>

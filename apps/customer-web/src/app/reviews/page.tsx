@@ -13,7 +13,6 @@ import {
   Package,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   Star,
   X,
 } from 'lucide-react';
@@ -266,10 +265,6 @@ function ReviewsPageContent() {
         <section className="rounded-4xl border border-hills-border bg-white p-6 shadow-soft sm:p-8">
           <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
             <div className="space-y-2.5">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-hills-green-soft px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-hills-forest">
-                <Sparkles className="h-3.5 w-3.5 text-hills-green" />
-                Verified Customer Community
-              </span>
               <h1 className="font-display text-3xl font-bold text-hills-text sm:text-4xl">
                 Customer Reviews &amp; Stories
               </h1>

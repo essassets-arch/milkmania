@@ -11,7 +11,6 @@ import {
   RefreshCw,
   Search,
   Send,
-  ShieldCheck,
 } from 'lucide-react';
 import { getTodayIst } from '@milkmania/shared';
 import { storeApi, type FaqItemPublic } from '@/lib/store-api';
@@ -177,11 +176,7 @@ export default function SupportAndPoliciesPage() {
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-hills-green-soft px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-hills-forest">
-            <ShieldCheck className="h-3.5 w-3.5 text-hills-green" />
-            Customer Care &amp; Transparency
-          </span>
-          <h1 className="mt-2 font-display text-2xl font-bold text-hills-text sm:text-3xl">
+          <h1 className="font-display text-2xl font-bold text-hills-text sm:text-3xl">
             Help Desk, Monthly Bills &amp; Rules
           </h1>
           <p className="mt-1 text-xs text-hills-secondary sm:text-sm">

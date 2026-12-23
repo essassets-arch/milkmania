@@ -6,7 +6,6 @@ import { useSearchParams } from 'next/navigation';
 import {
   ArrowRight,
   Heart,
-  Leaf,
   Search,
   SlidersHorizontal,
   Sparkles,
@@ -100,11 +99,7 @@ function ShopCatalogInner() {
       {/* Warm Ivory Collection Header */}
       <section className="w-full border-b border-[#E8D9C6] bg-[#FFFFF0] py-10 sm:py-14">
         <div className="mx-auto max-w-[1380px] px-4 text-center sm:px-6">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#056340]/20 bg-white px-3.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#056340]">
-            <Leaf className="h-3.5 w-3.5" />
-            Direct Farm Store · Zero Middlemen
-          </span>
-          <h1 className="oh-editorial-heading mt-3 text-3xl sm:text-5xl">
+          <h1 className="oh-editorial-heading text-3xl sm:text-5xl">
             {selectedCategory === 'DAIRY'
               ? 'Pure A2 Bilona Ghee & Dairy'
               : selectedCategory === 'VEGETABLES'

@@ -13,7 +13,6 @@ import {
   PlayCircle,
   Save,
   Sparkles,
-  Sunrise,
   Trash2,
 } from 'lucide-react';
 import {
@@ -340,10 +339,6 @@ export default function MilkPlanPage() {
 
         <div className="relative z-10 flex flex-col justify-between gap-5 p-6 sm:p-8 md:flex-row md:items-center">
           <div className="max-w-xl space-y-2.5">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-amber-200 backdrop-blur-sm">
-              <Sunrise className="h-3.5 w-3.5" />
-              Morning Milk Subscription
-            </span>
             <h1 className="font-display text-2xl font-bold leading-tight sm:text-4xl">
               Daily Milk Calendar
             </h1>

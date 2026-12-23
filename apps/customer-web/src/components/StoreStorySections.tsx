@@ -8,12 +8,10 @@ import {
   ChevronDown,
   Clock,
   Droplets,
-  Headphones,
   Leaf,
   MapPin,
   ReceiptText,
   ShieldCheck,
-  Sparkles,
   Sunrise,
   ThermometerSnowflake,
 } from 'lucide-react';
@@ -84,11 +82,7 @@ export function HowDailyMilkWorksSection({ cutoffLabel }: { cutoffLabel: string 
     <section className="rounded-3xl border border-[#E8D9C6] bg-white p-6 shadow-soft sm:p-8 lg:p-10">
       <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
         <div className="max-w-xl">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E7F4EE] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#056340]">
-            <Sparkles className="h-3.5 w-3.5 text-[#056340]" />
-            Effortless Morning Ritual
-          </span>
-          <h2 className="oh-editorial-heading mt-2 text-2xl sm:text-3xl">
+          <h2 className="oh-editorial-heading text-2xl sm:text-3xl">
             How Your Daily Farm Milk Works
           </h2>
           <p className="mt-1.5 text-sm text-[#727373]">
@@ -179,11 +173,7 @@ export function FarmPurityPromiseSection() {
         </div>
 
         <div className="p-6 sm:p-8 lg:col-span-7 lg:p-10">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#A03315] shadow-sm">
-            <Leaf className="h-3.5 w-3.5 text-[#056340]" />
-            Our Farm Purity Promise
-          </span>
-          <h2 className="oh-editorial-heading mt-2.5 text-2xl sm:text-4xl">
+          <h2 className="oh-editorial-heading text-2xl sm:text-4xl">
             From Open Pastures to Your Kitchen Table
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-[#4E4C4A]">
@@ -285,11 +275,7 @@ export function HomeFaqAccordion({
         />
 
         <div className="relative space-y-6">
-          <div className="space-y-2.5">
-            <p className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-[#E8C478]">
-              <Headphones className="h-3.5 w-3.5" />
-              Help &amp; Support
-            </p>
+          <div>
             <h2 className="font-display text-3xl font-medium italic leading-[1.12] tracking-tight text-white sm:text-4xl">
               Frequently Asked Questions
             </h2>

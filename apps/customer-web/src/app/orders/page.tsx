@@ -331,10 +331,7 @@ export default function OrdersAndWalletPage() {
     <StoreShell mainClassName="mx-auto w-full max-w-5xl flex-1 px-3 py-5 sm:px-4 sm:py-8 space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-hills-cream px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-hills-brown">
-            Personal Account Hub
-          </span>
-          <h1 className="mt-2 font-display text-2xl font-bold text-hills-text sm:text-3xl">
+          <h1 className="font-display text-2xl font-bold text-hills-text sm:text-3xl">
             My Orders &amp; Wallet
           </h1>
           <p className="mt-1 text-xs text-hills-secondary sm:text-sm">

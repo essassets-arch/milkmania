@@ -170,10 +170,6 @@ export default function DeliveryAreasPage() {
       {/* Header Banner */}
       <section className="w-full border-b border-[#E8D9C6] bg-[#FFFFF0] py-12 sm:py-16">
         <div className="mx-auto max-w-3xl space-y-3 px-4 text-center sm:px-6">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#056340]/20 bg-white px-3.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#056340]">
-            <MapPin className="h-3.5 w-3.5" />
-            Morning Route Coverage
-          </span>
           <h1 className="oh-editorial-heading text-3xl sm:text-5xl">
             Check Your Morning Delivery Area
           </h1>

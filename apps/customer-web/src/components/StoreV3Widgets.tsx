@@ -73,11 +73,7 @@ export function PrepaidSaverPacksSection({
   return (
     <section id="prepaid-packs" className="space-y-6">
       <div className="mx-auto max-w-2xl text-center">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FDF2EE] px-3.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#A03315]">
-          <Sparkles className="h-3.5 w-3.5" />
-          Smart Family Savings
-        </span>
-        <h2 className="oh-editorial-heading mt-2 text-3xl sm:text-4xl">{t.prepaidPacksTitle}</h2>
+        <h2 className="oh-editorial-heading text-3xl sm:text-4xl">{t.prepaidPacksTitle}</h2>
       </div>
 
       {errorMsg ? (
