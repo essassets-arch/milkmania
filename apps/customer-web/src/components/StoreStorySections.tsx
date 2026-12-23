@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -235,6 +235,29 @@ export function HomeFaqAccordion({
   }, [items, activeCategory]);
 
   const [openId, setOpenId] = useState<string | null>(items[0]?.id ?? null);
+  const hoverTimerRef = useRef<number | null>(null);
+
+  const clearHoverTimer = () => {
+    if (hoverTimerRef.current !== null) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => clearHoverTimer();
+  }, []);
+
+  const handleCardPointerEnter = (
+    e: React.PointerEvent<HTMLDivElement>,
+    faqId: string,
+  ) => {
+    if (e.pointerType !== 'mouse') return;
+    clearHoverTimer();
+    hoverTimerRef.current = window.setTimeout(() => {
+      setOpenId(faqId);
+    }, 75);
+  };
 
   // Sync open item when real catalog FAQs hydrate or category changes
   useEffect(() => {
@@ -357,21 +380,26 @@ export function HomeFaqAccordion({
             return (
               <div
                 key={faq.id}
-                className={`overflow-hidden rounded-2xl border transition-all duration-200 ${
+                onPointerEnter={(e) => handleCardPointerEnter(e, faq.id)}
+                onPointerLeave={clearHoverTimer}
+                className={`overflow-hidden rounded-2xl border transition-all duration-300 ease-out motion-reduce:transition-none ${
                   isOpen
                     ? 'border-[#056340]/40 border-l-[3.5px] border-l-[#056340] bg-[#FAF7F1] shadow-[0_8px_24px_-12px_rgba(0,66,43,0.16)]'
-                    : 'border-[#E6DDD2] bg-white shadow-[0_2px_10px_rgba(35,26,19,0.03)] hover:border-[#C2AB91]'
+                    : 'border-[#E6DDD2] bg-white shadow-[0_2px_10px_rgba(35,26,19,0.03)] hover:border-[#056340]/35 hover:bg-[#FAF7F1]/60'
                 }`}
               >
                 <button
                   type="button"
                   aria-expanded={isOpen}
-                  onClick={() => setOpenId(isOpen ? null : faq.id)}
-                  className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left sm:px-6 sm:py-5"
+                  onClick={() => {
+                    clearHoverTimer();
+                    setOpenId(isOpen ? null : faq.id);
+                  }}
+                  className="flex w-full cursor-pointer items-center justify-between gap-4 px-5 py-4 text-left sm:px-6 sm:py-5"
                 >
                   <div className="flex items-start gap-3.5">
                     <span
-                      className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-display text-xs font-semibold italic transition ${
+                      className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-display text-xs font-semibold italic transition-colors duration-200 ${
                         isOpen
                           ? 'bg-[#00422B] text-[#E8C478]'
                           : 'bg-[#F6EDE4] text-[#A03315]'
@@ -391,7 +419,7 @@ export function HomeFaqAccordion({
                     </div>
                   </div>
                   <span
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-all duration-200 ${
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-all duration-300 ease-out motion-reduce:transition-none ${
                       isOpen
                         ? 'rotate-180 bg-[#00422B] text-white'
                         : 'border border-[#E5D9CA] bg-[#FAF7F1] text-[#00422B]'
@@ -400,11 +428,17 @@ export function HomeFaqAccordion({
                     <ChevronDown className="h-4 w-4" />
                   </span>
                 </button>
-                {isOpen ? (
-                  <div className="border-t border-[#E6DDD2]/80 px-5 pb-5 pt-3.5 text-[13px] font-medium leading-relaxed text-[#2F2B27] sm:pl-[62px] sm:pr-6 sm:text-sm">
-                    {faq.answer}
+                <div
+                  className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${
+                    isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                  }`}
+                >
+                  <div className="overflow-hidden">
+                    <div className="border-t border-[#E6DDD2]/80 px-5 pb-5 pt-3.5 text-[13px] font-medium leading-relaxed text-[#2F2B27] sm:pl-[62px] sm:pr-6 sm:text-sm">
+                      {faq.answer}
+                    </div>
                   </div>
-                ) : null}
+                </div>
               </div>
             );
           })}

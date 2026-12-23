@@ -46,6 +46,18 @@ export default function SupportAndPoliciesPage() {
   const [faqs, setFaqs] = useState<FaqItemPublic[]>([]);
   const [faqQuery, setFaqQuery] = useState('');
   const [openFaqId, setOpenFaqId] = useState<string | null>(null);
+  const faqHoverTimerRef = useRef<number | null>(null);
+
+  const clearFaqHoverTimer = () => {
+    if (faqHoverTimerRef.current !== null) {
+      window.clearTimeout(faqHoverTimerRef.current);
+      faqHoverTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => clearFaqHoverTimer();
+  }, []);
 
   // Monthly PDF download state
   const [month, setMonth] = useState(() => getTodayIst().slice(0, 7));
@@ -465,13 +477,28 @@ export default function SupportAndPoliciesPage() {
               return (
                 <div
                   key={faq.id}
-                  className="rounded-2xl border border-hills-border bg-white shadow-soft overflow-hidden"
+                  onPointerEnter={(e) => {
+                    if (e.pointerType !== 'mouse') return;
+                    clearFaqHoverTimer();
+                    faqHoverTimerRef.current = window.setTimeout(() => {
+                      setOpenFaqId(faq.id);
+                    }, 75);
+                  }}
+                  onPointerLeave={clearFaqHoverTimer}
+                  className={`overflow-hidden rounded-2xl border shadow-soft transition-all duration-300 ease-out motion-reduce:transition-none ${
+                    isOpen
+                      ? 'border-[#056340]/40 border-l-[3.5px] border-l-[#056340] bg-[#FAF7F1]'
+                      : 'border-hills-border bg-white hover:border-[#056340]/35'
+                  }`}
                 >
                   <button
                     type="button"
                     aria-expanded={isOpen}
-                    onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
-                    className="flex w-full items-start justify-between gap-3 px-5 py-4 text-left"
+                    onClick={() => {
+                      clearFaqHoverTimer();
+                      setOpenFaqId(isOpen ? null : faq.id);
+                    }}
+                    className="flex w-full cursor-pointer items-start justify-between gap-3 px-5 py-4 text-left"
                   >
                     <div>
                       <span className="inline-block rounded-full bg-hills-green-soft px-2 py-0.5 text-[10px] font-extrabold text-hills-forest">
@@ -480,16 +507,22 @@ export default function SupportAndPoliciesPage() {
                       <h3 className="mt-1 text-sm font-bold text-hills-text">{faq.question}</h3>
                     </div>
                     <ChevronDown
-                      className={`mt-1 h-4 w-4 shrink-0 text-hills-muted transition-transform ${
+                      className={`mt-1 h-4 w-4 shrink-0 text-hills-muted transition-transform duration-300 ${
                         isOpen ? 'rotate-180 text-hills-green' : ''
                       }`}
                     />
                   </button>
-                  {isOpen ? (
-                    <div className="border-t border-hills-border/70 px-5 pb-4 pt-3 text-xs leading-relaxed text-hills-secondary">
-                      {faq.answer}
+                  <div
+                    className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${
+                      isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                    }`}
+                  >
+                    <div className="overflow-hidden">
+                      <div className="border-t border-hills-border/70 px-5 pb-4 pt-3 text-xs leading-relaxed text-hills-secondary">
+                        {faq.answer}
+                      </div>
                     </div>
-                  ) : null}
+                  </div>
                 </div>
               );
             })}
