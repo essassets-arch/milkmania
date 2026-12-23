@@ -194,43 +194,43 @@ export function PrepaidSaverPacksSection({
                         : 'divide-[#EAE0D3] border-[#EAE0D3]'
                     }`}
                   >
-                    <div className="pr-3">
+                    <div className="pr-2 sm:pr-3">
                       <p
-                        className={`text-[10px] font-semibold uppercase tracking-wider ${
+                        className={`text-[9.5px] font-semibold uppercase tracking-wider sm:text-[10px] ${
                           isFeatured ? 'text-emerald-100/70' : 'text-[#6D6358]'
                         }`}
                       >
                         Milk Value
                       </p>
-                      <p className="mt-1 text-sm font-extrabold tabular-nums sm:text-[15px]">
+                      <p className="mt-1 text-[13px] font-extrabold tabular-nums sm:text-[15px]">
                         {pack.litresIncluded} Litres
                       </p>
                     </div>
-                    <div className="px-3 sm:px-4">
+                    <div className="px-2 sm:px-4">
                       <p
-                        className={`text-[10px] font-semibold uppercase tracking-wider ${
+                        className={`text-[9.5px] font-semibold uppercase tracking-wider sm:text-[10px] ${
                           isFeatured ? 'text-emerald-100/70' : 'text-[#6D6358]'
                         }`}
                       >
                         Wallet Credit
                       </p>
                       <p
-                        className={`mt-1 text-sm font-extrabold tabular-nums sm:text-[15px] ${
+                        className={`mt-1 text-[13px] font-extrabold tabular-nums sm:text-[15px] ${
                           isFeatured ? 'text-[#F7E8C8]' : 'text-[#056340]'
                         }`}
                       >
                         {regularPrice}
                       </p>
                     </div>
-                    <div className="pl-3 sm:pl-4">
+                    <div className="pl-2 sm:pl-4">
                       <p
-                        className={`text-[10px] font-semibold uppercase tracking-wider ${
+                        className={`text-[9.5px] font-semibold uppercase tracking-wider sm:text-[10px] ${
                           isFeatured ? 'text-emerald-100/70' : 'text-[#6D6358]'
                         }`}
                       >
                         Validity
                       </p>
-                      <p className="mt-1 text-sm font-extrabold tabular-nums sm:text-[15px]">
+                      <p className="mt-1 text-[13px] font-extrabold tabular-nums sm:text-[15px]">
                         {pack.validityDays} Days
                       </p>
                     </div>

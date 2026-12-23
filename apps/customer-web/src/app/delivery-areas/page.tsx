@@ -187,47 +187,47 @@ export default function DeliveryAreasPage() {
           </div>
 
           {/* Live Route Coverage Strip */}
-          <div className="mx-auto mt-6 grid max-w-4xl grid-cols-2 divide-y divide-[#E4D8C7] rounded-2xl border border-[#E4D8C7] bg-white/90 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-            <div className="flex items-center gap-2.5 px-4 py-3">
+          <div className="mx-auto mt-6 grid max-w-4xl grid-cols-2 overflow-hidden rounded-2xl border border-[#E4D8C7] bg-white/90 sm:grid-cols-4">
+            <div className="flex items-center gap-2 px-3 py-3 sm:gap-2.5 sm:px-4">
               <MapPin className="h-4 w-4 shrink-0 text-[#A03315]" />
-              <div>
+              <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#6D6358]">
                   Active Routes
                 </p>
-                <p className="text-xs font-extrabold tabular-nums text-[#00422B]">
+                <p className="truncate text-xs font-extrabold tabular-nums text-[#00422B]">
                   {liveStats ? `${liveStats.serviceableAreas} Delivery Areas` : 'Expanding Daily'}
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2.5 border-l border-[#E4D8C7] px-4 py-3 sm:border-l-0">
+            <div className="flex items-center gap-2 border-l border-[#E4D8C7] px-3 py-3 sm:gap-2.5 sm:px-4">
               <Compass className="h-4 w-4 shrink-0 text-[#056340]" />
-              <div>
+              <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#6D6358]">
                   Covered Pincodes
                 </p>
-                <p className="text-xs font-extrabold tabular-nums text-[#00422B]">
+                <p className="truncate text-xs font-extrabold tabular-nums text-[#00422B]">
                   {liveStats
                     ? `${liveStats.serviceablePincodes} Active Pincodes`
                     : 'Check Below'}
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2.5 px-4 py-3">
+            <div className="flex items-center gap-2 border-t border-[#E4D8C7] px-3 py-3 sm:gap-2.5 sm:border-l sm:border-t-0 sm:px-4">
               <Sunrise className="h-4 w-4 shrink-0 text-[#A03315]" />
-              <div>
+              <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#6D6358]">
                   Drop Window
                 </p>
-                <p className="text-xs font-extrabold text-[#00422B]">5:30 AM – 7:30 AM</p>
+                <p className="truncate text-xs font-extrabold text-[#00422B]">5:30 AM – 7:30 AM</p>
               </div>
             </div>
-            <div className="flex items-center gap-2.5 border-l border-[#E4D8C7] px-4 py-3 sm:border-l-0">
+            <div className="flex items-center gap-2 border-l border-t border-[#E4D8C7] px-3 py-3 sm:gap-2.5 sm:border-t-0 sm:px-4">
               <Clock className="h-4 w-4 shrink-0 text-[#056340]" />
-              <div>
+              <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#6D6358]">
                   Daily Cutoff
                 </p>
-                <p className="text-xs font-extrabold text-[#00422B]">{cutoffWithIst}</p>
+                <p className="truncate text-xs font-extrabold text-[#00422B]">{cutoffWithIst}</p>
               </div>
             </div>
           </div>
@@ -283,7 +283,7 @@ export default function DeliveryAreasPage() {
                   type="button"
                   disabled={locating}
                   onClick={handleDetectGps}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[#056340]/45 bg-[#E7F4EE] px-4 py-2 text-xs font-bold text-[#00422B] transition hover:border-[#056340] hover:bg-[#056340] hover:text-white disabled:opacity-55"
+                  className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-full border border-[#056340]/45 bg-[#E7F4EE] px-4 py-2 text-xs font-bold text-[#00422B] transition hover:border-[#056340] hover:bg-[#056340] hover:text-white disabled:opacity-55 sm:w-auto"
                 >
                   <LocateFixed className="h-3.5 w-3.5" />
                   {locating ? 'Detecting Location...' : 'Pin My Current Location'}

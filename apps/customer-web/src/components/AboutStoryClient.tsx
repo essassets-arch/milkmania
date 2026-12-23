@@ -276,17 +276,17 @@ export function AboutHeroVideo({ cutoffShort }: { cutoffShort: string }) {
               tankers or held in warehouses.
             </p>
 
-            <div className="flex flex-wrap items-center gap-3 pt-1">
+            <div className="flex flex-col gap-2.5 pt-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
               <Link
                 href="/milk-plan"
-                className="btn-terra inline-flex min-h-[48px] items-center gap-2 rounded-full px-6 py-3 text-sm font-bold shadow-elevated"
+                className="btn-terra inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-bold shadow-elevated sm:w-auto"
               >
                 Start Daily A2 Milk Plan
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <a
                 href="#farm-journey"
-                className="inline-flex min-h-[48px] items-center gap-2 rounded-full border border-white/35 bg-white/10 px-6 py-3 text-sm font-bold text-white backdrop-blur-md transition hover:bg-white hover:text-[#003321]"
+                className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border border-white/35 bg-white/10 px-6 py-3 text-sm font-bold text-white backdrop-blur-md transition hover:bg-white hover:text-[#003321] sm:w-auto"
               >
                 Trace Our Morning Journey
                 <ArrowDown className="h-4 w-4" />
@@ -318,7 +318,7 @@ export function AboutHeroVideo({ cutoffShort }: { cutoffShort: string }) {
 
       {/* Anchored 4-Column Hairline Farm Standard Strip */}
       <div className="w-full bg-[#FAF7F1]">
-        <div className="mx-auto grid max-w-[1380px] grid-cols-2 divide-y divide-[#E4D8C7] px-4 sm:grid-cols-4 sm:divide-x sm:divide-y-0 sm:px-6">
+        <div className="mx-auto grid max-w-[1380px] grid-cols-2 px-4 sm:grid-cols-4 sm:px-6">
           {[
             { icon: Sunrise, value: '4:30 AM', label: 'Dawn Hand-Milking' },
             { icon: ThermometerSnowflake, value: '4°C Cold', label: 'Rapid Farm Chilling' },
@@ -329,18 +329,22 @@ export function AboutHeroVideo({ cutoffShort }: { cutoffShort: string }) {
             return (
               <div
                 key={stat.label}
-                className={`flex items-center gap-3 py-4 sm:px-5 sm:py-5 ${
-                  idx === 0 ? 'sm:pl-0' : ''
-                } ${idx % 2 === 1 ? 'border-l border-[#E4D8C7] pl-4 sm:border-l' : 'pr-3'}`}
+                className={`flex items-center gap-2.5 border-[#E4D8C7] py-4 sm:gap-3 sm:px-5 sm:py-5 ${
+                  idx >= 2 ? 'border-t sm:border-t-0' : ''
+                } ${idx % 2 === 1 ? 'border-l pl-3 sm:pl-5' : 'pr-3'} ${
+                  idx > 0 ? 'sm:border-l' : 'sm:pl-0'
+                }`}
               >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E7F4EE] text-[#056340]">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#E7F4EE] text-[#056340] sm:h-9 sm:w-9">
                   <Icon className="h-4 w-4" />
                 </span>
                 <div className="min-w-0">
-                  <p className="text-sm font-extrabold tabular-nums text-[#00422B] sm:text-base">
+                  <p className="text-[13px] font-extrabold tabular-nums text-[#00422B] sm:text-base">
                     {stat.value}
                   </p>
-                  <p className="truncate text-[11px] font-medium text-[#5A4E44]">{stat.label}</p>
+                  <p className="truncate text-[10px] font-medium text-[#5A4E44] sm:text-[11px]">
+                    {stat.label}
+                  </p>
                 </div>
               </div>
             );

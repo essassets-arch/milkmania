@@ -184,7 +184,7 @@ export default function SupportAndPoliciesPage() {
   });
 
   return (
-    <StoreShell mainClassName="mx-auto w-full max-w-5xl flex-1 px-3 py-5 sm:px-4 sm:py-8 space-y-7 sm:space-y-9">
+    <StoreShell mainClassName="mx-auto w-full max-w-[1380px] flex-1 px-4 py-6 sm:px-6 sm:py-8 space-y-7 sm:space-y-9">
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -223,20 +223,20 @@ export default function SupportAndPoliciesPage() {
               Shows every delivered day, paused vacation leave, total litres, and closing balance.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
             <input
               type="month"
               value={month}
               onChange={(e) => setMonth(e.target.value)}
               aria-label="Select billing month"
-              className="rounded-2xl border border-white/25 bg-white/15 px-3.5 py-2.5 text-sm font-semibold text-white backdrop-blur-sm focus:border-amber-300 focus:outline-none [color-scheme:dark]"
+              className="w-full rounded-2xl border border-white/25 bg-white/15 px-3.5 py-2.5 text-sm font-semibold text-white backdrop-blur-sm focus:border-amber-300 focus:outline-none [color-scheme:dark] sm:w-auto"
             />
             {user ? (
               <button
                 type="button"
                 disabled={downloadingPdf}
                 onClick={() => void handleDownloadPdf()}
-                className="inline-flex items-center gap-2 rounded-2xl bg-amber-400 px-5 py-2.5 text-xs font-extrabold text-hills-brown shadow-soft transition hover:bg-amber-300 disabled:opacity-60 sm:text-sm"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-400 px-5 py-2.5 text-xs font-extrabold text-hills-brown shadow-soft transition hover:bg-amber-300 disabled:opacity-60 sm:w-auto sm:text-sm"
               >
                 <Download className="h-4 w-4" />
                 {downloadingPdf ? 'Preparing PDF...' : 'Download PDF'}
@@ -245,7 +245,7 @@ export default function SupportAndPoliciesPage() {
               <button
                 type="button"
                 onClick={() => openAuthModal({ step: 'PHONE' })}
-                className="inline-flex items-center gap-2 rounded-2xl bg-amber-400 px-5 py-2.5 text-xs font-extrabold text-hills-brown shadow-soft transition hover:bg-amber-300 sm:text-sm"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-400 px-5 py-2.5 text-xs font-extrabold text-hills-brown shadow-soft transition hover:bg-amber-300 sm:w-auto sm:text-sm"
               >
                 Sign In to Download
               </button>

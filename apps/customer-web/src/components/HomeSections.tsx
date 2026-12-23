@@ -911,13 +911,17 @@ export function WherePurityMeetsCareSection({
                         <div
                           key={stat.label}
                           className={
-                            idx === 0 ? 'pr-3' : idx === 1 ? 'px-3 sm:px-4' : 'pl-3 sm:pl-4'
+                            idx === 0
+                              ? 'pr-2 sm:pr-3'
+                              : idx === 1
+                                ? 'px-2 sm:px-4'
+                                : 'pl-2 sm:pl-4'
                           }
                         >
-                          <p className="text-[15px] font-extrabold tracking-tight tabular-nums text-[#00422B] sm:text-base">
+                          <p className="text-[13px] font-extrabold tracking-tight tabular-nums text-[#00422B] sm:text-base">
                             {stat.value}
                           </p>
-                          <p className="mt-0.5 text-[11px] font-medium text-[#5A4E44]">
+                          <p className="mt-0.5 text-[10px] font-medium text-[#5A4E44] sm:text-[11px]">
                             {stat.label}
                           </p>
                         </div>
@@ -1248,12 +1252,17 @@ export function A2GheeEditorialSplitSection({
           </div>
 
           {/* 3-Step Artisanal Process Strip */}
-          <div className="grid grid-cols-3 gap-2.5 rounded-2xl border border-[#E6D5C3] bg-white/75 p-3.5 backdrop-blur-sm">
-            {bilonaSteps.map((s) => (
-              <div key={s.step} className="space-y-0.5 border-r border-[#EAE0D3] pr-2 last:border-r-0 last:pr-0">
+          <div className="grid grid-cols-1 divide-y divide-[#EAE0D3] rounded-2xl border border-[#E6D5C3] bg-white/75 p-3.5 backdrop-blur-sm sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+            {bilonaSteps.map((s, idx) => (
+              <div
+                key={s.step}
+                className={`space-y-0.5 py-2.5 sm:py-0 ${
+                  idx === 0 ? 'pt-0 sm:pr-3' : idx === 1 ? 'sm:px-3' : 'pb-0 sm:pl-3'
+                }`}
+              >
                 <span className="font-display text-xs font-bold italic text-[#A03315]">{s.step}</span>
                 <p className="text-xs font-bold text-[#00422B]">{s.label}</p>
-                <p className="text-[10px] leading-snug text-[#3F3A35]">{s.note}</p>
+                <p className="text-[11px] leading-snug text-[#3F3A35] sm:text-[10px]">{s.note}</p>
               </div>
             ))}
           </div>
@@ -1599,13 +1608,13 @@ export function ImpactProofNumbersStrip({
     <section className="w-full bg-white py-6 sm:py-10">
       <div className="mx-auto max-w-[1380px] px-4 sm:px-6">
         <div className="overflow-hidden rounded-3xl bg-[#00422B] shadow-elevated ring-1 ring-white/10">
-          <div className="grid grid-cols-2 divide-x divide-y divide-white/10 sm:grid-cols-3 lg:grid-cols-6 lg:divide-y-0">
+          <div className="grid grid-cols-2 gap-px bg-white/10 sm:grid-cols-3 lg:grid-cols-6">
             {stats.map((stat) => {
               const Icon = IMPACT_STAT_ICONS[stat.icon];
               return (
                 <div
                   key={stat.id}
-                  className="flex flex-col items-center justify-center px-4 py-6 text-center transition hover:bg-white/[0.04]"
+                  className="flex flex-col items-center justify-center bg-[#00422B] px-3 py-5 text-center transition hover:bg-[#034C32] sm:px-4 sm:py-6"
                 >
                   <Icon className="h-4 w-4 text-[#E8C478]/90" />
                   {loading && !liveStats && !stat.isStatic ? (

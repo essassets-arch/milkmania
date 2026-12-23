@@ -305,8 +305,8 @@ function ReviewsPageContent() {
                 </div>
               </div>
             ) : (
-              <div className="flex items-center gap-5">
-                <div className="shrink-0 border-r border-[#EFE7DC] pr-5 text-center">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
+                <div className="shrink-0 border-b border-[#EFE7DC] pb-4 text-center sm:border-b-0 sm:border-r sm:pb-0 sm:pr-5">
                   <p className="font-display text-4xl font-semibold tabular-nums text-[#00422B] sm:text-[44px]">
                     {averageRating ?? '5.0'}
                   </p>

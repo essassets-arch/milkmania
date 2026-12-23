@@ -328,7 +328,7 @@ export default function OrdersAndWalletPage() {
     balanceSummary?.balanceMinor ?? user?.customerProfile?.balanceMinor ?? 0;
 
   return (
-    <StoreShell mainClassName="mx-auto w-full max-w-5xl flex-1 px-3 py-5 sm:px-4 sm:py-8 space-y-6">
+    <StoreShell mainClassName="mx-auto w-full max-w-[1380px] flex-1 px-4 py-6 sm:px-6 sm:py-8 space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold text-hills-text sm:text-3xl">

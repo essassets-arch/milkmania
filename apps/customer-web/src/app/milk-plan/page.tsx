@@ -410,7 +410,7 @@ export default function MilkPlanPage() {
 
           {/* Hairline-Divided Morning Service Strip (12-Hour Human Time) */}
           <div className="mx-auto mt-6 grid max-w-4xl grid-cols-1 divide-y divide-[#E4D8C7] rounded-2xl border border-[#E4D8C7] bg-white/90 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-            <div className="flex items-center justify-center gap-2.5 px-4 py-3 text-center sm:text-left">
+            <div className="flex items-center justify-start gap-2.5 px-4 py-3 text-left sm:justify-center">
               <Sunrise className="h-4 w-4 shrink-0 text-[#A03315]" />
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#6D6358]">
@@ -419,7 +419,7 @@ export default function MilkPlanPage() {
                 <p className="text-xs font-extrabold text-[#00422B]">5:30 AM – 7:30 AM</p>
               </div>
             </div>
-            <div className="flex items-center justify-center gap-2.5 px-4 py-3 text-center sm:text-left">
+            <div className="flex items-center justify-start gap-2.5 px-4 py-3 text-left sm:justify-center">
               <Clock className="h-4 w-4 shrink-0 text-[#056340]" />
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#6D6358]">
@@ -431,7 +431,7 @@ export default function MilkPlanPage() {
                 </p>
               </div>
             </div>
-            <div className="flex items-center justify-center gap-2.5 px-4 py-3 text-center sm:text-left">
+            <div className="flex items-center justify-start gap-2.5 px-4 py-3 text-left sm:justify-center">
               <ShieldCheck className="h-4 w-4 shrink-0 text-[#056340]" />
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#6D6358]">
@@ -654,38 +654,38 @@ export default function MilkPlanPage() {
           </div>
 
           {/* Unified Hairline-Divided Monthly Summary Strip (Zero Floating Box Clutter) */}
-          <div className="grid grid-cols-2 divide-y divide-[#EAE0D3] overflow-hidden rounded-2xl border border-[#EAE0D3] bg-[#FAF7F1] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+          <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-[#EAE0D3] bg-[#FAF7F1] sm:grid-cols-4">
             <div className="p-4 sm:px-6 sm:py-4">
               <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#6D6358]">
                 Month Total
               </p>
-              <p className="mt-1 text-2xl font-extrabold tracking-tight tabular-nums text-[#056340]">
+              <p className="mt-1 text-xl font-extrabold tracking-tight tabular-nums text-[#056340] sm:text-2xl">
                 {formatLitresShort(summary.totalLitresMl)}
               </p>
             </div>
-            <div className="border-l border-[#EAE0D3] p-4 sm:border-l-0 sm:px-6 sm:py-4">
+            <div className="border-l border-[#EAE0D3] p-4 sm:px-6 sm:py-4">
               <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#6D6358]">
                 Delivery Days
               </p>
-              <p className="mt-1 text-2xl font-extrabold tracking-tight tabular-nums text-[#161514]">
+              <p className="mt-1 text-xl font-extrabold tracking-tight tabular-nums text-[#161514] sm:text-2xl">
                 {summary.activeDeliveryDays}{' '}
-                <span className="text-sm font-semibold text-[#5A4E44]">days</span>
+                <span className="text-xs font-semibold text-[#5A4E44] sm:text-sm">days</span>
               </p>
             </div>
-            <div className="p-4 sm:px-6 sm:py-4">
+            <div className="border-t border-[#EAE0D3] p-4 sm:border-l sm:border-t-0 sm:px-6 sm:py-4">
               <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#6D6358]">
                 Paused / Leave
               </p>
-              <p className="mt-1 text-2xl font-extrabold tracking-tight tabular-nums text-[#A03315]">
+              <p className="mt-1 text-xl font-extrabold tracking-tight tabular-nums text-[#A03315] sm:text-2xl">
                 {summary.leaveDaysCount}{' '}
-                <span className="text-sm font-semibold text-[#7A5745]">days</span>
+                <span className="text-xs font-semibold text-[#7A5745] sm:text-sm">days</span>
               </p>
             </div>
-            <div className="border-l border-[#EAE0D3] p-4 sm:border-l-0 sm:px-6 sm:py-4">
+            <div className="border-l border-t border-[#EAE0D3] p-4 sm:border-t-0 sm:px-6 sm:py-4">
               <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#6D6358]">
                 Est. Milk Bill
               </p>
-              <p className="mt-1 text-2xl font-extrabold tracking-tight tabular-nums text-[#00422B]">
+              <p className="mt-1 text-xl font-extrabold tracking-tight tabular-nums text-[#00422B] sm:text-2xl">
                 {formatCompactInrFromMinor(summary.totalEstimatedAmountMinor)}
               </p>
             </div>
@@ -694,7 +694,7 @@ export default function MilkPlanPage() {
           {/* 12-Column Asymmetric Split: Calendar Left (8 cols) + Date Inspector & Vacation Right (4 cols) */}
           <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
             {/* Calendar Panel */}
-            <div className="space-y-5 rounded-3xl border border-[#EAE0D3] bg-white p-4 shadow-[0_12px_36px_-24px_rgba(35,26,19,0.14)] sm:p-6 lg:col-span-8">
+            <div className="space-y-4 rounded-3xl border border-[#EAE0D3] bg-white p-3 shadow-[0_12px_36px_-24px_rgba(35,26,19,0.14)] sm:space-y-5 sm:p-6 lg:col-span-8">
               <div className="flex items-center justify-between gap-2 border-b border-[#EFE7DC] pb-4">
                 <button
                   type="button"
@@ -752,7 +752,7 @@ export default function MilkPlanPage() {
               </div>
 
               {/* 7-Column Weekday Headers */}
-              <div className="grid grid-cols-7 gap-1.5 text-center text-[10px] font-bold uppercase tracking-wider text-[#6D6358] sm:gap-2 sm:text-[11px]">
+              <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold uppercase tracking-wider text-[#6D6358] sm:gap-2 sm:text-[11px]">
                 {WEEKDAYS.map((w) => (
                   <div key={w} className="py-1">
                     {w}
@@ -761,9 +761,9 @@ export default function MilkPlanPage() {
               </div>
 
               {/* 7-Column Day Grid */}
-              <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+              <div className="grid grid-cols-7 gap-1 sm:gap-2">
                 {Array.from({ length: leadingBlanks }).map((_, idx) => (
-                  <div key={`blank-${idx}`} className="min-h-[62px] sm:min-h-[74px]" />
+                  <div key={`blank-${idx}`} className="min-h-[56px] sm:min-h-[74px]" />
                 ))}
 
                 {calendarDays.map((day) => {
@@ -795,7 +795,7 @@ export default function MilkPlanPage() {
                       key={day.date}
                       type="button"
                       onClick={() => setSelectedDate(day.date)}
-                      className={`relative flex min-h-[62px] flex-col items-center justify-between rounded-xl border p-1.5 text-center transition sm:min-h-[74px] sm:rounded-2xl sm:p-2 ${cellStyle} ${
+                      className={`relative flex min-h-[56px] flex-col items-center justify-between rounded-xl border p-1 text-center transition sm:min-h-[74px] sm:rounded-2xl sm:p-2 ${cellStyle} ${
                         isSelected
                           ? 'ring-2 ring-[#A03315] ring-offset-1 shadow-sm'
                           : ''
@@ -803,9 +803,9 @@ export default function MilkPlanPage() {
                     >
                       <div className="flex w-full items-center justify-between">
                         <span
-                          className={`text-[11px] font-bold leading-none sm:text-xs ${
+                          className={`text-[10px] font-bold leading-none sm:text-xs ${
                             isToday
-                              ? 'rounded-full bg-[#00422B] px-1.5 py-0.5 text-white'
+                              ? 'rounded-full bg-[#00422B] px-1 py-0.5 text-white sm:px-1.5'
                               : 'text-[#161514]'
                           }`}
                         >
@@ -818,17 +818,17 @@ export default function MilkPlanPage() {
 
                       <div className="my-0.5 flex items-center justify-center">
                         {isPaused ? (
-                          <PauseCircle className="h-3.5 w-3.5 text-amber-600 sm:h-4 sm:w-4" />
+                          <PauseCircle className="h-3 w-3 text-amber-600 sm:h-4 sm:w-4" />
                         ) : isCustom ? (
-                          <Sparkles className="h-3.5 w-3.5 text-sky-600 sm:h-4 sm:w-4" />
+                          <Sparkles className="h-3 w-3 text-sky-600 sm:h-4 sm:w-4" />
                         ) : isDelivered ? (
-                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 sm:h-4 sm:w-4" />
+                          <CheckCircle2 className="h-3 w-3 text-emerald-600 sm:h-4 sm:w-4" />
                         ) : (
-                          <Droplets className="h-3.5 w-3.5 text-[#056340] sm:h-4 sm:w-4" />
+                          <Droplets className="h-3 w-3 text-[#056340] sm:h-4 sm:w-4" />
                         )}
                       </div>
 
-                      <span className="text-[10px] font-extrabold leading-none tabular-nums sm:text-[11px]">
+                      <span className="text-[9px] font-extrabold leading-none tabular-nums sm:text-[11px]">
                         {isPaused ? 'Off' : formatLitresShort(day.totalLitresMl)}
                       </span>
                     </button>
@@ -989,7 +989,7 @@ export default function MilkPlanPage() {
                     </p>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     <div>
                       <label htmlFor="lv-start" className="block text-[11px] font-bold text-[#161514]">
                         From Date

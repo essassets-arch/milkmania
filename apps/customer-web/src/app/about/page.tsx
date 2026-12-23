@@ -92,31 +92,35 @@ export default function AboutUsPage() {
           </div>
 
           <div className="mt-10 overflow-hidden rounded-3xl border border-[#E5D9C8] bg-white shadow-[0_14px_40px_-24px_rgba(35,26,19,0.14)]">
-            <div className="grid grid-cols-12 border-b border-[#EAE0D3] bg-[#003B26] px-4 py-3.5 text-[11px] font-bold uppercase tracking-wider text-white sm:px-6">
-              <div className="col-span-12 sm:col-span-3">What Matters</div>
-              <div className="col-span-6 mt-1 text-[#E8C478] sm:col-span-5 sm:mt-0">
-                Organic HILLS™ Gir Farm
-              </div>
-              <div className="col-span-6 mt-1 text-emerald-100/70 sm:col-span-4 sm:mt-0">
-                Typical Commercial Dairy
-              </div>
+            <div className="hidden grid-cols-12 border-b border-[#EAE0D3] bg-[#003B26] px-6 py-3.5 text-[11px] font-bold uppercase tracking-wider text-white sm:grid">
+              <div className="col-span-3">What Matters</div>
+              <div className="col-span-5 text-[#E8C478]">Organic HILLS™ Gir Farm</div>
+              <div className="col-span-4 text-emerald-100/70">Typical Commercial Dairy</div>
             </div>
 
             <div className="divide-y divide-[#EFE7DC]">
               {ORIGIN_COMPARISON.map((row) => (
                 <div
                   key={row.factor}
-                  className="grid grid-cols-12 items-start gap-y-2 px-4 py-4 text-xs sm:gap-x-4 sm:px-6 sm:py-5 sm:text-[13px]"
+                  className="grid grid-cols-1 gap-y-2.5 px-4 py-4 text-xs sm:grid-cols-12 sm:items-start sm:gap-x-4 sm:px-6 sm:py-5 sm:text-[13px]"
                 >
-                  <div className="col-span-12 font-extrabold text-[#161514] sm:col-span-3">
+                  <div className="font-extrabold text-[#161514] sm:col-span-3">
                     {row.factor}
                   </div>
-                  <div className="col-span-12 flex items-start gap-2 font-semibold text-[#00422B] sm:col-span-5">
-                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#056340]" />
-                    <span className="leading-snug">{row.organicHills}</span>
+                  <div className="space-y-1 sm:col-span-5">
+                    <span className="inline-block rounded-full bg-[#E7F4EE] px-2.5 py-0.5 text-[10px] font-bold text-[#00422B] sm:hidden">
+                      Organic HILLS™ Gir Farm
+                    </span>
+                    <div className="flex items-start gap-2 font-semibold text-[#00422B]">
+                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#056340]" />
+                      <span className="leading-snug">{row.organicHills}</span>
+                    </div>
                   </div>
-                  <div className="col-span-12 leading-snug text-[#6D6358] sm:col-span-4">
-                    {row.conventional}
+                  <div className="space-y-1 sm:col-span-4">
+                    <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-[#7A7066] sm:hidden">
+                      Typical Commercial Dairy
+                    </span>
+                    <p className="leading-snug text-[#6D6358]">{row.conventional}</p>
                   </div>
                 </div>
               ))}
@@ -259,23 +263,23 @@ export default function AboutUsPage() {
                   families.
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
                 <Link
                   href="/delivery-areas"
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-full bg-[#F7E8C8] px-6 py-2.5 text-xs font-extrabold text-[#003321] shadow-sm transition hover:bg-white sm:text-sm"
+                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full bg-[#F7E8C8] px-6 py-2.5 text-xs font-extrabold text-[#003321] shadow-sm transition hover:bg-white sm:w-auto sm:text-sm"
                 >
                   Check Delivery Area
                   <ArrowRight className="h-4 w-4" />
                 </Link>
                 <Link
                   href="/milk-plan"
-                  className="inline-flex min-h-[46px] items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-5 py-2.5 text-xs font-bold text-white backdrop-blur-sm transition hover:bg-white/20 sm:text-sm"
+                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-5 py-2.5 text-xs font-bold text-white backdrop-blur-sm transition hover:bg-white/20 sm:w-auto sm:text-sm"
                 >
                   Daily Milk Calendar
                 </Link>
                 <Link
                   href="/reviews"
-                  className="inline-flex min-h-[46px] items-center gap-1.5 rounded-full border border-white/25 bg-transparent px-5 py-2.5 text-xs font-bold text-emerald-100 transition hover:bg-white/15 hover:text-white sm:text-sm"
+                  className="inline-flex min-h-[46px] w-full items-center justify-center gap-1.5 rounded-full border border-white/25 bg-transparent px-5 py-2.5 text-xs font-bold text-emerald-100 transition hover:bg-white/15 hover:text-white sm:w-auto sm:text-sm"
                 >
                   <ShieldCheck className="h-4 w-4 text-[#E8C478]" />
                   Family Reviews

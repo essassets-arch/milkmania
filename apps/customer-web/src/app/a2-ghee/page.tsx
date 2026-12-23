@@ -299,7 +299,7 @@ export default function A2GheePage() {
                 </div>
 
                 {/* 3-Thumbnail Gallery Switcher */}
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-3 gap-2 sm:gap-3">
                   {galleryItems.map((item, idx) => {
                     const isSelected = idx === selectedGalleryIdx;
                     return (
@@ -307,7 +307,7 @@ export default function A2GheePage() {
                         key={item.label}
                         type="button"
                         onClick={() => setSelectedGalleryIdx(idx)}
-                        className={`group relative overflow-hidden rounded-2xl border bg-[#F2EBE1] text-left transition ${
+                        className={`group relative overflow-hidden rounded-xl border bg-[#F2EBE1] text-left transition sm:rounded-2xl ${
                           isSelected
                             ? 'border-[#00422B] ring-2 ring-[#00422B]/25'
                             : 'border-[#E5D9C8] opacity-80 hover:opacity-100'
@@ -320,7 +320,7 @@ export default function A2GheePage() {
                             className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                           />
                         </div>
-                        <p className="truncate bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#00422B]">
+                        <p className="truncate bg-white px-2 py-1.5 text-[10px] font-bold text-[#00422B] sm:px-2.5 sm:text-[11px]">
                           {item.label}
                         </p>
                       </button>
@@ -541,27 +541,27 @@ export default function A2GheePage() {
 
                 {/* Hairline-Divided 3-Metric Bilona Proof Strip */}
                 <div className="grid grid-cols-3 divide-x divide-[#E2D4C1] border-y border-[#E2D4C1] py-3.5">
-                  <div className="pr-3">
-                    <p className="text-[15px] font-extrabold tracking-tight text-[#00422B] sm:text-base">
+                  <div className="pr-2 sm:pr-3">
+                    <p className="text-[13px] font-extrabold tracking-tight text-[#00422B] sm:text-base">
                       30L A2 Milk
                     </p>
-                    <p className="mt-0.5 text-[11px] font-medium text-[#5A4E44]">
+                    <p className="mt-0.5 text-[10px] font-medium text-[#5A4E44] sm:text-[11px]">
                       Churns 1L Ghee
                     </p>
                   </div>
-                  <div className="px-3 sm:px-4">
-                    <p className="text-[15px] font-extrabold tracking-tight text-[#00422B] sm:text-base">
+                  <div className="px-2 sm:px-4">
+                    <p className="text-[13px] font-extrabold tracking-tight text-[#00422B] sm:text-base">
                       Whole Curd
                     </p>
-                    <p className="mt-0.5 text-[11px] font-medium text-[#5A4E44]">
+                    <p className="mt-0.5 text-[10px] font-medium text-[#5A4E44] sm:text-[11px]">
                       Wooden Bilona
                     </p>
                   </div>
-                  <div className="pl-3 sm:pl-4">
-                    <p className="text-[15px] font-extrabold tracking-tight text-[#00422B] sm:text-base">
+                  <div className="pl-2 sm:pl-4">
+                    <p className="text-[13px] font-extrabold tracking-tight text-[#00422B] sm:text-base">
                       100% Pure
                     </p>
-                    <p className="mt-0.5 text-[11px] font-medium text-[#5A4E44]">
+                    <p className="mt-0.5 text-[10px] font-medium text-[#5A4E44] sm:text-[11px]">
                       Glass Jar Sealed
                     </p>
                   </div>
@@ -678,7 +678,7 @@ export default function A2GheePage() {
             </p>
 
             <div className="mt-6 overflow-hidden rounded-2xl border border-[#EAE0D3]">
-              <div className="grid grid-cols-12 border-b border-[#EAE0D3] bg-[#FAF7F1] px-4 py-2.5 text-[11px] font-bold uppercase tracking-wider">
+              <div className="hidden grid-cols-12 border-b border-[#EAE0D3] bg-[#FAF7F1] px-4 py-2.5 text-[11px] font-bold uppercase tracking-wider sm:grid">
                 <div className="col-span-3 text-[#6D6358]">Craft Detail</div>
                 <div className="col-span-5 text-[#00422B]">Organic HILLS™ Bilona</div>
                 <div className="col-span-4 text-[#7A7066]">Regular Factory Ghee</div>
@@ -687,14 +687,24 @@ export default function A2GheePage() {
                 {COMPARISON_ROWS.map((row) => (
                   <div
                     key={row.aspect}
-                    className="grid grid-cols-12 items-start gap-2 px-4 py-3.5 text-xs"
+                    className="grid grid-cols-1 gap-2.5 px-4 py-4 text-xs sm:grid-cols-12 sm:items-start sm:gap-2 sm:py-3.5"
                   >
-                    <div className="col-span-3 font-bold text-[#161514]">{row.aspect}</div>
-                    <div className="col-span-5 flex items-start gap-1.5 font-semibold text-[#00422B]">
-                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#056340]" />
-                      <span className="leading-snug">{row.organicHills}</span>
+                    <div className="font-extrabold text-[#161514] sm:col-span-3">{row.aspect}</div>
+                    <div className="space-y-1 sm:col-span-5">
+                      <span className="inline-block rounded-full bg-[#E7F4EE] px-2 py-0.5 text-[10px] font-bold text-[#00422B] sm:hidden">
+                        Organic HILLS™ Bilona
+                      </span>
+                      <div className="flex items-start gap-1.5 font-semibold text-[#00422B]">
+                        <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#056340]" />
+                        <span className="leading-snug">{row.organicHills}</span>
+                      </div>
                     </div>
-                    <div className="col-span-4 leading-snug text-[#6D6358]">{row.commercial}</div>
+                    <div className="space-y-1 sm:col-span-4">
+                      <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-[#7A7066] sm:hidden">
+                        Regular Factory Ghee
+                      </span>
+                      <p className="leading-snug text-[#6D6358]">{row.commercial}</p>
+                    </div>
                   </div>
                 ))}
               </div>
