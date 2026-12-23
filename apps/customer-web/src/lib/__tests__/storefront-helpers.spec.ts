@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PublicCatalogProduct } from '../store-api';
 import {
+  buildImpactProofStats,
   computeBundleSummary,
   computeFreeDeliveryProgress,
   filterAndSortProducts,
@@ -174,5 +175,53 @@ describe('storefront-helpers', () => {
     expect(formatCutoffTime12h({ cutoffLabel: '19:00 IST' })).toBe('7:00 PM');
     expect(formatCutoffTime12h({ cutoffHourIst: 0, cutoffMinuteIst: 0 })).toBe('12:00 AM');
     expect(formatCutoffTime12h({ cutoffHourIst: 12, cutoffMinuteIst: 15 })).toBe('12:15 PM');
+  });
+
+  it('builds strictly 6 impact proof stats with unique IDs and unique labels in loading, zero, and live states', () => {
+    const scenarios = [
+      { cutoffLabel: '19:00 IST', liveStats: null },
+      {
+        cutoffLabel: '19:00 IST',
+        liveStats: {
+          activeHouseholds: 0,
+          serviceableAreas: 0,
+          serviceablePincodes: 0,
+          activeProducts: 0,
+          milkPouchCount: 0,
+          addonProductCount: 0,
+          completedDeliveries: 0,
+          activeDeliveryPartners: 0,
+          approvedReviewsCount: 0,
+          averageRating: 0,
+        },
+      },
+      {
+        cutoffLabel: '19:00 IST',
+        cutoffHourIst: 19,
+        cutoffMinuteIst: 0,
+        liveStats: {
+          activeHouseholds: 6,
+          serviceableAreas: 4,
+          serviceablePincodes: 6,
+          activeProducts: 4,
+          milkPouchCount: 3,
+          addonProductCount: 1,
+          completedDeliveries: 2,
+          activeDeliveryPartners: 5,
+          approvedReviewsCount: 1,
+          averageRating: 5,
+        },
+      },
+    ];
+
+    for (const scenario of scenarios) {
+      const stats = buildImpactProofStats(scenario);
+      expect(stats).toHaveLength(6);
+      expect(new Set(stats.map((s) => s.id)).size).toBe(6);
+      expect(new Set(stats.map((s) => s.label)).size).toBe(6);
+    }
+
+    const live = buildImpactProofStats(scenarios[2]!);
+    expect(live.map((s) => s.value)).toEqual(['6', '4', '6', '4', '2', '7:00 PM']);
   });
 });

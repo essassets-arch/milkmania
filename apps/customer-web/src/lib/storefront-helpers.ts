@@ -1,5 +1,5 @@
 import { resolvePublicAsset, resolveStoreMediaUrl } from './env';
-import type { PublicCatalogProduct } from './store-api';
+import type { PublicCatalogProduct, PublicStoreLiveStats } from './store-api';
 
 /**
  * Resolves a product's uploaded image or falls back to curated studio farm photography
@@ -212,4 +212,118 @@ export function formatCutoffTime12h(
   const hour12 = hour % 12 === 0 ? 12 : hour % 12;
   const formatted = `${hour12}:${String(safeMinute).padStart(2, '0')} ${period}`;
   return includeIst ? `${formatted} IST` : formatted;
+}
+
+export type ImpactStatIconKey = 'users' | 'mapPin' | 'compass' | 'leaf' | 'truck' | 'star' | 'clock';
+
+export interface ImpactProofStatItem {
+  id: 'households' | 'areas' | 'pincodes' | 'products' | 'deliveries' | 'cutoff';
+  icon: ImpactStatIconKey;
+  value: string;
+  label: string;
+  isStatic?: boolean;
+}
+
+/**
+ * Builds the 6-column live proof metrics strip with permanent unique slot IDs
+ * and guaranteed-unique labels in every loading/empty/live state (prevents React
+ * hydration duplicate-key orphan DOM nodes).
+ */
+export function buildImpactProofStats(input: {
+  cutoffLabel: string;
+  cutoffHourIst?: number;
+  cutoffMinuteIst?: number;
+  liveStats?: PublicStoreLiveStats | null;
+  fallbackProductCount?: number;
+}): ImpactProofStatItem[] {
+  const { cutoffLabel, cutoffHourIst, cutoffMinuteIst, liveStats, fallbackProductCount = 0 } = input;
+  const formattedCutoff = formatCutoffTime12h(
+    { cutoffHourIst, cutoffMinuteIst, cutoffLabel },
+    false,
+  );
+  const fmtInt = (val: number) => val.toLocaleString('en-IN');
+
+  const households = liveStats ? liveStats.activeHouseholds : null;
+  const deliveryZones = liveStats ? liveStats.serviceableAreas : null;
+  const pincodes = liveStats ? liveStats.serviceablePincodes : null;
+  const activeProducts = liveStats ? liveStats.activeProducts : fallbackProductCount;
+  const completedDeliveries = liveStats ? liveStats.completedDeliveries : null;
+  const partners = liveStats ? liveStats.activeDeliveryPartners : null;
+  const reviewsCount = liveStats ? liveStats.approvedReviewsCount : 0;
+  const avgRating = liveStats ? liveStats.averageRating : 0;
+
+  const usePartnersInThirdSlot = liveStats !== null && liveStats !== undefined && (pincodes ?? 0) <= 0;
+
+  const thirdMetric: ImpactProofStatItem = usePartnersInThirdSlot
+    ? {
+        id: 'pincodes',
+        icon: 'truck',
+        value: partners !== null ? fmtInt(partners) : '—',
+        label: partners === 1 ? 'Delivery Partner' : 'Delivery Partners',
+      }
+    : {
+        id: 'pincodes',
+        icon: 'compass',
+        value: pincodes !== null ? fmtInt(pincodes) : '—',
+        label: pincodes === 1 ? 'Serviceable Pincode' : 'Serviceable Pincodes',
+      };
+
+  const fifthMetric: ImpactProofStatItem =
+    !liveStats || (completedDeliveries !== null && completedDeliveries > 0)
+      ? {
+          id: 'deliveries',
+          icon: 'truck',
+          value: completedDeliveries !== null ? fmtInt(completedDeliveries) : '—',
+          label: completedDeliveries === 1 ? 'Delivery Completed' : 'Deliveries Completed',
+        }
+      : reviewsCount > 0
+        ? {
+            id: 'deliveries',
+            icon: 'star',
+            value: `${avgRating.toFixed(1)} ★`,
+            label: `${fmtInt(reviewsCount)} Verified ${reviewsCount === 1 ? 'Review' : 'Reviews'}`,
+          }
+        : !usePartnersInThirdSlot && partners !== null && partners > 0
+          ? {
+              id: 'deliveries',
+              icon: 'truck',
+              value: fmtInt(partners),
+              label: partners === 1 ? 'Delivery Partner' : 'Delivery Partners',
+            }
+          : {
+              id: 'deliveries',
+              icon: 'star',
+              value: '100%',
+              label: 'Pure A2 Gir Farm',
+            };
+
+  return [
+    {
+      id: 'households',
+      icon: 'users',
+      value: households !== null ? fmtInt(households) : '—',
+      label: households === 1 ? 'Active Household' : 'Active Households',
+    },
+    {
+      id: 'areas',
+      icon: 'mapPin',
+      value: deliveryZones !== null ? fmtInt(deliveryZones) : '—',
+      label: deliveryZones === 1 ? 'Delivery Area' : 'Delivery Areas',
+    },
+    thirdMetric,
+    {
+      id: 'products',
+      icon: 'leaf',
+      value: fmtInt(activeProducts),
+      label: activeProducts === 1 ? 'Fresh Farm Product' : 'Fresh Farm Products',
+    },
+    fifthMetric,
+    {
+      id: 'cutoff',
+      icon: 'clock',
+      value: formattedCutoff,
+      label: 'Daily Edit Cutoff',
+      isStatic: true,
+    },
+  ];
 }

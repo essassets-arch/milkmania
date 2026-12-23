@@ -11,7 +11,6 @@ import {
   ChevronRight,
   Clock,
   Compass,
-  Droplets,
   Heart,
   Leaf,
   MapPin,
@@ -20,7 +19,6 @@ import {
   Receipt,
   ShieldCheck,
   ShoppingBasket,
-  Sparkles,
   Sprout,
   Star,
   Sunrise,
@@ -42,10 +40,12 @@ import type {
   PublicStoreLiveStats,
 } from '@/lib/store-api';
 import {
+  buildImpactProofStats,
   computeBundleSummary,
   filterAndSortProducts,
   formatCutoffTime12h,
   resolveProductDisplayImage,
+  type ImpactStatIconKey,
 } from '@/lib/storefront-helpers';
 import { SignatureProductCard } from './SignatureProductCard';
 
@@ -410,11 +410,7 @@ export function EssentialsCarouselSection({
       <div className="mx-auto max-w-[1380px] px-4 sm:px-6">
         {/* Clean Editorial Header Row */}
         <div className="flex flex-col items-start justify-between gap-5 border-b border-[#EFE7DC] pb-6 md:flex-row md:items-end">
-          <div className="max-w-xl space-y-2">
-            <span className="oh-eyebrow">
-              <Sparkles className="h-3.5 w-3.5" />
-              Farm Bestsellers
-            </span>
+          <div className="max-w-xl">
             <h2 className="oh-editorial-heading text-3xl sm:text-4xl">
               Our Farm&apos;s Finest Essentials
             </h2>
@@ -652,8 +648,7 @@ export function WayOfLifeCategoryGrid({
     <section className="w-full border-y border-[#EFE7DC] bg-[#FAF7F1] py-14 sm:py-20">
       <div className="mx-auto max-w-[1380px] px-4 sm:px-6">
         <div className="mx-auto max-w-2xl text-center">
-          <span className="oh-eyebrow">Curated Collections</span>
-          <h2 className="oh-editorial-heading mt-2 text-3xl sm:text-4xl">
+          <h2 className="oh-editorial-heading text-3xl sm:text-4xl">
             Explore the Organic HILLS™ Way of Life
           </h2>
         </div>
@@ -778,8 +773,7 @@ export function WherePurityMeetsCareSection({
     <section id="farm-catalog" className="w-full bg-white py-14 sm:py-20">
       <div className="mx-auto max-w-[1380px] px-4 sm:px-6">
         <div className="text-center">
-          <span className="oh-eyebrow">Direct From Our Farm</span>
-          <h2 className="oh-editorial-heading mt-2 text-3xl sm:text-4xl">
+          <h2 className="oh-editorial-heading text-3xl sm:text-4xl">
             Where Purity Meets Daily Care
           </h2>
         </div>
@@ -897,11 +891,6 @@ export function WherePurityMeetsCareSection({
                 <div className="grid h-full grid-cols-1 md:grid-cols-12">
                   <div className="flex flex-col justify-between gap-6 p-6 sm:p-8 lg:p-9 md:col-span-7">
                     <div className="space-y-4">
-                      <span className="oh-eyebrow">
-                        <Leaf className="h-3.5 w-3.5 text-[#056340]" />
-                        Small-Batch Farm Craft
-                      </span>
-
                       <div className="space-y-2.5">
                         <h3 className="oh-editorial-heading text-[26px] leading-[1.14] sm:text-[32px]">
                           Crafted Fresh in Small Batches Every Morning
@@ -1011,10 +1000,6 @@ export function WherePurityMeetsCareSection({
 
                 <div className="flex flex-1 flex-col justify-between gap-5 p-6">
                   <div className="space-y-3">
-                    <span className="oh-eyebrow">
-                      <Leaf className="h-3.5 w-3.5 text-[#056340]" />
-                      Small-Batch Farm Craft
-                    </span>
                     <h3 className="oh-editorial-heading text-2xl leading-tight">
                       Crafted Fresh in Small Batches Every Morning
                     </h3>
@@ -1124,10 +1109,7 @@ export function WhyChoosePillarsSection() {
         <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
           {/* Left 5 Columns: Editorial Manifesto + Framed Farm Photography */}
           <div className="space-y-6 lg:col-span-5">
-            <div className="space-y-3">
-              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#E8C478]">
-                The Organic HILLS™ Standard
-              </p>
+            <div>
               <h2 className="font-display text-3xl font-medium italic leading-[1.12] tracking-tight text-white sm:text-4xl lg:text-[42px]">
                 Why Families Trust Our Farm Every Morning
               </h2>
@@ -1260,11 +1242,7 @@ export function A2GheeEditorialSplitSection({
       <div className="mx-auto grid max-w-[1380px] grid-cols-1 items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:gap-12">
         {/* Left Story + Craft Steps + Product Highlights */}
         <div className="space-y-6 lg:col-span-6">
-          <div className="space-y-3">
-            <span className="oh-eyebrow">
-              <Sparkles className="h-3.5 w-3.5" />
-              Vedic Bilona Heritage
-            </span>
+          <div>
             <h2 className="oh-editorial-heading text-3xl leading-[1.15] sm:text-[42px]">
               The Organic HILLS™ A2 Ghee &amp; Dairy Collection
             </h2>
@@ -1488,11 +1466,7 @@ export function MilkSubscriptionSpotlightSection({
 
             {/* Right Editorial Subscription Panel */}
             <div className="flex flex-col justify-center space-y-6 p-6 sm:p-10 lg:col-span-6">
-              <div className="space-y-2.5">
-                <span className="oh-eyebrow">
-                  <Droplets className="h-3.5 w-3.5 text-[#056340]" />
-                  Daily Morning Subscription
-                </span>
+              <div>
                 <h2 className="oh-editorial-heading text-3xl leading-[1.15] sm:text-4xl">
                   Farm-Fresh Gir Cow A2 Milk, Tailored to Your Calendar
                 </h2>
@@ -1586,6 +1560,19 @@ export function MilkSubscriptionSpotlightSection({
   );
 }
 
+const IMPACT_STAT_ICONS: Record<
+  ImpactStatIconKey,
+  React.ComponentType<{ className?: string }>
+> = {
+  users: Users,
+  mapPin: MapPin,
+  compass: Compass,
+  leaf: Leaf,
+  truck: Truck,
+  star: Star,
+  clock: Clock,
+};
+
 export function ImpactProofNumbersStrip({
   cutoffLabel,
   cutoffHourIst,
@@ -1601,77 +1588,13 @@ export function ImpactProofNumbersStrip({
   fallbackProductCount?: number;
   loading?: boolean;
 }) {
-  const formattedCutoff = formatCutoffTime12h(
-    { cutoffHourIst, cutoffMinuteIst, cutoffLabel },
-    false,
-  );
-  const fmtInt = (val: number) => val.toLocaleString('en-IN');
-
-  const households = liveStats ? liveStats.activeHouseholds : null;
-  const deliveryZones = liveStats ? liveStats.serviceableAreas : null;
-  const pincodes = liveStats ? liveStats.serviceablePincodes : null;
-  const activeProducts = liveStats ? liveStats.activeProducts : fallbackProductCount;
-  const completedDeliveries = liveStats ? liveStats.completedDeliveries : null;
-  const partners = liveStats ? liveStats.activeDeliveryPartners : null;
-  const reviewsCount = liveStats ? liveStats.approvedReviewsCount : 0;
-  const avgRating = liveStats ? liveStats.averageRating : 0;
-
-  const fifthMetric =
-    completedDeliveries !== null && completedDeliveries > 0
-      ? {
-          icon: Truck,
-          value: fmtInt(completedDeliveries),
-          label: completedDeliveries === 1 ? 'Delivery Completed' : 'Deliveries Completed',
-        }
-      : reviewsCount > 0
-        ? {
-            icon: Star,
-            value: `${avgRating.toFixed(1)} ★`,
-            label: `${fmtInt(reviewsCount)} Verified ${reviewsCount === 1 ? 'Review' : 'Reviews'}`,
-          }
-        : {
-            icon: Truck,
-            value: partners !== null ? fmtInt(partners) : '—',
-            label: partners === 1 ? 'Delivery Partner' : 'Delivery Partners',
-          };
-
-  const thirdMetric =
-    pincodes !== null && pincodes > 0
-      ? {
-          icon: Compass,
-          value: fmtInt(pincodes),
-          label: pincodes === 1 ? 'Serviceable Pincode' : 'Serviceable Pincodes',
-        }
-      : {
-          icon: Truck,
-          value: partners !== null ? fmtInt(partners) : '—',
-          label: partners === 1 ? 'Delivery Partner' : 'Delivery Partners',
-        };
-
-  const stats = [
-    {
-      icon: Users,
-      value: households !== null ? fmtInt(households) : '—',
-      label: households === 1 ? 'Active Household' : 'Active Households',
-    },
-    {
-      icon: MapPin,
-      value: deliveryZones !== null ? fmtInt(deliveryZones) : '—',
-      label: deliveryZones === 1 ? 'Delivery Area' : 'Delivery Areas',
-    },
-    thirdMetric,
-    {
-      icon: Leaf,
-      value: fmtInt(activeProducts),
-      label: activeProducts === 1 ? 'Fresh Farm Product' : 'Fresh Farm Products',
-    },
-    fifthMetric,
-    {
-      icon: Clock,
-      value: formattedCutoff,
-      label: 'Daily Edit Cutoff',
-    },
-  ];
+  const stats = buildImpactProofStats({
+    cutoffLabel,
+    cutoffHourIst,
+    cutoffMinuteIst,
+    liveStats,
+    fallbackProductCount,
+  });
 
   return (
     <section className="w-full bg-white py-6 sm:py-10">
@@ -1679,14 +1602,14 @@ export function ImpactProofNumbersStrip({
         <div className="overflow-hidden rounded-3xl bg-[#00422B] shadow-elevated ring-1 ring-white/10">
           <div className="grid grid-cols-2 divide-x divide-y divide-white/10 sm:grid-cols-3 lg:grid-cols-6 lg:divide-y-0">
             {stats.map((stat) => {
-              const Icon = stat.icon;
+              const Icon = IMPACT_STAT_ICONS[stat.icon];
               return (
                 <div
-                  key={stat.label}
+                  key={stat.id}
                   className="flex flex-col items-center justify-center px-4 py-6 text-center transition hover:bg-white/[0.04]"
                 >
                   <Icon className="h-4 w-4 text-[#E8C478]/90" />
-                  {loading && !liveStats ? (
+                  {loading && !liveStats && !stat.isStatic ? (
                     <div className="mt-2.5 h-7 w-16 animate-pulse rounded-lg bg-white/15" />
                   ) : (
                     <p className="mt-2 font-display text-2xl font-medium tabular-nums tracking-tight text-white sm:text-[28px]">
@@ -1751,11 +1674,7 @@ export function InteractiveFarmBasketBuilder({
   return (
     <section className="w-full border-t border-[#EFE7DC] bg-white py-14 sm:py-20">
       <div className="mx-auto max-w-[1380px] px-4 sm:px-6">
-        <div className="space-y-2">
-          <span className="oh-eyebrow">
-            <ShoppingBasket className="h-3.5 w-3.5" />
-            Curate Your Morning Box
-          </span>
+        <div>
           <h2 className="oh-editorial-heading text-3xl sm:text-4xl">
             Build Your Custom Farm Basket
           </h2>
@@ -2014,8 +1933,7 @@ export function VoicesCustomerStoryCarousel({ reviews }: { reviews: PublicReview
     <section className="w-full border-t border-[#EFE7DC] bg-[#FAF7F1] py-14 sm:py-20">
       <div className="mx-auto max-w-[1380px] px-4 sm:px-6">
         <div className="mx-auto max-w-2xl text-center">
-          <span className="oh-eyebrow">Household Stories</span>
-          <h2 className="oh-editorial-heading mt-2 text-3xl sm:text-4xl">
+          <h2 className="oh-editorial-heading text-3xl sm:text-4xl">
             The Voices of Organic HILLS™
           </h2>
         </div>
