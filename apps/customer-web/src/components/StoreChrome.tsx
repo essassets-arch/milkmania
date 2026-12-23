@@ -322,6 +322,7 @@ export function StoreHeader() {
 
   const isShop = pathname.includes('/shop');
   const isMilkPlan = pathname.includes('/milk-plan');
+  const isA2Ghee = pathname.includes('/a2-ghee');
   const isAbout = pathname.includes('/about');
   const isDeliveryAreas = pathname.includes('/delivery-areas');
   const isOrders = pathname.includes('/orders');
@@ -341,7 +342,7 @@ export function StoreHeader() {
   const navItems = [
     { href: '/shop', label: 'Shop', active: isShop },
     { href: '/milk-plan', label: 'A2 Milk', active: isMilkPlan },
-    { href: '/shop?category=DAIRY', label: 'A2 Ghee', active: false },
+    { href: '/a2-ghee', label: 'A2 Ghee', active: isA2Ghee },
     { href: '/about', label: 'About Us', active: isAbout },
     { href: '/delivery-areas', label: 'Delivery Areas', active: isDeliveryAreas },
     { href: '/reviews', label: 'Reviews', active: isReviews },
@@ -767,7 +768,7 @@ export function StoreFooter() {
                   </Link>
                 </li>
                 <li>
-                  <Link href="/shop?category=DAIRY" className="hover:text-amber-200 hover:underline">
+                  <Link href="/a2-ghee" className="hover:text-amber-200 hover:underline">
                     A2 Bilona Ghee &amp; Dairy
                   </Link>
                 </li>

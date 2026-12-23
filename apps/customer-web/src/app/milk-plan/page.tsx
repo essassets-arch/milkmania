@@ -409,7 +409,7 @@ export default function MilkPlanPage() {
           </div>
 
           {/* Hairline-Divided Morning Service Strip (12-Hour Human Time) */}
-          <div className="mx-auto mt-6 grid max-w-3xl grid-cols-1 divide-y divide-[#E4D8C7] rounded-2xl border border-[#E4D8C7] bg-white/90 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          <div className="mx-auto mt-6 grid max-w-4xl grid-cols-1 divide-y divide-[#E4D8C7] rounded-2xl border border-[#E4D8C7] bg-white/90 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
             <div className="flex items-center justify-center gap-2.5 px-4 py-3 text-center sm:text-left">
               <Sunrise className="h-4 w-4 shrink-0 text-[#A03315]" />
               <div>

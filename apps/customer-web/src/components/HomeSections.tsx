@@ -80,7 +80,7 @@ export function HeroBannerCarousel({
         subtitle: 'Golden Goodness, Rich Aroma',
         imageUrl: resolvePublicAsset('/images/hero-banner-ghee-fullbleed.jpg'),
         ctaLabel: 'TASTE THE TRADITION',
-        ctaHref: '/shop?category=DAIRY',
+        ctaHref: '/a2-ghee',
       },
       {
         id: 'oh-slide-milk',
@@ -611,7 +611,7 @@ export function WayOfLifeCategoryGrid({
     {
       title: 'A2 Bilona Ghee & Dairy',
       caption: 'Whole A2 curd hand-churned with wooden bilona in small batches for pure aroma.',
-      href: '/shop?category=DAIRY',
+      href: '/a2-ghee',
       image: resolvePublicAsset('/images/product-a2-ghee.jpg'),
       cta: 'Shop A2 Dairy',
     },
@@ -1345,7 +1345,7 @@ export function A2GheeEditorialSplitSection({
             </div>
 
             <Link
-              href="/shop?category=DAIRY"
+              href="/a2-ghee"
               className="btn-terra inline-flex items-center gap-2 rounded-full px-6 py-2.5 text-xs font-bold shadow-soft"
             >
               Explore All A2 Dairy
