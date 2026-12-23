@@ -18,6 +18,7 @@ import {
   saveStoredLocale,
   type SavedPincodeInfo,
 } from '@/lib/store-storage';
+import { resolveAuthModalStepOnOpen } from '@/lib/storefront-helpers';
 
 export interface AuthModalOptions {
   step?: 'PHONE' | 'PROFILE';
@@ -75,6 +76,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
   const [user, setUser] = useState<StoreUser | null>(null);
+  const userRef = useRef<StoreUser | null>(null);
+  userRef.current = user;
   const [userLoading, setUserLoading] = useState(true);
 
   const [locale, setLocaleState] = useState<StoreLocale>('en');
@@ -156,6 +159,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (savedPin) setCheckedPincodeState(savedPin);
 
     const savedLoc = loadStoredLocale();
+    let wantsSignInFromUrl = false;
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const urlLang = params.get('lang');
@@ -168,15 +172,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (params.get('openCart') === '1') {
         setCartOpen(true);
       } else if (params.get('signIn') === '1') {
-        setAuthInitialStep('PHONE');
-        setAuthModalOpen(true);
+        wantsSignInFromUrl = true;
+        params.delete('signIn');
+        const nextQuery = params.toString();
+        const nextUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`;
+        window.history.replaceState(null, '', nextUrl);
       }
     } else {
       setLocaleState(savedLoc);
     }
 
     void refreshCatalog();
-    void refreshUser();
+    void refreshUser().then((consumer) => {
+      if (wantsSignInFromUrl && !consumer) {
+        setAuthInitialStep('PHONE');
+        setAuthModalOpen(true);
+      }
+    });
 
     registerStoreUnauthorizedHandler(() => {
       setUser(null);
@@ -353,7 +365,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const openAuthModal = useCallback((opts?: AuthModalOptions) => {
-    setAuthInitialStep(opts?.step ?? 'PHONE');
+    const activeUser = userRef.current;
+    const nextStep = resolveAuthModalStepOnOpen({
+      requestedStep: opts?.step,
+      isSignedInConsumer: activeUser?.role === 'CONSUMER',
+    });
+    if (nextStep === null) {
+      setAuthModalOpen(false);
+      if (activeUser) opts?.onSuccess?.(activeUser);
+      return;
+    }
+    setAuthInitialStep(nextStep);
     authSuccessCallbackRef.current = opts?.onSuccess ?? null;
     setAuthModalOpen(true);
   }, []);

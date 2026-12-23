@@ -228,6 +228,24 @@ export function formatHumanDateIst(ymd: string): string {
   return `${weekday}, ${day} ${monthLabel} ${year}`;
 }
 
+export type AuthModalFlowStep = 'PHONE' | 'OTP' | 'PROFILE';
+
+/**
+ * Determines whether the storefront sign-in modal should open and on which step.
+ * Signed-in consumers requesting the default 'PHONE' step must never see Step 1 again
+ * (returns null to keep/close the modal), while explicit 'PROFILE' setup remains allowed.
+ */
+export function resolveAuthModalStepOnOpen(input: {
+  requestedStep?: 'PHONE' | 'PROFILE';
+  isSignedInConsumer: boolean;
+}): 'PHONE' | 'PROFILE' | null {
+  const step = input.requestedStep ?? 'PHONE';
+  if (input.isSignedInConsumer && step === 'PHONE') {
+    return null;
+  }
+  return step;
+}
+
 /**
  * Formats operational cutoff hour/minute (or 24h strings like "19:00 IST")
  * into crisp 12-hour customer-friendly time such as "7:00 PM" or "7:00 PM IST".

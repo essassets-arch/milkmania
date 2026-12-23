@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { resolvePublicAsset } from '@/lib/env';
+import { resolveAuthModalStepOnOpen } from '@/lib/storefront-helpers';
 import { storeApi, StoreApiError } from '@/lib/store-api';
 import { useStore } from '@/components/StoreContext';
 
@@ -27,6 +28,8 @@ export function AuthOtpModal() {
   } = useStore();
 
   const [authStep, setAuthStep] = useState<'PHONE' | 'OTP' | 'PROFILE'>('PHONE');
+  const wasOpenRef = React.useRef(false);
+  const onboardingPendingRef = React.useRef(false);
   const [phoneInput, setPhoneInput] = useState('');
   const [otpInput, setOtpInput] = useState('');
   const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
@@ -49,12 +52,36 @@ export function AuthOtpModal() {
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
+  // Initialize modal step & defaults ONLY on closed -> open transition (never mid-flow when user/checkedPincode updates)
   useEffect(() => {
-    if (!authModalOpen) return;
-    setAuthStep(authInitialStep);
+    if (!authModalOpen) {
+      wasOpenRef.current = false;
+      onboardingPendingRef.current = false;
+      return;
+    }
+
+    if (wasOpenRef.current) return;
+    wasOpenRef.current = true;
+
+    const isConsumer = user?.role === 'CONSUMER';
+    const nextStep = resolveAuthModalStepOnOpen({
+      requestedStep: authInitialStep,
+      isSignedInConsumer: isConsumer,
+    });
+
+    if (nextStep === null) {
+      closeAuthModal();
+      return;
+    }
+
+    setAuthStep(nextStep);
     setAuthError(null);
     setAuthAttemptsLeft(null);
-    if (authInitialStep === 'PROFILE' && user) {
+    setDevOtpHint(null);
+    setOtpInput('');
+
+    if (nextStep === 'PROFILE' && user) {
+      onboardingPendingRef.current = true;
       setFullNameInput(user.fullName === 'Organic HILLS Customer' ? '' : user.fullName);
       setAddressInput(user.customerProfile?.addressLine ?? '');
       setPincodeInput(
@@ -66,7 +93,25 @@ export function AuthOtpModal() {
       setLngInput(user.customerProfile?.longitude ?? undefined);
       setDetectedZoneLabel(checkedPincode?.zoneName ?? checkedPincode?.areaName ?? null);
     }
-  }, [authModalOpen, authInitialStep, user, checkedPincode]);
+  }, [authModalOpen, authInitialStep, user, checkedPincode, closeAuthModal]);
+
+  // Safety net: if user becomes signed in while still viewing Step 1 ('PHONE'), auto-close immediately
+  useEffect(() => {
+    if (!authModalOpen) return;
+    if (user?.role === 'CONSUMER' && authStep === 'PHONE' && !onboardingPendingRef.current) {
+      closeAuthModal();
+    }
+  }, [authModalOpen, user, authStep, closeAuthModal]);
+
+  // Close cleanly on Escape key
+  useEffect(() => {
+    if (!authModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeAuthModal();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [authModalOpen, closeAuthModal]);
 
   useEffect(() => {
     try {
@@ -145,8 +190,8 @@ export function AuthOtpModal() {
       } catch {
         // Ignore
       }
-      setUser(res.user);
       if (res.needsProfileOnboarding) {
+        onboardingPendingRef.current = true;
         setFullNameInput(
           res.user.fullName === 'Organic HILLS Customer' ? '' : res.user.fullName,
         );
@@ -157,7 +202,9 @@ export function AuthOtpModal() {
             '',
         );
         setAuthStep('PROFILE');
+        setUser(res.user);
       } else {
+        onboardingPendingRef.current = false;
         notifyAuthSuccess(res.user);
       }
     } catch (err) {
@@ -295,10 +342,10 @@ export function AuthOtpModal() {
       role="dialog"
       aria-modal="true"
       aria-label="Customer sign in and delivery setup"
-      onClick={authStep === 'PROFILE' ? undefined : closeAuthModal}
+      onClick={closeAuthModal}
     >
       <div
-        className="w-full max-w-md overflow-hidden rounded-t-3xl bg-white shadow-elevated sm:rounded-3xl animate-fade-up"
+        className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white shadow-elevated sm:rounded-3xl animate-fade-up"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Warm Editorial Header Strip */}
@@ -524,6 +571,21 @@ export function AuthOtpModal() {
                 className="w-full rounded-2xl bg-hills-green py-3 text-sm font-bold text-white shadow-soft transition hover:bg-hills-green-hover disabled:opacity-50"
               >
                 {authBusy ? 'Saving Details...' : 'Save & Continue'}
+              </button>
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={() => {
+                  onboardingPendingRef.current = false;
+                  if (user) {
+                    notifyAuthSuccess(user);
+                  } else {
+                    closeAuthModal();
+                  }
+                }}
+                className="w-full rounded-2xl py-2 text-xs font-semibold text-hills-secondary transition hover:bg-hills-subtle hover:text-hills-text"
+              >
+                Skip for now — I&apos;ll add my address later
               </button>
             </form>
           )}

@@ -9,6 +9,7 @@ import {
   formatCutoffTime12h,
   formatHumanDateIst,
   pickCrossSellProducts,
+  resolveAuthModalStepOnOpen,
   resolveProductDisplayImage,
 } from '../storefront-helpers';
 
@@ -243,5 +244,18 @@ describe('storefront-helpers', () => {
     expect(formatHumanDateIst('2026-01-01')).toBe('Thu, 1 Jan 2026');
     expect(formatHumanDateIst('2026-02-30')).toBe('2026-02-30');
     expect(formatHumanDateIst('invalid')).toBe('invalid');
+  });
+
+  it('prevents signed-in consumers from re-opening Step 1 sign-in modal while allowing profile setup', () => {
+    expect(resolveAuthModalStepOnOpen({ requestedStep: 'PHONE', isSignedInConsumer: false })).toBe(
+      'PHONE',
+    );
+    expect(resolveAuthModalStepOnOpen({ requestedStep: 'PHONE', isSignedInConsumer: true })).toBe(
+      null,
+    );
+    expect(resolveAuthModalStepOnOpen({ isSignedInConsumer: true })).toBe(null);
+    expect(
+      resolveAuthModalStepOnOpen({ requestedStep: 'PROFILE', isSignedInConsumer: true }),
+    ).toBe('PROFILE');
   });
 });
