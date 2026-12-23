@@ -23,7 +23,7 @@
 | `apps/customer-web/` | Public Customer Website (`3003`, `NEXT_PUBLIC_BASE_PATH=/store` or `/`) — Warm organic editorial D2C storefront (Homepage, `/shop` adaptive catalog with filter drawer & daily milk section, flagship `/a2-ghee` Bilona Ghee studio showcase, `/milk-plan` full-width A2 milk & side-by-side delivery calendar, `/about`, `/delivery-areas`, `/orders`, `/reviews`, `/support`, `/privacy`), order-time Mobile OTP + GPS pin onboarding, smart checkout (`CartCheckoutDrawer`) | Direct DB queries, hardcoded secrets |
 | `apps/delivery-app/` | Delivery Boy React Native Expo app (EAS ready) — Straight-line sequence reorder & society grouping, 1-tap Mark Delivered + COD cash, live-camera-only leakage proof, monthly salary & cash-in-hand meter | Direct DB queries, hardcoded secrets |
 | `apps/consumer-app/` | Consumer React Native Expo app (EAS ready) *(M5)* | Direct DB queries, hardcoded secrets |
-| `infra/` | `docker-compose.yml`, `docker-compose.prod.yml` (Postgres + Redis `--requirepass` + API + `admin-web` + `finance-web` + `vendor-web` + `nginx`), `nginx.prod.conf`, `Dockerfile.api`, `Dockerfile.web` | Plaintext production secrets |
+| `infra/` & `deploy.sh` | `deploy.sh` (root zero-overlap Docker deploy + pre-deploy backup + sequential low-RAM build + `--seed` helper), `infra/docker-compose.yml`, `infra/docker-compose.prod.yml` (Postgres + Redis `--requirepass` + API + `admin-web` + `finance-web` + `vendor-web` + `customer-web` + `delivery-web` + `nginx`), `infra/nginx.prod.conf`, `infra/Dockerfile.api`, `infra/Dockerfile.web` | Plaintext production secrets |
 | `tests/e2e/` | Independent Opaque-Box E2E Test Suite (201 specs across Tiers 1–5: `84 + 84 + 18 + 8 + 7`) | Edits by feature workers |
 
 ## 2. Critical Source-of-Truth Files
