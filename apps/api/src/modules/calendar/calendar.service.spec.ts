@@ -1,6 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import { CustomerApprovalStatus, UserRole } from '@prisma/client';
-import { BANNED_UI_TERMS } from '@milkmania/shared';
+import { addDaysIst, BANNED_UI_TERMS, getTodayIst } from '@milkmania/shared';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
 import type { PrismaService } from '../../common/prisma/prisma.service';
@@ -51,10 +51,12 @@ describe('CalendarService.createLeave', () => {
 
     const service = new CalendarService(prisma, audit, resolver);
 
+    const startYmd = addDaysIst(getTodayIst(), 5);
+    const endYmd = addDaysIst(getTodayIst(), 9);
     let thrown: unknown;
     try {
       await service.createLeave(
-        { startDate: '2026-12-05', endDate: '2026-12-09', reason: 'Overlap' },
+        { startDate: startYmd, endDate: endYmd, reason: 'Overlap' },
         consumerUser,
         mockReq,
       );
@@ -83,11 +85,13 @@ describe('CalendarService.createLeave', () => {
   });
 
   it('creates leave when no active overlapping leave exists (including after cancellation)', async () => {
+    const startYmd = addDaysIst(getTodayIst(), 4);
+    const endYmd = addDaysIst(getTodayIst(), 8);
     const createdRow = {
       id: 'lv_new_1',
       customerId: 'cust_1',
-      startDate: new Date('2026-12-03T00:00:00.000Z'),
-      endDate: new Date('2026-12-07T00:00:00.000Z'),
+      startDate: new Date(`${startYmd}T00:00:00.000Z`),
+      endDate: new Date(`${endYmd}T00:00:00.000Z`),
       reason: 'Family visit',
       isCancelled: false,
       createdAt: new Date('2026-11-29T10:00:00.000Z'),
@@ -118,14 +122,14 @@ describe('CalendarService.createLeave', () => {
 
     const service = new CalendarService(prisma, audit, resolver);
     const res = await service.createLeave(
-      { startDate: '2026-12-03', endDate: '2026-12-07', reason: 'Family visit' },
+      { startDate: startYmd, endDate: endYmd, reason: 'Family visit' },
       consumerUser,
       mockReq,
     );
 
     expect(res.id).toBe('lv_new_1');
-    expect(res.startDate).toBe('2026-12-03');
-    expect(res.endDate).toBe('2026-12-07');
+    expect(res.startDate).toBe(startYmd);
+    expect(res.endDate).toBe(endYmd);
     expect(tx.customerLeaveRange.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({

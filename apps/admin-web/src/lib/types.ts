@@ -33,6 +33,7 @@ export interface AuthUser {
   phone: string;
   email: string | null;
   isActive: boolean;
+  totpEnabled?: boolean;
   lastLoginAt: string | null;
   createdAt: string;
   deliveryBoyProfile: {

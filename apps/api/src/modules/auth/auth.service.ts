@@ -9,7 +9,13 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { Prisma, UserRole } from '@prisma/client';
 import * as argon2 from 'argon2';
-import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  randomUUID,
+  timingSafeEqual,
+} from 'node:crypto';
 import type { Request, Response } from 'express';
 import {
   getPlainErrorMessage,
@@ -24,6 +30,14 @@ import {
   getPortalCookieNames,
   resolvePortalScope,
 } from '../../common/constants/auth.constants';
+import { decryptField, encryptField } from '../../common/crypto/field-crypto.util';
+import {
+  buildOtpAuthUri,
+  generateBackupCodes,
+  generateTotpSecret,
+  hashBackupCode,
+  verifyTotpCode,
+} from '../../common/crypto/totp.util';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { LoginLockoutService } from '../../common/redis/login-lockout.service';
 import { RedisService } from '../../common/redis/redis.service';
@@ -64,6 +78,7 @@ export class AuthService {
     email: string | null;
     phone: string;
     isActive: boolean;
+    totpEnabled?: boolean;
     lastLoginAt: Date | null;
     createdAt: Date;
     deliveryBoyProfile?: {
@@ -108,6 +123,7 @@ export class AuthService {
       email: user.email,
       phone: user.phone,
       isActive: user.isActive,
+      totpEnabled: Boolean(user.totpEnabled),
       lastLoginAt: user.lastLoginAt,
       createdAt: user.createdAt,
       deliveryBoyProfile: user.deliveryBoyProfile ?? null,
@@ -440,6 +456,85 @@ export class AuthService {
       });
     }
 
+    let consumedBackupHash: string | null = null;
+    if (user.totpEnabled && user.totpSecretEnc) {
+      const providedCode = dto.totpCode?.trim() ?? '';
+      if (!providedCode) {
+        throw new UnauthorizedException({
+          code: 'MFA_REQUIRED',
+          mfaRequired: true,
+          message: 'Please enter the 6-digit code from your authenticator app.',
+          userMessage:
+            'Please enter the 6-digit code from your authenticator app or a saved backup code.',
+        });
+      }
+
+      let mfaValid = false;
+      try {
+        const plainSecret = decryptField(user.totpSecretEnc);
+        mfaValid = verifyTotpCode(plainSecret, providedCode, 1);
+      } catch {
+        mfaValid = false;
+      }
+
+      if (!mfaValid && Array.isArray(user.totpBackupCodeHashes) && user.totpBackupCodeHashes.length > 0) {
+        const candidateHash = hashBackupCode(providedCode, env.CSRF_SECRET);
+        const candBuf = Buffer.from(candidateHash, 'utf8');
+        for (const storedHash of user.totpBackupCodeHashes) {
+          const storedBuf = Buffer.from(storedHash, 'utf8');
+          if (storedBuf.length === candBuf.length && timingSafeEqual(storedBuf, candBuf)) {
+            mfaValid = true;
+            consumedBackupHash = storedHash;
+            break;
+          }
+        }
+      }
+
+      if (!mfaValid) {
+        const lockout = await this.loginLockout.recordFailure('password', ip, norm.value);
+        await this.penalizeLoginFailure(ip, norm.value);
+        await this.audit.log({
+          actorUserId: user.id,
+          actorRole: user.role,
+          action: lockout.locked ? 'AUTH_LOGIN_LOCKED' : 'AUTH_MFA_FAILED',
+          entityType: 'User',
+          entityId: user.id,
+          metadata: {
+            attemptsRemaining: lockout.attemptsRemaining,
+            lockoutTier: lockout.lockoutTier,
+          },
+          ipAddress: ip,
+          userAgent,
+          requestId: req.requestId,
+        });
+        if (lockout.locked) {
+          const msg = this.loginLockout.formatLockedMessage(lockout.retryAfterSeconds);
+          throw new HttpException(
+            {
+              code: 'LOGIN_LOCKED',
+              message: msg,
+              userMessage: msg,
+              retryAfterSeconds: lockout.retryAfterSeconds,
+              lockedUntil: lockout.lockedUntil,
+              lockoutTier: lockout.lockoutTier,
+              attemptsRemaining: 0,
+              maxAttempts: lockout.maxAttempts,
+            },
+            HttpStatus.TOO_MANY_REQUESTS,
+          );
+        }
+        throw new UnauthorizedException({
+          code: 'MFA_INVALID_CODE',
+          mfaRequired: true,
+          message: 'Incorrect verification code. Please check your authenticator app and try again.',
+          userMessage:
+            'Incorrect verification code. Please check your authenticator app or use a saved backup code.',
+          attemptsRemaining: lockout.attemptsRemaining,
+          maxAttempts: lockout.maxAttempts,
+        });
+      }
+    }
+
     await this.clearLoginFailures(ip, norm.value);
     await this.loginLockout.reset('password', ip, norm.value);
 
@@ -453,7 +548,18 @@ export class AuthService {
     const session = await this.prisma.runInTransaction(async (tx) => {
       await tx.user.update({
         where: { id: user.id },
-        data: { lastLoginAt: new Date(), failedLoginAttempts: 0, lockedUntil: null },
+        data: {
+          lastLoginAt: new Date(),
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+          ...(consumedBackupHash
+            ? {
+                totpBackupCodeHashes: (user.totpBackupCodeHashes ?? []).filter(
+                  (h) => h !== consumedBackupHash,
+                ),
+              }
+            : {}),
+        },
       });
 
       const createdSession = await tx.userSession.create({
@@ -1275,6 +1381,278 @@ export class AuthService {
     } catch {
       return { user: null };
     }
+  }
+
+  async setupMfa(userId: string, req: RequestWithContext) {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, deletedAt: null, isActive: true },
+      select: { id: true, role: true, email: true, phone: true, totpEnabled: true },
+    });
+    if (!user) {
+      throw new UnauthorizedException({
+        code: 'AUTH_REQUIRED',
+        message: getPlainErrorMessage('AUTH_REQUIRED'),
+        userMessage: getPlainErrorMessage('AUTH_REQUIRED'),
+      });
+    }
+
+    const env = getEnv();
+    const secret = generateTotpSecret();
+    const backupCodes = generateBackupCodes(8);
+    const backupHashes = backupCodes.map((c) => hashBackupCode(c, env.CSRF_SECRET));
+    const encryptedSecret = encryptField(secret);
+
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        totpSecretEnc: encryptedSecret,
+        totpEnabled: false,
+        totpEnabledAt: null,
+        totpBackupCodeHashes: backupHashes,
+      },
+    });
+
+    await this.audit.log({
+      actorUserId: user.id,
+      actorRole: user.role,
+      action: 'AUTH_MFA_SETUP_INITIATED',
+      entityType: 'User',
+      entityId: user.id,
+      ipAddress: getTrustedClientIp(req),
+      userAgent: req.header('user-agent') ?? null,
+      requestId: req.requestId,
+    });
+
+    return {
+      secret,
+      otpauthUrl: buildOtpAuthUri({
+        issuer: 'Organic HILLS',
+        accountName: user.email || user.phone,
+        secret,
+      }),
+      backupCodes,
+    };
+  }
+
+  async verifyMfaSetup(userId: string, code: string, req: RequestWithContext) {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, deletedAt: null, isActive: true },
+      select: { id: true, role: true, totpSecretEnc: true },
+    });
+    if (!user || !user.totpSecretEnc) {
+      throw new BadRequestException({
+        code: 'MFA_NOT_INITIALIZED',
+        message: 'Please start authenticator setup before verifying a code.',
+        userMessage: 'Please start two-step setup before verifying a code.',
+      });
+    }
+
+    let valid = false;
+    try {
+      const secret = decryptField(user.totpSecretEnc);
+      valid = verifyTotpCode(secret, code, 1);
+    } catch {
+      valid = false;
+    }
+
+    if (!valid) {
+      throw new BadRequestException({
+        code: 'MFA_INVALID_CODE',
+        message: 'That 6-digit code did not match. Please try the current code from your app.',
+        userMessage: 'That 6-digit code did not match. Please try the current code from your app.',
+      });
+    }
+
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { totpEnabled: true, totpEnabledAt: new Date() },
+    });
+
+    await this.audit.log({
+      actorUserId: user.id,
+      actorRole: user.role,
+      action: 'AUTH_MFA_ENABLED',
+      entityType: 'User',
+      entityId: user.id,
+      ipAddress: getTrustedClientIp(req),
+      userAgent: req.header('user-agent') ?? null,
+      requestId: req.requestId,
+    });
+
+    return { ok: true, totpEnabled: true };
+  }
+
+  async disableMfa(
+    userId: string,
+    currentPassword: string,
+    code: string,
+    req: RequestWithContext,
+  ) {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, deletedAt: null, isActive: true },
+      select: {
+        id: true,
+        role: true,
+        passwordHash: true,
+        totpEnabled: true,
+        totpSecretEnc: true,
+        totpBackupCodeHashes: true,
+      },
+    });
+    if (!user) {
+      throw new UnauthorizedException({
+        code: 'AUTH_REQUIRED',
+        message: getPlainErrorMessage('AUTH_REQUIRED'),
+        userMessage: getPlainErrorMessage('AUTH_REQUIRED'),
+      });
+    }
+
+    const validPwd = await argon2.verify(user.passwordHash, currentPassword);
+    if (!validPwd) {
+      throw new UnauthorizedException({
+        code: 'AUTH_INVALID_CREDENTIALS',
+        message: 'Current password is incorrect.',
+        userMessage: 'Current password is incorrect.',
+      });
+    }
+
+    const env = getEnv();
+    let codeOk = false;
+    if (user.totpSecretEnc) {
+      try {
+        codeOk = verifyTotpCode(decryptField(user.totpSecretEnc), code, 1);
+      } catch {
+        codeOk = false;
+      }
+    }
+    if (!codeOk && Array.isArray(user.totpBackupCodeHashes)) {
+      const candidate = Buffer.from(hashBackupCode(code, env.CSRF_SECRET), 'utf8');
+      for (const h of user.totpBackupCodeHashes) {
+        const stored = Buffer.from(h, 'utf8');
+        if (stored.length === candidate.length && timingSafeEqual(stored, candidate)) {
+          codeOk = true;
+          break;
+        }
+      }
+    }
+    if (!codeOk) {
+      throw new BadRequestException({
+        code: 'MFA_INVALID_CODE',
+        message: 'Verification code is incorrect.',
+        userMessage: 'Verification code is incorrect.',
+      });
+    }
+
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        totpSecretEnc: null,
+        totpEnabled: false,
+        totpEnabledAt: null,
+        totpBackupCodeHashes: [],
+      },
+    });
+
+    await this.audit.log({
+      actorUserId: user.id,
+      actorRole: user.role,
+      action: 'AUTH_MFA_DISABLED',
+      entityType: 'User',
+      entityId: user.id,
+      ipAddress: getTrustedClientIp(req),
+      userAgent: req.header('user-agent') ?? null,
+      requestId: req.requestId,
+    });
+
+    return { ok: true, totpEnabled: false };
+  }
+
+  async exportMyCustomerData(userId: string, req: RequestWithContext) {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, role: UserRole.CONSUMER, deletedAt: null },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        phone: true,
+        createdAt: true,
+        lastLoginAt: true,
+        customerProfile: {
+          select: {
+            id: true,
+            addressLine: true,
+            landmark: true,
+            pincode: true,
+            approvalStatus: true,
+            balanceMinor: true,
+            createdAt: true,
+            milkPlans: {
+              select: {
+                quantity: true,
+                milkPouch: { select: { name: true, volumeMl: true, priceMinor: true } },
+              },
+            },
+            addonOrders: {
+              orderBy: { createdAt: 'desc' },
+              take: 100,
+              select: {
+                orderNumber: true,
+                status: true,
+                totalAmountMinor: true,
+                paymentMethod: true,
+                deliveryAddress: true,
+                createdAt: true,
+              },
+            },
+            ledgerEntries: {
+              orderBy: { createdAt: 'desc' },
+              take: 100,
+              select: {
+                entryType: true,
+                direction: true,
+                amountMinor: true,
+                balanceAfterMinor: true,
+                description: true,
+                createdAt: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!user) {
+      throw new UnauthorizedException({
+        code: 'AUTH_REQUIRED',
+        message: getPlainErrorMessage('AUTH_REQUIRED'),
+        userMessage: getPlainErrorMessage('AUTH_REQUIRED'),
+      });
+    }
+
+    await this.audit.log({
+      actorUserId: user.id,
+      actorRole: UserRole.CONSUMER,
+      action: 'DPDP_DATA_EXPORT',
+      entityType: 'User',
+      entityId: user.id,
+      ipAddress: getTrustedClientIp(req),
+      userAgent: req.header('user-agent') ?? null,
+      requestId: req.requestId,
+    });
+
+    return {
+      exportedAt: new Date().toISOString(),
+      standard: 'India DPDP Act (2023) Personal Data Export',
+      account: {
+        id: user.id,
+        fullName: user.fullName,
+        email: user.email,
+        phone: user.phone,
+        createdAt: user.createdAt,
+        lastLoginAt: user.lastLoginAt,
+      },
+      profile: user.customerProfile,
+    };
   }
 
   private async penalizeLoginFailure(ip: string, normIdent: string): Promise<void> {

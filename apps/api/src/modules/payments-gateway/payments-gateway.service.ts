@@ -116,12 +116,17 @@ export class PaymentsGatewayService {
       });
 
       if (mappedStatus === PaymentGatewayStatus.PAID && paymentTx.amountMinor > 0) {
-        const customer = await tx.customerProfile.findUnique({
-          where: { id: paymentTx.customerId },
-          select: { id: true, userId: true, balanceMinor: true },
-        });
+        const lockedCustomers = await tx.$queryRaw<
+          Array<{ id: string; user_id: string; balance_minor: number }>
+        >`
+          SELECT id, user_id, balance_minor
+          FROM customer_profiles
+          WHERE id = ${paymentTx.customerId}
+          FOR UPDATE
+        `;
+        const customer = lockedCustomers[0];
         if (customer) {
-          const nextBalance = customer.balanceMinor + paymentTx.amountMinor;
+          const nextBalance = customer.balance_minor + paymentTx.amountMinor;
           await tx.customerProfile.update({
             where: { id: customer.id },
             data: { balanceMinor: nextBalance },
@@ -135,7 +140,7 @@ export class PaymentsGatewayService {
               balanceAfterMinor: nextBalance,
               description: `Online payment via Cashfree for ${paymentTx.order.orderNumber}`,
               addonOrderId: paymentTx.orderId,
-              createdByUserId: customer.userId,
+              createdByUserId: customer.user_id,
               idempotencyKey: `cf_settle_${gatewayOrderId}`,
             },
           });

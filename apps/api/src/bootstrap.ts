@@ -63,7 +63,14 @@ export function configureApp(app: INestApplication): INestApplication {
   });
 
   app.use(cookieParser());
-  app.use(express.json({ limit: '64kb' }));
+  app.use(
+    express.json({
+      limit: '64kb',
+      verify: (req, _res, buf) => {
+        (req as RequestWithContext & { rawBody?: Buffer }).rawBody = buf;
+      },
+    }),
+  );
   app.use(express.urlencoded({ extended: true, limit: '64kb' }));
 
   app.enableCors({

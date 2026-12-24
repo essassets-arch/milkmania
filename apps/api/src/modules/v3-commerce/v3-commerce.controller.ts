@@ -204,6 +204,7 @@ export class V3CommerceController {
 
   @Public()
   @SkipCsrf()
+  @RateLimit('register')
   @Post('public/notify-stock')
   notifyStock(@Body() body: NotifyStockDto) {
     return this.service.requestBackInStock(body.addonProductId, body.phone);

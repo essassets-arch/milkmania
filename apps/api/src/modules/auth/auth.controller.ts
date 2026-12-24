@@ -9,6 +9,7 @@ import {
   Res,
 } from '@nestjs/common';
 import { IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { UserRole } from '@prisma/client';
 import type { Response } from 'express';
 import { Authenticated } from '../../common/decorators/authenticated.decorator';
 import {
@@ -17,6 +18,7 @@ import {
 } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { RateLimit } from '../../common/decorators/rate-limit.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
 import { SkipCsrf } from '../../common/decorators/skip-csrf.decorator';
 import type { RequestWithContext } from '../../common/middleware/request-id.middleware';
 import { AuthService } from './auth.service';
@@ -35,6 +37,25 @@ class ChangePasswordDto {
   @MaxLength(128)
   @Matches(/\S/, { message: 'Password cannot be blank spaces.' })
   newPassword!: string;
+}
+
+class VerifyMfaCodeDto {
+  @IsString()
+  @MinLength(6)
+  @MaxLength(24)
+  code!: string;
+}
+
+class DisableMfaDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(128)
+  currentPassword!: string;
+
+  @IsString()
+  @MinLength(6)
+  @MaxLength(24)
+  code!: string;
 }
 
 @Controller('auth')
@@ -123,5 +144,47 @@ export class AuthController {
   @RateLimit('skip')
   async getOptionalSession(@Req() req: RequestWithContext) {
     return this.authService.getOptionalSession(req);
+  }
+
+  @Post('mfa/setup')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE)
+  @HttpCode(HttpStatus.OK)
+  async setupMfa(
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.authService.setupMfa(user.userId, req);
+  }
+
+  @Post('mfa/verify-setup')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE)
+  @HttpCode(HttpStatus.OK)
+  async verifyMfaSetup(
+    @Body() dto: VerifyMfaCodeDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.authService.verifyMfaSetup(user.userId, dto.code, req);
+  }
+
+  @Post('mfa/disable')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.FINANCE)
+  @HttpCode(HttpStatus.OK)
+  async disableMfa(
+    @Body() dto: DisableMfaDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.authService.disableMfa(user.userId, dto.currentPassword, dto.code, req);
+  }
+
+  @Get('my-data-export')
+  @Roles(UserRole.CONSUMER)
+  @RateLimit('register')
+  async exportMyData(
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.authService.exportMyCustomerData(user.userId, req);
   }
 }

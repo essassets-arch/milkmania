@@ -37,12 +37,18 @@ export const authApi = {
   async login(
     identifier: string,
     password: string,
+    totpCode?: string,
   ): Promise<{ user: AuthUser; csrfToken: string }> {
     const res = await apiRequest<{ user: AuthUser; csrfToken: string }>(
       '/auth/login',
       {
         method: 'POST',
-        body: { identifier, password, clientType: 'web' },
+        body: {
+          identifier,
+          password,
+          clientType: 'web',
+          ...(totpCode ? { totpCode } : {}),
+        },
         skipCsrf: true,
         skipAutoRefresh: true,
       },

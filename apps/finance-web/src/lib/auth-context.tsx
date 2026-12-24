@@ -35,7 +35,7 @@ interface AuthContextValue {
   user: AuthUser | null;
   status: AuthStatus;
   authError: string | null;
-  login: (identifier: string, password: string) => Promise<AuthUser>;
+  login: (identifier: string, password: string, totpCode?: string) => Promise<AuthUser>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -213,8 +213,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [status, evaluateUser]);
 
   const login = useCallback(
-    async (identifier: string, password: string): Promise<AuthUser> => {
-      const res = await authApi.login(identifier, password);
+    async (identifier: string, password: string, totpCode?: string): Promise<AuthUser> => {
+      const res = await authApi.login(identifier, password, totpCode);
       if (res.user.role !== UserRole.FINANCE) {
         await authApi.logout().catch(() => {
           setCsrfToken(null);

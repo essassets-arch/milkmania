@@ -60,15 +60,43 @@ import type {
 } from './types';
 
 export const authApi = {
-  async login(identifier: string, password: string): Promise<{ user: AuthUser; csrfToken: string }> {
+  async login(
+    identifier: string,
+    password: string,
+    totpCode?: string,
+  ): Promise<{ user: AuthUser; csrfToken: string }> {
     const res = await apiRequest<{ user: AuthUser; csrfToken: string }>('/auth/login', {
       method: 'POST',
-      body: { identifier, password, clientType: 'web' },
+      body: {
+        identifier,
+        password,
+        clientType: 'web',
+        ...(totpCode ? { totpCode } : {}),
+      },
       skipCsrf: true,
       skipAutoRefresh: true,
     });
     setCsrfToken(res.csrfToken);
     return res;
+  },
+  async setupMfa(): Promise<{
+    secret: string;
+    otpauthUrl: string;
+    backupCodes: string[];
+  }> {
+    return apiRequest('/auth/mfa/setup', { method: 'POST', body: {} });
+  },
+  async verifyMfaSetup(code: string): Promise<{ ok: boolean; totpEnabled: boolean }> {
+    return apiRequest('/auth/mfa/verify-setup', { method: 'POST', body: { code } });
+  },
+  async disableMfa(
+    currentPassword: string,
+    code: string,
+  ): Promise<{ ok: boolean; totpEnabled: boolean }> {
+    return apiRequest('/auth/mfa/disable', {
+      method: 'POST',
+      body: { currentPassword, code },
+    });
   },
   async me(): Promise<{ user: AuthUser }> {
     return apiRequest<{ user: AuthUser }>('/auth/me');

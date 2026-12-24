@@ -16,4 +16,10 @@ export class LoginDto {
   @IsOptional()
   @IsIn(['web', 'mobile'])
   clientType?: 'web' | 'mobile';
+
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(24)
+  totpCode?: string;
 }

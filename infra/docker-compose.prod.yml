@@ -104,6 +104,10 @@ services:
       NEXT_PUBLIC_BASE_PATH: ${ADMIN_BASE_PATH:-/admin}
       NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-https://organichills.info}
     user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+      - /app/apps/admin-web/.next/cache:size=64m,noexec,nosuid
     cap_drop:
       - ALL
     security_opt:
@@ -141,6 +145,10 @@ services:
       HOSTNAME: 0.0.0.0
       NEXT_PUBLIC_BASE_PATH: ${FINANCE_BASE_PATH:-/finance-panel}
     user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+      - /app/apps/finance-web/.next/cache:size=64m,noexec,nosuid
     cap_drop:
       - ALL
     security_opt:
@@ -178,6 +186,10 @@ services:
       HOSTNAME: 0.0.0.0
       NEXT_PUBLIC_BASE_PATH: ${VENDOR_BASE_PATH:-/vendor}
     user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+      - /app/apps/vendor-web/.next/cache:size=64m,noexec,nosuid
     cap_drop:
       - ALL
     security_opt:
@@ -217,6 +229,10 @@ services:
       NEXT_PUBLIC_BASE_PATH: ${CUSTOMER_BASE_PATH:-}
       NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-https://organichills.info}
     user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+      - /app/apps/customer-web/.next/cache:size=64m,noexec,nosuid
     cap_drop:
       - ALL
     security_opt:
@@ -254,6 +270,10 @@ services:
       HOSTNAME: 0.0.0.0
       NEXT_PUBLIC_BASE_PATH: ${DELIVERY_BASE_PATH:-/delivery}
     user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+      - /app/apps/delivery-web/.next/cache:size=64m,noexec,nosuid
     cap_drop:
       - ALL
     security_opt:

@@ -19,8 +19,15 @@ export interface CreateGatewayOrderResult {
 
 export interface PaymentGatewayAdapter {
   createOrderSession(input: CreateGatewayOrderInput): Promise<CreateGatewayOrderResult>;
-  verifyWebhookSignature(rawBody: string, timestamp: string, signature: string): boolean;
+  verifyWebhookSignature(
+    rawBody: string,
+    timestamp: string,
+    signature: string,
+    nowMs?: number,
+  ): boolean;
 }
+
+const DEFAULT_WEBHOOK_TOLERANCE_SECONDS = 300; // ±5 minutes replay protection window
 
 @Injectable()
 export class CashfreeGatewayAdapter implements PaymentGatewayAdapter {
@@ -50,6 +57,7 @@ export class CashfreeGatewayAdapter implements PaymentGatewayAdapter {
 
     const res = await fetch(baseUrl, {
       method: 'POST',
+      signal: AbortSignal.timeout(8000),
       headers: {
         'Content-Type': 'application/json',
         'x-api-version': '2023-08-01',
@@ -81,16 +89,44 @@ export class CashfreeGatewayAdapter implements PaymentGatewayAdapter {
     };
   }
 
-  verifyWebhookSignature(rawBody: string, timestamp: string, signature: string): boolean {
+  verifyWebhookSignature(
+    rawBody: string,
+    timestamp: string,
+    signature: string,
+    nowMs = Date.now(),
+  ): boolean {
     const secret = process.env.CASHFREE_WEBHOOK_SECRET || this.secretKey;
-    if (!secret || !timestamp || !signature) {
+    const trimmedTs = (timestamp ?? '').trim();
+    const trimmedSig = (signature ?? '').trim();
+    if (!secret || !trimmedTs || !trimmedSig) {
       return false;
     }
+
+    // Enforce strict replay window (accepts 10-digit Unix seconds or 13-digit Unix ms)
+    if (!/^\d{10,13}$/.test(trimmedTs)) {
+      return false;
+    }
+    const parsedNum = Number(trimmedTs);
+    if (!Number.isFinite(parsedNum)) {
+      return false;
+    }
+    const tsMs = trimmedTs.length <= 10 ? parsedNum * 1000 : parsedNum;
+    const toleranceSec = Number(
+      process.env.CASHFREE_WEBHOOK_TOLERANCE_SECONDS || DEFAULT_WEBHOOK_TOLERANCE_SECONDS,
+    );
+    const maxSkewMs =
+      Number.isFinite(toleranceSec) && toleranceSec > 0
+        ? toleranceSec * 1000
+        : DEFAULT_WEBHOOK_TOLERANCE_SECONDS * 1000;
+    if (Math.abs(nowMs - tsMs) > maxSkewMs) {
+      return false;
+    }
+
     const expected = createHmac('sha256', secret)
-      .update(`${timestamp}${rawBody}`)
+      .update(`${trimmedTs}${rawBody}`)
       .digest('base64');
     const a = Buffer.from(expected, 'utf8');
-    const b = Buffer.from(signature, 'utf8');
+    const b = Buffer.from(trimmedSig, 'utf8');
     if (a.length !== b.length) return false;
     return timingSafeEqual(a, b);
   }

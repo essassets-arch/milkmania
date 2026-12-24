@@ -16,7 +16,7 @@ import { useToast } from '@/components/ui/ToastProvider';
 import { ErrorBanner } from '@/components/ui/UiStates';
 
 export default function SettingsPage() {
-  const { user, logout } = useAuth();
+  const { user, logout, refreshUser } = useAuth();
   const router = useRouter();
   const { showToast } = useToast();
 
@@ -45,6 +45,17 @@ export default function SettingsPage() {
   const [showNewPwd, setShowNewPwd] = useState(false);
   const [showConfirmPwd, setShowConfirmPwd] = useState(false);
   const [changingPwd, setChangingPwd] = useState(false);
+
+  // Two-Step Verification (Authenticator App)
+  const [mfaBusy, setMfaBusy] = useState(false);
+  const [mfaSetup, setMfaSetup] = useState<{
+    secret: string;
+    otpauthUrl: string;
+    backupCodes: string[];
+  } | null>(null);
+  const [mfaVerifyCode, setMfaVerifyCode] = useState('');
+  const [mfaDisablePassword, setMfaDisablePassword] = useState('');
+  const [mfaDisableCode, setMfaDisableCode] = useState('');
 
   const loadRules = useCallback(async (signal?: AbortSignal) => {
     setLoadingRules(true);
@@ -594,6 +605,224 @@ export default function SettingsPage() {
             {changingPwd ? 'Updating Password...' : 'Update Password'}
           </button>
         </form>
+
+        {/* Two-Step Verification (Authenticator App) */}
+        {user?.role === 'SUPER_ADMIN' ? (
+          <div className="rounded-xl border border-hills-border bg-hills-canvas/50 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 text-hills-green" />
+                <h3 className="text-sm font-semibold text-hills-text">
+                  Two-Step Verification (Authenticator App)
+                </h3>
+              </div>
+              <span
+                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                  user.totpEnabled
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-amber-100 text-amber-900'
+                }`}
+              >
+                {user.totpEnabled ? 'Active' : 'Not Turned On'}
+              </span>
+            </div>
+            <p className="text-xs text-hills-secondary">
+              Protect your Super Admin account with a 6-digit code from Google Authenticator, Authy, or any authenticator app when signing in.
+            </p>
+
+            {!user.totpEnabled && !mfaSetup ? (
+              <button
+                type="button"
+                disabled={mfaBusy}
+                onClick={async () => {
+                  setMfaBusy(true);
+                  try {
+                    const res = await authApi.setupMfa();
+                    setMfaSetup(res);
+                    setMfaVerifyCode('');
+                  } catch (err) {
+                    showToast(
+                      err instanceof ApiClientError
+                        ? err.userMessage
+                        : 'Could not start two-step setup right now.',
+                      'error',
+                    );
+                  } finally {
+                    setMfaBusy(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-hills-green px-4 py-2 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                {mfaBusy ? 'Preparing Setup...' : 'Set Up Two-Step Verification'}
+              </button>
+            ) : null}
+
+            {!user.totpEnabled && mfaSetup ? (
+              <div className="space-y-3 rounded-xl border border-emerald-200 bg-white p-4">
+                <div>
+                  <p className="text-xs font-semibold text-hills-text">
+                    1. Add this setup key to your Authenticator App
+                  </p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <code className="rounded-lg bg-hills-subtle px-3 py-1.5 font-mono text-xs font-semibold tracking-wider text-hills-text">
+                      {mfaSetup.secret}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(mfaSetup.secret);
+                        showToast('Setup key copied.', 'success');
+                      }}
+                      className="rounded-lg border border-hills-border px-2.5 py-1 text-xs font-medium text-hills-text hover:bg-hills-subtle"
+                    >
+                      Copy Key
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <p className="text-xs font-semibold text-hills-text">
+                    2. Save these one-time backup codes in a safe place
+                  </p>
+                  <div className="mt-1.5 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                    {mfaSetup.backupCodes.map((code) => (
+                      <code
+                        key={code}
+                        className="rounded-md border border-hills-border bg-hills-canvas px-2 py-1 text-center font-mono text-xs text-hills-text"
+                      >
+                        {code}
+                      </code>
+                    ))}
+                  </div>
+                </div>
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!mfaVerifyCode.trim() || mfaBusy) return;
+                    setMfaBusy(true);
+                    try {
+                      await authApi.verifyMfaSetup(mfaVerifyCode.trim());
+                      setMfaSetup(null);
+                      setMfaVerifyCode('');
+                      await refreshUser();
+                      showToast('Two-step verification is now active on your account.', 'success');
+                    } catch (err) {
+                      showToast(
+                        err instanceof ApiClientError
+                          ? err.userMessage
+                          : 'Could not verify code. Please try again.',
+                        'error',
+                      );
+                    } finally {
+                      setMfaBusy(false);
+                    }
+                  }}
+                  className="flex flex-wrap items-end gap-2 pt-1"
+                >
+                  <div className="min-w-[180px] flex-1">
+                    <label
+                      htmlFor="mfa-verify-code"
+                      className="block text-xs font-semibold text-hills-text"
+                    >
+                      3. Enter 6-digit code to activate
+                    </label>
+                    <input
+                      id="mfa-verify-code"
+                      type="text"
+                      inputMode="numeric"
+                      required
+                      value={mfaVerifyCode}
+                      onChange={(e) => setMfaVerifyCode(e.target.value)}
+                      placeholder="123456"
+                      className="mt-1 w-full rounded-xl border border-hills-border bg-white px-3 py-2 font-mono text-sm tracking-wider"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={mfaBusy}
+                    className="rounded-xl bg-hills-green px-4 py-2 text-xs font-semibold text-white hover:bg-hills-green-hover disabled:opacity-60"
+                  >
+                    {mfaBusy ? 'Verifying...' : 'Confirm & Turn On'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMfaSetup(null);
+                      setMfaVerifyCode('');
+                    }}
+                    className="rounded-xl border border-hills-border px-3 py-2 text-xs font-medium text-hills-secondary hover:bg-hills-subtle"
+                  >
+                    Cancel
+                  </button>
+                </form>
+              </div>
+            ) : null}
+
+            {user.totpEnabled ? (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!mfaDisablePassword || !mfaDisableCode.trim() || mfaBusy) return;
+                  setMfaBusy(true);
+                  try {
+                    await authApi.disableMfa(mfaDisablePassword, mfaDisableCode.trim());
+                    setMfaDisablePassword('');
+                    setMfaDisableCode('');
+                    await refreshUser();
+                    showToast('Two-step verification turned off.', 'success');
+                  } catch (err) {
+                    showToast(
+                      err instanceof ApiClientError
+                        ? err.userMessage
+                        : 'Could not turn off two-step verification.',
+                      'error',
+                    );
+                  } finally {
+                    setMfaBusy(false);
+                  }
+                }}
+                className="grid grid-cols-1 gap-2.5 rounded-xl border border-hills-border bg-white p-3.5 sm:grid-cols-3 sm:items-end"
+              >
+                <div>
+                  <label htmlFor="mfa-dis-pwd" className="block text-xs font-medium text-hills-secondary">
+                    Current Password
+                  </label>
+                  <input
+                    id="mfa-dis-pwd"
+                    type="password"
+                    required
+                    value={mfaDisablePassword}
+                    onChange={(e) => setMfaDisablePassword(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="mfa-dis-code" className="block text-xs font-medium text-hills-secondary">
+                    6-Digit App or Backup Code
+                  </label>
+                  <input
+                    id="mfa-dis-code"
+                    type="text"
+                    required
+                    value={mfaDisableCode}
+                    onChange={(e) => setMfaDisableCode(e.target.value)}
+                    placeholder="123456"
+                    className="mt-1 w-full rounded-xl border border-hills-border px-3 py-2 font-mono text-xs"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={mfaBusy}
+                  className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-hills-danger hover:bg-red-100 disabled:opacity-60"
+                >
+                  {mfaBusy ? 'Turning Off...' : 'Turn Off Two-Step'}
+                </button>
+              </form>
+            ) : null}
+          </div>
+        ) : null}
 
         <button
           type="button"

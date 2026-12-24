@@ -1,9 +1,10 @@
-import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import {
   BadRequestException,
   HttpException,
   HttpStatus,
   Injectable,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import {
@@ -294,18 +295,37 @@ export class PublicStoreService {
   }
 
   private resolveFallbackOtp(): string | null {
-    const explicit = (process.env.OTP_STATIC_CODE ?? '').trim();
-    if (/^\d{4,6}$/.test(explicit)) {
-      return explicit;
-    }
     const hasLiveWhatsApp = Boolean(
       process.env.WHATSAPP_CLOUD_TOKEN?.trim() &&
         process.env.WHATSAPP_PHONE_NUMBER_ID?.trim(),
     );
-    if (!hasLiveWhatsApp && process.env.OTP_DISABLE_FALLBACK !== 'true') {
-      return '123456';
+    if (hasLiveWhatsApp || process.env.OTP_DISABLE_FALLBACK === 'true') {
+      return null;
     }
-    return null;
+
+    const explicit = (process.env.OTP_STATIC_CODE ?? '').trim();
+    const isProd = process.env.NODE_ENV === 'production';
+
+    // In production, never silently enable a hardcoded 123456 backdoor.
+    // Sandbox OTP requires explicit OTP_SANDBOX_MODE=true + explicit OTP_STATIC_CODE.
+    if (isProd) {
+      if (process.env.OTP_SANDBOX_MODE === 'true' && /^\d{4,6}$/.test(explicit)) {
+        return explicit;
+      }
+      return null;
+    }
+
+    if (/^\d{4,6}$/.test(explicit)) {
+      return explicit;
+    }
+    return '123456';
+  }
+
+  private safeHashEqual(aHex: string, bHex: string): boolean {
+    const a = Buffer.from(aHex, 'utf8');
+    const b = Buffer.from(bHex, 'utf8');
+    if (a.length !== b.length) return false;
+    return timingSafeEqual(a, b);
   }
 
   async requestOtp(
@@ -332,8 +352,9 @@ export class PublicStoreService {
       select: { id: true, role: true },
     });
     if (existingAccount && existingAccount.role !== UserRole.CONSUMER) {
-      const roleLabel = ROLE_LABELS[existingAccount.role] ?? 'staff';
-      const msg = `This mobile number is already registered as a ${roleLabel} account. Please use a customer mobile number (any other 10-digit number) to sign in to the store.`;
+      // Role-agnostic response prevents unauthenticated staff role enumeration.
+      const msg =
+        'This mobile number cannot be used for customer store sign-in. Please use a customer mobile number.';
       throw new BadRequestException({
         code: 'STORE_CUSTOMER_PHONE_REQUIRED',
         message: msg,
@@ -341,7 +362,20 @@ export class PublicStoreService {
       });
     }
 
+    const waToken = process.env.WHATSAPP_CLOUD_TOKEN?.trim();
+    const waPhoneId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
+    const hasLiveWhatsApp = Boolean(waToken && waPhoneId);
     const fallbackOtp = this.resolveFallbackOtp();
+
+    if (process.env.NODE_ENV === 'production' && !hasLiveWhatsApp && !fallbackOtp) {
+      throw new ServiceUnavailableException({
+        code: 'OTP_DELIVERY_UNAVAILABLE',
+        message: 'Verification code delivery is temporarily unavailable. Please contact support.',
+        userMessage:
+          'Verification code delivery is temporarily unavailable. Please contact support.',
+      });
+    }
+
     const code = fallbackOtp ?? String(randomInt(100000, 999999));
     const codeHash = createHash('sha256').update(`${phone}:${code}`).digest('hex');
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
@@ -356,11 +390,10 @@ export class PublicStoreService {
     });
 
     // Optional live WhatsApp Cloud API dispatch when credentials are configured
-    const waToken = process.env.WHATSAPP_CLOUD_TOKEN?.trim();
-    const waPhoneId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
-    if (waToken && waPhoneId) {
+    if (hasLiveWhatsApp) {
       await fetch(`https://graph.facebook.com/v20.0/${waPhoneId}/messages`, {
         method: 'POST',
+        signal: AbortSignal.timeout(8000),
         headers: {
           Authorization: `Bearer ${waToken}`,
           'Content-Type': 'application/json',
@@ -378,7 +411,7 @@ export class PublicStoreService {
       ok: true,
       phone,
       expiresInSeconds: 600,
-      ...(process.env.NODE_ENV !== 'production' || fallbackOtp ? { devOtp: code } : {}),
+      ...(process.env.NODE_ENV !== 'production' ? { devOtp: code } : {}),
     };
   }
 
@@ -446,11 +479,23 @@ export class PublicStoreService {
       });
     }
 
+    if ((latest.attempts ?? 0) >= 5) {
+      throw new BadRequestException({
+        code: 'OTP_EXPIRED',
+        message: 'Too many attempts for this code. Please request a fresh verification code.',
+        userMessage:
+          'Too many attempts for this code. Please request a fresh verification code.',
+      });
+    }
+
     const fallbackOtp = this.resolveFallbackOtp();
     const expectedHash = createHash('sha256').update(`${phone}:${code}`).digest('hex');
+    const fallbackHash = fallbackOtp
+      ? createHash('sha256').update(`${phone}:${fallbackOtp}`).digest('hex')
+      : null;
     const isValidOtp =
-      expectedHash === latest.codeHash ||
-      (fallbackOtp !== null && code === fallbackOtp);
+      this.safeHashEqual(expectedHash, latest.codeHash) ||
+      (fallbackHash !== null && this.safeHashEqual(expectedHash, fallbackHash));
     if (!isValidOtp) {
       await this.prisma.otpVerification.update({
         where: { id: latest.id },
@@ -503,8 +548,8 @@ export class PublicStoreService {
     });
 
     if (existingUser && existingUser.role !== UserRole.CONSUMER) {
-      const roleLabel = ROLE_LABELS[existingUser.role] ?? 'staff';
-      const msg = `This mobile number is already registered as a ${roleLabel} account. Please use a customer mobile number (any other 10-digit number) to sign in to the store.`;
+      const msg =
+        'This mobile number cannot be used for customer store sign-in. Please use a customer mobile number.';
       throw new BadRequestException({
         code: 'STORE_CUSTOMER_PHONE_REQUIRED',
         message: msg,

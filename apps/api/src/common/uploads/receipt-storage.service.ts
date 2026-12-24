@@ -8,6 +8,7 @@ import {
   PayloadTooLargeException,
 } from '@nestjs/common';
 import { fromBuffer } from 'file-type';
+import sharp from 'sharp';
 import { getPlainErrorMessage } from '@milkmania/shared';
 import { getEnv } from '../config/env';
 
@@ -18,7 +19,7 @@ const ALLOWED_RECEIPT_MIMES = new Map<string, string>([
   ['application/pdf', 'pdf'],
 ]);
 
-const ALLOWED_CATALOG_IMAGE_MIMES = new Map<string, string>([
+const ALLOWED_IMAGE_ONLY_MIMES = new Map<string, string>([
   ['image/jpeg', 'jpg'],
   ['image/png', 'png'],
   ['image/webp', 'webp'],
@@ -31,6 +32,7 @@ const EXT_TO_IMAGE_MIME = new Map<string, string>([
 ]);
 
 const CATALOG_IMAGE_KEY_REGEX = /^cat_[0-9a-f-]{36}\.(jpg|png|webp)$/;
+const MAX_INPUT_PIXELS = 25_000_000;
 
 export interface StoredReceiptFile {
   fileKey: string;
@@ -67,6 +69,39 @@ export class ReceiptStorageService {
     return resolved;
   }
 
+  /**
+   * Re-encodes raster images through sharp to strip EXIF/GPS/XMP metadata
+   * and reject corrupt or polyglot payloads.
+   */
+  private async sanitizeImageBuffer(
+    rawBuffer: Buffer,
+    mime: string,
+  ): Promise<Buffer> {
+    try {
+      const pipeline = sharp(rawBuffer, {
+        failOn: 'error',
+        limitInputPixels: MAX_INPUT_PIXELS,
+      }).rotate();
+
+      if (mime === 'image/jpeg') {
+        return await pipeline.jpeg({ quality: 88, mozjpeg: true }).toBuffer();
+      }
+      if (mime === 'image/png') {
+        return await pipeline.png({ compressionLevel: 8 }).toBuffer();
+      }
+      if (mime === 'image/webp') {
+        return await pipeline.webp({ quality: 86 }).toBuffer();
+      }
+      throw new Error('Unsupported image mime');
+    } catch {
+      throw new BadRequestException({
+        code: 'INVALID_FILE_TYPE',
+        message: getPlainErrorMessage('INVALID_FILE_TYPE'),
+        userMessage: getPlainErrorMessage('INVALID_FILE_TYPE'),
+      });
+    }
+  }
+
   async saveValidatedReceipt(
     file: Express.Multer.File | undefined,
   ): Promise<StoredReceiptFile> {
@@ -96,15 +131,66 @@ export class ReceiptStorageService {
       });
     }
 
+    const outputBuffer =
+      detected.mime === 'application/pdf'
+        ? file.buffer
+        : await this.sanitizeImageBuffer(file.buffer, detected.mime);
+
     const ext = ALLOWED_RECEIPT_MIMES.get(detected.mime)!;
     const fileKey = `rcpt_${randomUUID()}.${ext}`;
     const fullPath = path.join(this.getUploadDir(), fileKey);
-    await fs.promises.writeFile(fullPath, file.buffer);
+    await fs.promises.writeFile(fullPath, outputBuffer);
 
     return {
       fileKey,
       mimeType: detected.mime,
-      sizeBytes: file.buffer.length,
+      sizeBytes: outputBuffer.length,
+    };
+  }
+
+  /**
+   * Image-only validated storage (JPG/PNG/WebP with EXIF stripping, never PDFs).
+   * Used by customer reviews and other inline-rendered user media.
+   */
+  async saveValidatedImageOnly(
+    file: Express.Multer.File | undefined,
+  ): Promise<StoredReceiptFile> {
+    if (!file || !file.buffer || file.buffer.length === 0) {
+      throw new BadRequestException({
+        code: 'INVALID_FILE',
+        message: getPlainErrorMessage('INVALID_FILE'),
+        userMessage: getPlainErrorMessage('INVALID_FILE'),
+      });
+    }
+
+    const maxBytes = Math.min(getEnv().MAX_UPLOAD_BYTES, 10 * 1024 * 1024);
+    if (file.buffer.length > maxBytes) {
+      throw new PayloadTooLargeException({
+        code: 'FILE_TOO_LARGE',
+        message: getPlainErrorMessage('FILE_TOO_LARGE'),
+        userMessage: getPlainErrorMessage('FILE_TOO_LARGE'),
+      });
+    }
+
+    const detected = await fromBuffer(file.buffer).catch(() => undefined);
+    if (!detected || !ALLOWED_IMAGE_ONLY_MIMES.has(detected.mime)) {
+      throw new BadRequestException({
+        code: 'INVALID_FILE_TYPE',
+        message: 'Only JPG, PNG, or WebP images are supported.',
+        userMessage: 'Only JPG, PNG, or WebP images are supported.',
+      });
+    }
+
+    const outputBuffer = await this.sanitizeImageBuffer(file.buffer, detected.mime);
+    const ext = ALLOWED_IMAGE_ONLY_MIMES.get(detected.mime)!;
+    const fileKey = `rcpt_${randomUUID()}.${ext}`;
+    const fullPath = path.join(this.getUploadDir(), fileKey);
+    await fs.promises.writeFile(fullPath, outputBuffer);
+
+    return {
+      fileKey,
+      mimeType: detected.mime,
+      sizeBytes: outputBuffer.length,
     };
   }
 
@@ -157,7 +243,7 @@ export class ReceiptStorageService {
     }
 
     const detected = await fromBuffer(file.buffer).catch(() => undefined);
-    if (!detected || !ALLOWED_CATALOG_IMAGE_MIMES.has(detected.mime)) {
+    if (!detected || !ALLOWED_IMAGE_ONLY_MIMES.has(detected.mime)) {
       throw new BadRequestException({
         code: 'INVALID_FILE_TYPE',
         message: 'Only JPG, PNG, or WebP images are supported.',
@@ -165,15 +251,16 @@ export class ReceiptStorageService {
       });
     }
 
-    const ext = ALLOWED_CATALOG_IMAGE_MIMES.get(detected.mime)!;
+    const outputBuffer = await this.sanitizeImageBuffer(file.buffer, detected.mime);
+    const ext = ALLOWED_IMAGE_ONLY_MIMES.get(detected.mime)!;
     const fileKey = `cat_${randomUUID()}.${ext}`;
     const fullPath = path.join(this.getCatalogDir(), fileKey);
-    await fs.promises.writeFile(fullPath, file.buffer);
+    await fs.promises.writeFile(fullPath, outputBuffer);
 
     return {
       fileKey,
       mimeType: detected.mime,
-      sizeBytes: file.buffer.length,
+      sizeBytes: outputBuffer.length,
     };
   }
 

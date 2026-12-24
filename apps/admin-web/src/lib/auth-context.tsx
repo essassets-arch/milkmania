@@ -37,7 +37,7 @@ interface AuthContextValue {
   user: AuthUser | null;
   status: AuthStatus;
   authError: string | null;
-  login: (identifier: string, password: string) => Promise<AuthUser>;
+  login: (identifier: string, password: string, totpCode?: string) => Promise<AuthUser>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -167,8 +167,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [evaluateUser, handleAuthCheckFailure]);
 
   const login = useCallback(
-    async (identifier: string, password: string): Promise<AuthUser> => {
-      const res = await authApi.login(identifier, password);
+    async (identifier: string, password: string, totpCode?: string): Promise<AuthUser> => {
+      const res = await authApi.login(identifier, password, totpCode);
       const isAllowedAdmin =
         res.user.role === UserRole.SUPER_ADMIN ||
         (res.user.role === UserRole.STAFF &&

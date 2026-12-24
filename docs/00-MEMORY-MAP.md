@@ -53,7 +53,9 @@
   - `POST /api/v1/auth/refresh` (`@Public()`, `@RateLimit('refresh')`)
   - `POST /api/v1/auth/logout` (`@Authenticated()`)
   - `POST /api/v1/auth/change-password` (`@Authenticated()`, Argon2id verify + revokes other active sessions)
-  - `GET /api/v1/auth/me` (`@Authenticated()`, includes active `staffRole.permissions` for `STAFF` plus `authorityPanel` & `effectiveAuthority` across `FINANCE`, `VENDOR`, `DELIVERY`, `ADMIN_STAFF`)
+  - `POST /api/v1/auth/mfa/setup`, `POST /api/v1/auth/mfa/verify-setup`, `POST /api/v1/auth/mfa/disable` (`@Roles('SUPER_ADMIN', 'FINANCE')`, AES-256-GCM encrypted RFC 6238 TOTP secret + 8 single-use hashed backup codes + `AuditLog`)
+  - `GET /api/v1/auth/my-data-export` (`@Roles('CONSUMER')`, `@RateLimit('register')`, India DPDP Act 2023 portable JSON export + `AuditLog`)
+  - `GET /api/v1/auth/me` (`@Authenticated()`, includes `totpEnabled`, active `staffRole.permissions` for `STAFF` plus `authorityPanel` & `effectiveAuthority` across `FINANCE`, `VENDOR`, `DELIVERY`, `ADMIN_STAFF`)
 - **Super Admin Authority Control (`/api/v1/authority`, `@Roles('SUPER_ADMIN')` ONLY):**
   - `GET /api/v1/authority/overview` (panel summaries + custom override & restricted user counts across `FINANCE`, `VENDOR`, `DELIVERY`, `ADMIN_STAFF`)
   - `GET /api/v1/authority/panels/:panel` (section definitions, panel default policy, and searchable/filterable people list with override counts)

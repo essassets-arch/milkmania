@@ -24,6 +24,8 @@ function LoginFormInner() {
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [totpCode, setTotpCode] = useState('');
+  const [mfaRequired, setMfaRequired] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [capsLockOn, setCapsLockOn] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -93,10 +95,15 @@ function LoginFormInner() {
       return;
     }
 
+    if (mfaRequired && !totpCode.trim()) {
+      setErrorMsg('Please enter the 6-digit code from your authenticator app or a backup code.');
+      return;
+    }
+
     setSubmitting(true);
     setErrorMsg(null);
     try {
-      await login(trimmedId, password);
+      await login(trimmedId, password, mfaRequired ? totpCode.trim() : undefined);
       try {
         window.sessionStorage.removeItem(LOCK_STORAGE_KEY);
       } catch {
@@ -105,6 +112,9 @@ function LoginFormInner() {
       router.replace(nextPath);
     } catch (err) {
       if (err instanceof ApiClientError) {
+        if (err.code === 'MFA_REQUIRED' || err.code === 'MFA_INVALID_CODE') {
+          setMfaRequired(true);
+        }
         setErrorMsg(err.userMessage);
         if (typeof err.attemptsRemaining === 'number' && err.attemptsRemaining > 0) {
           setAttemptsLeft({
@@ -280,6 +290,33 @@ function LoginFormInner() {
                 </button>
               </div>
             </div>
+
+            {mfaRequired ? (
+              <div className="rounded-xl border border-emerald-200 bg-hills-green-soft/40 p-3.5">
+                <label
+                  htmlFor="login-totp"
+                  className="block text-sm font-medium text-hills-text"
+                >
+                  Two-Step Verification Code
+                </label>
+                <p className="mt-0.5 text-xs text-hills-secondary">
+                  Enter the 6-digit code from your authenticator app or one of your backup codes.
+                </p>
+                <input
+                  id="login-totp"
+                  name="totpCode"
+                  type="text"
+                  inputMode="text"
+                  autoComplete="one-time-code"
+                  autoFocus
+                  required
+                  value={totpCode}
+                  onChange={(e) => setTotpCode(e.target.value)}
+                  placeholder="123456 or ABCD-EFGH"
+                  className="mt-2 w-full rounded-xl border border-hills-border bg-white px-3.5 py-2.5 text-sm font-mono tracking-wider text-hills-text placeholder:font-sans placeholder:tracking-normal placeholder:text-hills-muted focus:border-hills-green focus:outline-none focus:ring-2 focus:ring-hills-green/20"
+                />
+              </div>
+            ) : null}
 
             <button
               type="submit"

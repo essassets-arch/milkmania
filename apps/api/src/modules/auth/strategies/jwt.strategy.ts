@@ -38,6 +38,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       jwtFromRequest: extractJwtFromRequest,
       ignoreExpiration: false,
       secretOrKey: env.JWT_ACCESS_SECRET,
+      algorithms: ['HS256'],
     });
   }
 

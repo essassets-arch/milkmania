@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { PublicStoreService } from './public-store.service';
 
@@ -10,6 +10,7 @@ describe('PublicStoreService OTP login', () => {
     delete process.env.WHATSAPP_CLOUD_TOKEN;
     delete process.env.WHATSAPP_PHONE_NUMBER_ID;
     delete process.env.OTP_STATIC_CODE;
+    delete process.env.OTP_SANDBOX_MODE;
     delete process.env.OTP_DISABLE_FALLBACK;
   });
 
@@ -150,24 +151,39 @@ describe('PublicStoreService OTP login', () => {
     };
   }
 
-  it('uses 123456 fallback code and exposes devOtp when WhatsApp credentials are not set (even in production)', async () => {
+  it('blocks silent 123456 fallback in production when live WhatsApp and OTP_SANDBOX_MODE are unset', async () => {
     process.env.NODE_ENV = 'production';
+    const { service, prisma } = makeService();
+
+    await expect(service.requestOtp('9104082237')).rejects.toThrow(
+      ServiceUnavailableException,
+    );
+    expect(prisma.otpVerification.create).not.toHaveBeenCalled();
+  });
+
+  it('allows explicit OTP_SANDBOX_MODE in production without ever leaking devOtp in HTTP response', async () => {
+    process.env.NODE_ENV = 'production';
+    process.env.OTP_SANDBOX_MODE = 'true';
+    process.env.OTP_STATIC_CODE = '246810';
     const { service, prisma } = makeService();
 
     const res = await service.requestOtp('9104082237');
     expect(res.ok).toBe(true);
     expect(res.phone).toBe('+919104082237');
-    expect(res.devOtp).toBe('123456');
+    expect(res.devOtp).toBeUndefined();
     expect(prisma.otpVerification.create).toHaveBeenCalledTimes(1);
   });
 
-  it('accepts 123456 and logs in a new customer when fallback OTP is active', async () => {
+  it('accepts configured sandbox OTP in production and logs in a new customer', async () => {
     process.env.NODE_ENV = 'production';
+    process.env.OTP_SANDBOX_MODE = 'true';
+    process.env.OTP_STATIC_CODE = '246810';
     const { service, authService, loginLockout } = makeService({
       latestOtp: {
         id: 'otp_1',
         phone: '+919104082237',
         codeHash: 'previous_random_hash',
+        attempts: 0,
         expiresAt: new Date(Date.now() + 5 * 60 * 1000),
       },
       existingUser: null,
@@ -176,7 +192,7 @@ describe('PublicStoreService OTP login', () => {
     const req = { header: () => undefined, ip: '127.0.0.1' } as never;
     const res = {} as never;
     const out = await service.verifyOtp(
-      { phone: '9104082237', code: '123456', clientType: 'web' },
+      { phone: '9104082237', code: '246810', clientType: 'web' },
       req,
       res,
     );
@@ -187,25 +203,26 @@ describe('PublicStoreService OTP login', () => {
     expect(authService.issueSessionForUserId).toHaveBeenCalledWith('user_new', 'web', req, res);
   });
 
-  it('rejects wrong codes even when fallback OTP is active', async () => {
+  it('rejects wrong codes and 123456 in production when sandbox mode is off', async () => {
     process.env.NODE_ENV = 'production';
     const { service, loginLockout } = makeService({
       latestOtp: {
         id: 'otp_1',
         phone: '+919104082237',
         codeHash: 'some_hash',
+        attempts: 0,
         expiresAt: new Date(Date.now() + 5 * 60 * 1000),
       },
     });
 
     const req = { header: () => undefined, ip: '127.0.0.1' } as never;
     await expect(
-      service.verifyOtp({ phone: '9104082237', code: '999999', clientType: 'web' }, req, {} as never),
+      service.verifyOtp({ phone: '9104082237', code: '123456', clientType: 'web' }, req, {} as never),
     ).rejects.toThrow(BadRequestException);
     expect(loginLockout.recordFailure).toHaveBeenCalled();
   });
 
-  it('disables 123456 fallback automatically when live WhatsApp credentials are configured', async () => {
+  it('disables fallback automatically when live WhatsApp credentials are configured', async () => {
     process.env.NODE_ENV = 'production';
     process.env.WHATSAPP_CLOUD_TOKEN = 'live_token';
     process.env.WHATSAPP_PHONE_NUMBER_ID = '1234567890';
@@ -223,7 +240,7 @@ describe('PublicStoreService OTP login', () => {
     }
   });
 
-  it('rejects staff/admin/partner phone on requestOtp with clear role-specific userMessage', async () => {
+  it('rejects staff/admin/partner phone on requestOtp without disclosing internal staff role name', async () => {
     const { service, prisma } = makeService({
       existingUser: { id: 'admin_1', role: UserRole.SUPER_ADMIN },
     });
@@ -238,7 +255,7 @@ describe('PublicStoreService OTP login', () => {
     expect(caught).toBeInstanceOf(BadRequestException);
     const body = (caught as BadRequestException).getResponse() as Record<string, unknown>;
     expect(body.code).toBe('STORE_CUSTOMER_PHONE_REQUIRED');
-    expect(String(body.userMessage)).toContain('Super Admin');
+    expect(String(body.userMessage)).not.toContain('Super Admin');
     expect(prisma.otpVerification.create).not.toHaveBeenCalled();
   });
 

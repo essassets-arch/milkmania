@@ -157,7 +157,7 @@ export class ReviewsService {
         mediaMimeType = detected.mime;
         mediaType = ReviewMediaType.VIDEO;
       } else {
-        const saved = await this.receiptStorage.saveValidatedReceipt(file);
+        const saved = await this.receiptStorage.saveValidatedImageOnly(file);
         mediaFileKey = saved.fileKey;
         mediaMimeType = saved.mimeType;
         mediaType = ReviewMediaType.PHOTO;
