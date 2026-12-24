@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Clock, Eye, EyeOff, Loader2, Lock } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
+import { resolveAdminAsset } from '@/lib/env';
 import { sanitizeNextPath } from '@/lib/format';
 import { ApiClientError } from '@/lib/api-client';
 
@@ -143,7 +144,7 @@ function LoginFormInner() {
       <div className="flex flex-col justify-between border-b border-hills-border bg-white px-6 py-8 lg:w-[46%] lg:border-b-0 lg:border-r lg:px-12 lg:py-12">
         <div className="mx-auto flex w-full max-w-md flex-col items-center text-center lg:my-auto">
           <img
-            src="/brand/organic-hills-banner.png"
+            src={resolveAdminAsset('/brand/organic-hills-banner.png')}
             alt="Organic HILLS — Gaay Mata logo and motto"
             className="h-44 w-auto object-contain sm:h-56"
           />
@@ -160,7 +161,7 @@ function LoginFormInner() {
 
         <div className="mt-8 hidden overflow-hidden rounded-xl border border-hills-border/60 lg:block">
           <img
-            src="/brand/organic-hills-horizon.png"
+            src={resolveAdminAsset('/brand/organic-hills-horizon.png')}
             alt="Organic HILLS rolling hills"
             className="h-20 w-full object-cover object-center"
           />
@@ -172,7 +173,7 @@ function LoginFormInner() {
         <div className="w-full max-w-md rounded-2xl border border-hills-border bg-hills-surface p-6 shadow-sm sm:p-8">
           <div className="flex items-center gap-3">
             <img
-              src="/brand/organic-hills-emblem-square-512.png"
+              src={resolveAdminAsset('/brand/organic-hills-emblem-square-512.png')}
               alt="Organic HILLS emblem"
               className="h-11 w-11 rounded-xl border border-hills-border bg-white object-contain p-0.5 lg:hidden"
             />

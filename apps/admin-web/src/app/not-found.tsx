@@ -1,11 +1,12 @@
 import Link from 'next/link';
+import { resolveAdminAsset } from '@/lib/env';
 
 export default function NotFoundPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-hills-canvas p-6">
       <div className="w-full max-w-md rounded-2xl border border-hills-border bg-hills-surface p-6 text-center shadow-sm">
         <img
-          src="/brand/organic-hills-emblem-square-512.png"
+          src={resolveAdminAsset('/brand/organic-hills-emblem-square-512.png')}
           alt="Organic HILLS"
           className="mx-auto h-14 w-14 rounded-xl object-contain"
         />

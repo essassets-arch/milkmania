@@ -9,8 +9,11 @@ const workspaceRoot =
 const useStandalone =
   process.platform !== 'win32' || process.env.NEXT_OUTPUT_STANDALONE === 'true';
 
+const basePath = (process.env.NEXT_PUBLIC_BASE_PATH ?? '').replace(/\/+$/, '');
+
 const nextConfig: NextConfig = {
   ...(useStandalone ? { output: 'standalone' as const } : {}),
+  ...(basePath ? { basePath } : {}),
   outputFileTracingRoot: workspaceRoot,
   transpilePackages: ['@milkmania/shared'],
   images: {

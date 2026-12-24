@@ -3,24 +3,27 @@
 - **Project Type:** `SAAS_APP`
 - **Primary Stack:** pnpm (`12.11.2`) + Turborepo + TypeScript (`~5.8.3`) + NestJS 11 + Prisma `6.19.3` + PostgreSQL 16 + Redis 7 + Next.js + Expo
 - **Hosting Target:**
-  - **Production (LIVE):** Contabo VPS (`95.111.242.173`, `/home/ubuntu/milkmania`) via `infra/docker-compose.prod.yml` + `milkmania-nginx` (`127.0.0.1:8101->80`) behind host Nginx + Let's Encrypt HTTPS:
-    - Super Admin Web: `https://organic.emperorsmartsolutions.com/`
-    - Dedicated Finance Web (`NEXT_PUBLIC_BASE_PATH=/finance-panel`): `https://organic.emperorsmartsolutions.com/finance-panel`
-    - Dedicated Vendor Web (`NEXT_PUBLIC_BASE_PATH=/vendor`, Phase 1): `https://organic.emperorsmartsolutions.com/vendor`
-    - REST API: `https://organic.emperorsmartsolutions.com/api/v1` (health: `/api/v1/health/ready`)
-  - **Local Dev:** Docker Compose (`postgres:5433`, `redis:6379`, `api:4000`, `admin-web:3000`, `finance-web:3001`, `vendor-web:3002`)
+  - **Primary Production (`organichills.info`):** Ubuntu VPS (`66.116.250.250`, `/var/www/milkmania`) via `infra/docker-compose.prod.yml` + `milkmania-nginx` (`127.0.0.1:8101->80`) behind host Nginx + Let's Encrypt HTTPS (`www.organichills.info` 301 → `organichills.info`):
+    - Public Customer Storefront (Root, `CUSTOMER_BASE_PATH=""`): `https://organichills.info/` (`/shop`, `/a2-ghee`, `/milk-plan`, `/about`, `/delivery-areas`, `/reviews`, `/orders`, `/support`, `/privacy`, `/robots.txt`, `/sitemap.xml`; legacy `/store/*` 301 → `/*`)
+    - Super Admin CRM (`ADMIN_BASE_PATH=/admin`): `https://organichills.info/admin` (`/admin/login`; legacy `/login` 302 → `/admin/login`)
+    - Dedicated Finance Web (`FINANCE_BASE_PATH=/finance-panel`): `https://organichills.info/finance-panel`
+    - Dedicated Vendor Web (`VENDOR_BASE_PATH=/vendor`): `https://organichills.info/vendor`
+    - Dedicated Delivery Web (`DELIVERY_BASE_PATH=/delivery`): `https://organichills.info/delivery`
+    - REST API: `https://organichills.info/api/v1` (health: `/api/v1/health/ready`)
+  - **Secondary / Legacy Staging VPS:** Contabo VPS (`95.111.242.173`, `/home/ubuntu/milkmania`, `organic.emperorsmartsolutions.com`)
+  - **Local Dev:** Docker Compose (`postgres:5433`, `redis:6379`, `api:4000`, `admin-web:3000`, `finance-web:3001`, `vendor-web:3002`, `customer-web:3003`, `delivery-web:3004`)
   - **Mobile Apps:** Direct Android APKs (`OrganicHILLS-DeliveryBoy.apk`, `OrganicHILLS-Consumer.apk`) + EAS Cloud Builds (iOS App Store without MacBook & Google Play)
-- **Last Updated:** `2026-12-15`
+- **Last Updated:** `2026-12-24`
 
 ## 1. Authoritative Directory Ownership
 | Directory | Owns | Strictly Forbidden Here |
 | :--- | :--- | :--- |
 | `packages/shared/` | Enums, Zod schemas, Organic HILLS™ tokens/brand, plain-language copy, paise/IST/GeoJSON+PIP helpers | Prisma/DB clients, Express/Next/RN runtime code |
 | `apps/api/` | NestJS 11 REST API (`/api/v1/*`), Prisma 19-model `cuid()` schema/migrations/seed, Argon2id auth, RBAC, Redis rate limits, `AuditLog` | Frontend UI components |
-| `apps/admin-web/` | Super Admin Next.js web panel (`3000`) — App Router, Leaflet+Geoman OSM map, Vendor & 0-0 Sheet, COD Cash, Salaries & Leave Cover, 7 PM Cutoff Settings, role-isolated `SUPER_ADMIN` auth | Direct DB queries, hardcoded secrets |
+| `apps/admin-web/` | Super Admin Next.js web panel (`3000`, `ADMIN_BASE_PATH=/admin` in prod) — App Router, `resolveAdminAsset` prefix-safe branding, Leaflet+Geoman OSM map, Authority Control (`/authority`), Vendor & 0-0 Sheet, COD Cash, Salaries & Leave Cover, 7 PM Cutoff Settings, role-isolated `SUPER_ADMIN` + `STAFF` auth, `noindex` | Direct DB queries, hardcoded secrets |
 | `apps/finance-web/` | Dedicated Finance Next.js web panel (`3001`) — App Router, receipt zoom/review, billing, ledger, Partner Salaries, COD Cash Handovers, role-isolated `FINANCE` auth | Direct DB queries, hardcoded secrets |
 | `apps/vendor-web/` | Dedicated Milk Vendor Next.js web panel (`3002`, `NEXT_PUBLIC_BASE_PATH=/vendor`) — Full-width edge-to-edge workspace with Daily Dispatch & Demand (Date Range + `− / +` steppers), dedicated Live Alerts section (`/alerts`) with exclusive live popup, 0-0 Sheet & Leakage review, interactive OSM Delivery Areas Map & Zones (`/zones`), Customers (`/customers`), Delivery Partners (`/delivery-boys`), Owner Command Center (`/owner`), and History (`/history`) — all standardized with uniform Asc/Desc sortable `<DataTable>`s (`VENDOR` auth) | Direct DB queries, hardcoded secrets |
-| `apps/customer-web/` | Public Customer Website (`3003`, `NEXT_PUBLIC_BASE_PATH=/store` or `/`) — Warm organic editorial D2C storefront (Homepage, `/shop` adaptive catalog with filter drawer & daily milk section, flagship `/a2-ghee` Bilona Ghee studio showcase, `/milk-plan` full-width A2 milk & side-by-side delivery calendar, `/about`, `/delivery-areas`, `/orders`, `/reviews`, `/support`, `/privacy`), order-time Mobile OTP + GPS pin onboarding, smart checkout (`CartCheckoutDrawer`) | Direct DB queries, hardcoded secrets |
+| `apps/customer-web/` | Public Customer Website (`3003`, root `CUSTOMER_BASE_PATH=""` in prod) — Warm organic editorial D2C storefront (Homepage, `/shop` adaptive catalog with filter drawer & daily milk section, flagship `/a2-ghee` Bilona Ghee studio showcase, `/milk-plan` full-width A2 milk & side-by-side delivery calendar, `/about`, `/delivery-areas`, `/orders`, `/reviews`, `/support`, `/privacy`, dynamic `/robots.txt` & 9-page `/sitemap.xml`), order-time Mobile OTP + GPS pin onboarding, smart checkout (`CartCheckoutDrawer`) | Direct DB queries, hardcoded secrets |
 | `apps/delivery-app/` | Delivery Boy React Native Expo app (EAS ready) — Straight-line sequence reorder & society grouping, 1-tap Mark Delivered + COD cash, live-camera-only leakage proof, monthly salary & cash-in-hand meter | Direct DB queries, hardcoded secrets |
 | `apps/consumer-app/` | Consumer React Native Expo app (EAS ready) *(M5)* | Direct DB queries, hardcoded secrets |
 | `infra/` & `deploy.sh` | `deploy.sh` (root zero-overlap Docker deploy + pre-deploy backup + sequential low-RAM build + `--seed` helper), `infra/docker-compose.yml`, `infra/docker-compose.prod.yml` (Postgres + Redis `--requirepass` + API + `admin-web` + `finance-web` + `vendor-web` + `customer-web` + `delivery-web` + `nginx`), `infra/nginx.prod.conf`, `infra/Dockerfile.api`, `infra/Dockerfile.web` | Plaintext production secrets |

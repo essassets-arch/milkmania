@@ -7,6 +7,7 @@ import {
   isValidIstDateString,
   rupeesToPaise,
 } from '@milkmania/shared';
+import { env } from './env';
 
 export {
   addDaysIst,
@@ -105,14 +106,27 @@ export function formatBalanceLabel(balanceMinor: number): {
   return { label: 'Settled', tone: 'settled' };
 }
 
-export function sanitizeNextPath(nextParam: string | null | undefined): string {
+export function sanitizeNextPath(
+  nextParam: string | null | undefined,
+  basePath: string = env.basePath,
+): string {
   if (!nextParam) return '/';
-  const trimmed = nextParam.trim();
+  let trimmed = nextParam.trim();
+  const cleanBase = basePath.replace(/\/+$/, '');
+  if (cleanBase) {
+    if (trimmed === cleanBase || trimmed === `${cleanBase}/`) {
+      trimmed = '/';
+    } else if (trimmed.startsWith(`${cleanBase}/`)) {
+      trimmed = trimmed.slice(cleanBase.length);
+    }
+  }
   if (
     !trimmed.startsWith('/') ||
     trimmed.startsWith('//') ||
     trimmed.includes('\\') ||
-    trimmed.startsWith('/login')
+    trimmed === '/login' ||
+    trimmed.startsWith('/login?') ||
+    trimmed.startsWith('/login/')
   ) {
     return '/';
   }

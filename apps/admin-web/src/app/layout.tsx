@@ -6,6 +6,10 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'Organic HILLS™ · Super Admin Portal',
   description: 'Milk Mania daily operations, delivery areas, and customer portal',
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
 export default function RootLayout({

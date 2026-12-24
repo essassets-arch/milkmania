@@ -93,7 +93,7 @@ export const AUTHORITY_PANEL_META: Record<AuthorityPanel, AuthorityPanelMeta> = 
     description:
       'Control exact read, add, edit, and delete permissions across every Admin workspace screen for operations staff accounts.',
     role: 'STAFF',
-    portalPath: '/',
+    portalPath: '/admin',
     managePeopleHref: '/team',
     managePeopleLabel: 'Manage Staff & Roles',
   },

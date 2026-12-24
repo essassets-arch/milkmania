@@ -131,5 +131,10 @@ describe('multi-panel authority catalog and helpers', () => {
     expect(resolveSectionForRoute('DELIVERY', '/other-orders')?.key).toBe(
       'delivery_other_orders',
     );
+
+    expect(AUTHORITY_PANEL_META.FINANCE.portalPath).toBe('/finance-panel');
+    expect(AUTHORITY_PANEL_META.VENDOR.portalPath).toBe('/vendor');
+    expect(AUTHORITY_PANEL_META.DELIVERY.portalPath).toBe('/delivery');
+    expect(AUTHORITY_PANEL_META.ADMIN_STAFF.portalPath).toBe('/admin');
   });
 });

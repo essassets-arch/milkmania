@@ -3,13 +3,29 @@ export const env = {
     process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1'
   ).replace(/\/+$/, ''),
   basePath: (process.env.NEXT_PUBLIC_BASE_PATH ?? '').replace(/\/+$/, ''),
+  siteUrl: (
+    process.env.NEXT_PUBLIC_SITE_URL ?? 'https://organichills.info'
+  ).replace(/\/+$/, ''),
 } as const;
 
-export function resolvePublicAsset(assetPath: string): string {
+export function resolvePublicSiteBaseUrl(
+  siteUrlOverride: string = env.siteUrl,
+  basePathOverride: string = env.basePath,
+): string {
+  const cleanSite = siteUrlOverride.replace(/\/+$/, '');
+  const cleanBase = basePathOverride.replace(/\/+$/, '');
+  return cleanBase ? `${cleanSite}${cleanBase}` : cleanSite;
+}
+
+export function resolvePublicAsset(
+  assetPath: string,
+  basePathOverride: string = env.basePath,
+): string {
   const normalized = assetPath.startsWith('/') ? assetPath : `/${assetPath}`;
-  if (!env.basePath) return normalized;
-  if (normalized.startsWith(`${env.basePath}/`)) return normalized;
-  return `${env.basePath}${normalized}`;
+  const cleanBase = basePathOverride.replace(/\/+$/, '');
+  if (!cleanBase) return normalized;
+  if (normalized.startsWith(`${cleanBase}/`)) return normalized;
+  return `${cleanBase}${normalized}`;
 }
 
 export function resolveStoreMediaUrl(pathOrUrl: string | null | undefined): string | null {

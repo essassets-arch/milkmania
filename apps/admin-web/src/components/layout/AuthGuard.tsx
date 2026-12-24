@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { LogOut, RefreshCw, ShieldAlert } from 'lucide-react';
 import { ROLE_LABELS } from '@/lib/copy';
+import { resolveAdminAsset } from '@/lib/env';
 import { useAuth } from '@/lib/auth-context';
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
@@ -24,7 +25,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
       <div className="flex min-h-screen flex-col items-center justify-center bg-hills-canvas p-6">
         <div className="flex flex-col items-center gap-4 rounded-2xl border border-hills-border bg-hills-surface px-8 py-7 shadow-sm">
           <img
-            src="/brand/organic-hills-emblem-square-512.png"
+            src={resolveAdminAsset('/brand/organic-hills-emblem-square-512.png')}
             alt="Organic HILLS"
             className="h-14 w-14 rounded-xl object-contain"
           />
@@ -45,7 +46,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
       <div className="flex min-h-screen items-center justify-center bg-hills-canvas p-4">
         <div className="w-full max-w-md rounded-2xl border border-hills-border bg-hills-surface p-6 text-center shadow-sm">
           <img
-            src="/brand/organic-hills-emblem-square-512.png"
+            src={resolveAdminAsset('/brand/organic-hills-emblem-square-512.png')}
             alt="Organic HILLS"
             className="mx-auto h-14 w-14 rounded-xl object-contain"
           />

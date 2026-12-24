@@ -2,13 +2,16 @@ import type { Metadata, Viewport } from 'next';
 import React from 'react';
 import { CookieConsentBanner } from '@/components/CookieConsentBanner';
 import { StoreProvider } from '@/components/StoreContext';
+import { env } from '@/lib/env';
 import './globals.css';
 
 export const metadata: Metadata = {
+  metadataBase: new URL(env.siteUrl),
   title: 'Organic HILLS™ — Fresh Gir Cow A2 Milk, Bilona Ghee & Farm Harvest',
   description:
     'Daily morning A2 cow milk delivery, traditionally hand-churned Bilona desi ghee, organic vegetables, and seasonal farm fruits from Organic HILLS™.',
   alternates: {
+    canonical: '/',
     languages: {
       'en-IN': '/',
       'gu-IN': '/?lang=gu',
@@ -19,6 +22,7 @@ export const metadata: Metadata = {
     title: 'Organic HILLS™ — Fresh Gir Cow A2 Milk, Bilona Ghee & Farm Harvest',
     description:
       'Pure farm-to-doorstep A2 cow milk subscriptions, Bilona ghee, and organic farm produce.',
+    url: '/',
     type: 'website',
     locale: 'en_IN',
     siteName: 'Organic HILLS™',

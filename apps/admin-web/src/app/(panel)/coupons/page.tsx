@@ -20,6 +20,7 @@ import {
 import { formatInrFromMinor, rupeesToPaise } from '@milkmania/shared';
 import { couponsApi, customersApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
+import { env } from '@/lib/env';
 import type { CouponDto, CustomerDto } from '@/lib/types';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { DataTable, type TableColumn } from '@/components/ui/DataTable';
@@ -53,8 +54,8 @@ function buildShareMessage(c: CouponDto): string {
     : '';
   const storeUrl =
     typeof window !== 'undefined'
-      ? `${window.location.origin}/store`
-      : 'https://organic.emperorsmartsolutions.com/store';
+      ? window.location.origin
+      : env.siteUrl;
 
   const redeemHint =
     c.type === 'FLAT_MINOR'

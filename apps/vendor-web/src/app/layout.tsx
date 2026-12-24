@@ -7,6 +7,10 @@ export const metadata: Metadata = {
   title: 'Organic HILLS™ — Milk Vendor Portal',
   description:
     'Daily bulk milk import, delivery partner dispatch, live alerts, delivery areas map, customers, delivery partners, and 0-0 pouch reconciliation.',
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

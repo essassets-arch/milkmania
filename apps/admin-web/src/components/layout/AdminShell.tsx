@@ -48,6 +48,7 @@ import {
   vendorOpsApi,
 } from '@/lib/admin-api';
 import { useAuth } from '@/lib/auth-context';
+import { resolveAdminAsset } from '@/lib/env';
 import { SectionGuard } from './SectionGuard';
 
 type BadgeKey =
@@ -96,7 +97,7 @@ const PORTAL_LINKS: PortalLinkItem[] = [
     key: 'store',
     label: 'Customer Storefront',
     subtitle: 'Public shop, cart & daily milk calendar',
-    prodPath: '/store',
+    prodPath: '/',
     devPort: 3003,
     icon: Store,
   },
@@ -725,7 +726,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         <div className="flex items-center justify-between gap-2 px-1">
           <Link href="/" className="flex min-w-0 items-center gap-2.5">
             <img
-              src="/brand/organic-hills-emblem-square-512.png"
+              src={resolveAdminAsset('/brand/organic-hills-emblem-square-512.png')}
               alt="Organic HILLS Gaay Mata emblem"
               className="h-9 w-9 shrink-0 rounded-lg border border-hills-border bg-white object-contain p-0.5"
             />
@@ -846,7 +847,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <Menu className="h-5 w-5" />
             </button>
             <img
-              src="/brand/organic-hills-emblem-square-512.png"
+              src={resolveAdminAsset('/brand/organic-hills-emblem-square-512.png')}
               alt="Organic HILLS"
               className="h-7 w-7 shrink-0 rounded-lg border border-hills-border bg-white object-contain p-0.5 lg:hidden"
             />

@@ -6,6 +6,10 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'Organic HILLS™ · Finance Portal',
   description: 'Milk Mania payment verification, customer ledgers, and billing',
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
 export default function RootLayout({

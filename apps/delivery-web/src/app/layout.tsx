@@ -7,6 +7,10 @@ export const metadata: Metadata = {
   title: 'Organic HILLS™ — Delivery Partner Portal',
   description:
     'Daily milk route, other products orders, one-tap delivery confirmation, leakage photo reporting, field customer onboarding, and earnings.',
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
 export const viewport: Viewport = {

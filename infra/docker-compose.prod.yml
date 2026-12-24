@@ -91,16 +91,18 @@ services:
       args:
         APP_NAME: admin-web
         PORT: 3000
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://organic.emperorsmartsolutions.com/api/v1}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://organichills.info/api/v1}
         NEXT_PUBLIC_MAP_TILE_URL: ${NEXT_PUBLIC_MAP_TILE_URL:-https://tile.openstreetmap.org/{z}/{x}/{y}.png}
-        NEXT_PUBLIC_BASE_PATH: ""
+        NEXT_PUBLIC_BASE_PATH: ${ADMIN_BASE_PATH:-/admin}
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-https://organichills.info}
     container_name: milkmania-admin-web
     restart: always
     environment:
       NODE_ENV: production
       PORT: 3000
       HOSTNAME: 0.0.0.0
-      NEXT_PUBLIC_BASE_PATH: ""
+      NEXT_PUBLIC_BASE_PATH: ${ADMIN_BASE_PATH:-/admin}
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-https://organichills.info}
     user: "1000:1000"
     cap_drop:
       - ALL
@@ -110,7 +112,7 @@ services:
       api:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/login"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000${ADMIN_BASE_PATH:-/admin}/login"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -128,7 +130,7 @@ services:
       args:
         APP_NAME: finance-web
         PORT: 3001
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://organic.emperorsmartsolutions.com/api/v1}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://organichills.info/api/v1}
         NEXT_PUBLIC_MAP_TILE_URL: ${NEXT_PUBLIC_MAP_TILE_URL:-https://tile.openstreetmap.org/{z}/{x}/{y}.png}
         NEXT_PUBLIC_BASE_PATH: ${FINANCE_BASE_PATH:-/finance-panel}
     container_name: milkmania-finance-web
@@ -165,7 +167,7 @@ services:
       args:
         APP_NAME: vendor-web
         PORT: 3002
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://organic.emperorsmartsolutions.com/api/v1}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://organichills.info/api/v1}
         NEXT_PUBLIC_MAP_TILE_URL: ${NEXT_PUBLIC_MAP_TILE_URL:-https://tile.openstreetmap.org/{z}/{x}/{y}.png}
         NEXT_PUBLIC_BASE_PATH: ${VENDOR_BASE_PATH:-/vendor}
     container_name: milkmania-vendor-web
@@ -202,16 +204,18 @@ services:
       args:
         APP_NAME: customer-web
         PORT: 3003
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://organic.emperorsmartsolutions.com/api/v1}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://organichills.info/api/v1}
         NEXT_PUBLIC_MAP_TILE_URL: ${NEXT_PUBLIC_MAP_TILE_URL:-https://tile.openstreetmap.org/{z}/{x}/{y}.png}
-        NEXT_PUBLIC_BASE_PATH: ${CUSTOMER_BASE_PATH:-/store}
+        NEXT_PUBLIC_BASE_PATH: ${CUSTOMER_BASE_PATH:-}
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-https://organichills.info}
     container_name: milkmania-customer-web
     restart: always
     environment:
       NODE_ENV: production
       PORT: 3003
       HOSTNAME: 0.0.0.0
-      NEXT_PUBLIC_BASE_PATH: ${CUSTOMER_BASE_PATH:-/store}
+      NEXT_PUBLIC_BASE_PATH: ${CUSTOMER_BASE_PATH:-}
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-https://organichills.info}
     user: "1000:1000"
     cap_drop:
       - ALL
@@ -221,7 +225,7 @@ services:
       api:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3003${CUSTOMER_BASE_PATH:-/store}"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3003${CUSTOMER_BASE_PATH:-}/"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -239,7 +243,7 @@ services:
       args:
         APP_NAME: delivery-web
         PORT: 3004
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://organic.emperorsmartsolutions.com/api/v1}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://organichills.info/api/v1}
         NEXT_PUBLIC_MAP_TILE_URL: ${NEXT_PUBLIC_MAP_TILE_URL:-https://tile.openstreetmap.org/{z}/{x}/{y}.png}
         NEXT_PUBLIC_BASE_PATH: ${DELIVERY_BASE_PATH:-/delivery}
     container_name: milkmania-delivery-web

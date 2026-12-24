@@ -224,9 +224,14 @@ echo "[6/6] Verifying container status & local loopback health..."
 docker compose -f "$COMPOSE_FILE" --env-file .env ps
 sleep 3
 if command -v curl >/dev/null 2>&1; then
-  echo "      API readiness: $(curl -sS -w ' [HTTP %{http_code}]' "http://127.0.0.1:${NGINX_PORT}/api/v1/health/ready" || echo 'FAILED')"
-  echo "      Storefront:    HTTP $(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${NGINX_PORT}/store" || echo '000')"
-  echo "      Admin Login:   HTTP $(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${NGINX_PORT}/login" || echo '000')"
+  ADMIN_PATH="${ADMIN_BASE_PATH:-/admin}"
+  echo "      API readiness:    $(curl -sS -w ' [HTTP %{http_code}]' "http://127.0.0.1:${NGINX_PORT}/api/v1/health/ready" || echo 'FAILED')"
+  echo "      Storefront (/):   HTTP $(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${NGINX_PORT}/" || echo '000')"
+  echo "      Legacy /store:    HTTP $(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${NGINX_PORT}/store" || echo '000')"
+  echo "      Admin Login:      HTTP $(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${NGINX_PORT}${ADMIN_PATH}/login" || echo '000')"
+  echo "      Legacy /login:    HTTP $(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${NGINX_PORT}/login" || echo '000')"
+  echo "      SEO robots.txt:   HTTP $(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${NGINX_PORT}/robots.txt" || echo '000')"
+  echo "      SEO sitemap.xml:  HTTP $(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${NGINX_PORT}/sitemap.xml" || echo '000')"
 else
   echo "      curl not found; verify manually with: wget -qO- http://127.0.0.1:${NGINX_PORT}/api/v1/health/ready"
 fi

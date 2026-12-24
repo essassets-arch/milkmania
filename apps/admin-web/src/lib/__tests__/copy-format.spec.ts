@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiClientError, isUnauthenticatedError } from '../api-client';
+import { resolveAdminAsset } from '../env';
 import {
   AUDIT_ACTION_LABELS,
   BANNED_UI_TERMS,
@@ -112,6 +113,20 @@ describe('admin-web plain-language copy & formatting', () => {
     expect(sanitizeNextPath('https://evil.example')).toBe('/');
     expect(sanitizeNextPath('//evil.example')).toBe('/');
     expect(sanitizeNextPath('/login')).toBe('/');
+    expect(sanitizeNextPath('/admin/customers?status=APPROVED', '/admin')).toBe(
+      '/customers?status=APPROVED',
+    );
+    expect(sanitizeNextPath('/admin', '/admin')).toBe('/');
+    expect(sanitizeNextPath('/admin/login', '/admin')).toBe('/');
+    expect(
+      resolveAdminAsset('/brand/organic-hills-banner.png', '/admin'),
+    ).toBe('/admin/brand/organic-hills-banner.png');
+    expect(
+      resolveAdminAsset('/admin/brand/organic-hills-banner.png', '/admin'),
+    ).toBe('/admin/brand/organic-hills-banner.png');
+    expect(resolveAdminAsset('/brand/organic-hills-banner.png', '')).toBe(
+      '/brand/organic-hills-banner.png',
+    );
   });
 
   it('pluralizes counts cleanly and maps login audit actions to plain language', () => {

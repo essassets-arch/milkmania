@@ -8,6 +8,7 @@ import { authApi, settingsApi } from '@/lib/admin-api';
 import { ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { ROLE_LABELS } from '@/lib/copy';
+import { resolveAdminAsset } from '@/lib/env';
 import { formatIstDateTime } from '@/lib/format';
 import type { OperationalRulesDto } from '@/lib/types';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -451,7 +452,7 @@ export default function SettingsPage() {
       <div className="rounded-2xl border border-hills-border bg-hills-surface p-6 shadow-sm space-y-5">
         <div className="flex items-center gap-4">
           <img
-            src="/brand/organic-hills-emblem-square-512.png"
+            src={resolveAdminAsset('/brand/organic-hills-emblem-square-512.png')}
             alt="Organic HILLS"
             className="h-14 w-14 rounded-xl border border-hills-border bg-white object-contain p-1"
           />
